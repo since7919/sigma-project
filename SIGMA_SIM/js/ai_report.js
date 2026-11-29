@@ -345,6 +345,13 @@ async function startAIGroupAnalysis() {
             throw new Error('시공도 및 교차로 순서 데이터를 계산하지 못했습니다.');
         }
 
+        const tsdResult = tsdDay; // 하위 호환 및 대표 시공도 객체 바인딩
+        window.__aiTsdImages = {
+            morning: tsdMorning ? tsdMorning.dataUrl : tsdDay.dataUrl,
+            day: tsdDay.dataUrl,
+            evening: tsdEvening ? tsdEvening.dataUrl : tsdDay.dataUrl
+        };
+
         const sortedMembers = tsdDay.members;
         const totalDistM = Math.round(tsdDay.totalDist);
         const cycle = tsdDay.cycle || 120;
@@ -528,12 +535,17 @@ async function startAIGroupAnalysis() {
                 
                 <!-- 시공도 고화질 이미지 -->
                 <div>
-                    <div style="font-size:13px; font-weight:bold; color:#e2e8f0; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center;">
+                    <div style="font-size:13px; font-weight:bold; color:#e2e8f0; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                         <span>📈 Time-Space Diagram (Miovision Dual-Ring & MaxBand 연동 분석)</span>
-                        <span style="font-size:11px; color:#38bdf8;">기준주기: ${cycle}초 | 설계속도: 50 km/h</span>
+                        <div style="display:flex; gap:6px; align-items:center;">
+                            <span style="font-size:11px; color:#94a3b8; margin-right:4px;">시공도 보기:</span>
+                            <button type="button" onclick="const img=document.getElementById('ai-report-tsd-view-img'); if(img && window.__aiTsdImages) img.src=window.__aiTsdImages.morning; this.style.borderColor='#fbbf24'; document.getElementById('ai-tsd-btn-day').style.borderColor='#38bdf8'; document.getElementById('ai-tsd-btn-eve').style.borderColor='rgba(255,255,255,0.2)';" id="ai-tsd-btn-morn" style="background:rgba(245,158,11,0.15); border:1px solid rgba(255,255,255,0.2); color:#fbbf24; padding:2px 8px; border-radius:3px; font-size:10.5px; cursor:pointer;">🌅 출근</button>
+                            <button type="button" onclick="const img=document.getElementById('ai-report-tsd-view-img'); if(img && window.__aiTsdImages) img.src=window.__aiTsdImages.day; this.style.borderColor='#38bdf8'; document.getElementById('ai-tsd-btn-morn').style.borderColor='rgba(255,255,255,0.2)'; document.getElementById('ai-tsd-btn-eve').style.borderColor='rgba(255,255,255,0.2)';" id="ai-tsd-btn-day" style="background:rgba(56,189,248,0.15); border:1px solid #38bdf8; color:#38bdf8; padding:2px 8px; border-radius:3px; font-size:10.5px; cursor:pointer; font-weight:bold;">☀️ 낮(대표)</button>
+                            <button type="button" onclick="const img=document.getElementById('ai-report-tsd-view-img'); if(img && window.__aiTsdImages) img.src=window.__aiTsdImages.evening; this.style.borderColor='#f43f5e'; document.getElementById('ai-tsd-btn-morn').style.borderColor='rgba(255,255,255,0.2)'; document.getElementById('ai-tsd-btn-day').style.borderColor='rgba(255,255,255,0.2)';" id="ai-tsd-btn-eve" style="background:rgba(244,63,94,0.15); border:1px solid rgba(255,255,255,0.2); color:#f43f5e; padding:2px 8px; border-radius:3px; font-size:10.5px; cursor:pointer;">🌇 퇴근</button>
+                        </div>
                     </div>
                     <div style="text-align:center; background:#ffffff; padding:10px; border-radius:8px; border:1px solid #cbd5e1; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
-                        <img src="${tsdResult.dataUrl}" style="max-width:100%; height:auto; border-radius:4px; display:block; margin:0 auto;" alt="Time Space Diagram"/>
+                        <img id="ai-report-tsd-view-img" src="${tsdDay.dataUrl || tsdResult.dataUrl}" style="max-width:100%; height:auto; border-radius:4px; display:block; margin:0 auto;" alt="Time Space Diagram"/>
                     </div>
                     
                     <!-- 시공도 핵심 지표 요약 -->
