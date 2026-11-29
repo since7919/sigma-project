@@ -4021,7 +4021,7 @@ app.post('/api/ai/report', async (req, res) => {
     }
 });
 
-// ── AI 단일 그룹 연동분석 리포트 API (Groq Cloud 연동 - 도로교통공단/경찰청 심층보고서 규격) ──
+// ── AI 단일 그룹 연동분석 리포트 API (Groq Cloud 연동 - 일계획 1~3 전 시간대 딥리서치 규격) ──
 app.post('/api/ai/group-report', async (req, res) => {
     try {
         const { 
@@ -4030,6 +4030,11 @@ app.post('/api/ai/group-report', async (req, res) => {
             regionName, 
             totalDistanceM, 
             junctionCount, 
+            planScope,
+            weekdayPeakAnalysis,
+            weekendPattern,
+            criticalOffsets,
+            todMismatchCount,
             cycle, 
             bandUp, 
             bandDown, 
@@ -4047,31 +4052,30 @@ app.post('/api/ai/group-report', async (req, res) => {
 
         const systemPrompt = `당신은 대한민국 경찰청 및 도로교통공단 교통신호운영분석센터의 '수석 신호운영 분석관'입니다.
 본 리포트는 관할 지방경찰청장 및 교통공학 전문가들에게 실제 보고 및 신호개선 결재용으로 상정되는 공식 행정·기술 공문서입니다.
+본 보고서는 특정 1개 시간대만이 아니라, '일계획 1(평일 24시간: 출근/낮/퇴근)'과 '일계획 2·3(주말 토·일)' 전 시간대를 망라하는 종합 딥리서치 보고서입니다.
 
 [공문서 작성 지침 - 엄격 준수]
 1. 문체: 전형적인 공공기관 보고서 형식의 개조식('~함', '~임', '~개소', '~초', '~m', '~%')을 철저히 준수할 것.
 2. 어조: 감정적이거나 모호한 표현을 배제하고, 수치와 교통공학 이론(차량진행파, 대역폭, 충격파, 대기행렬 역류 등)에 근거하여 객관적으로 서술할 것.
 3. 팩트 준수: 제시된 거리, 주기, 옵셋, 밴드폭 데이터에 근거하여 작성하되, 수치를 임의로 왜곡하지 말 것.
-4. 아래 4개 항목 목차에 따라 전문적이고 실무적인 '5. 수석 신호운영분석관 종합 진단 소견 및 개선 권고'를 작성할 것:
-   - 가. TOD 신호주기 및 시간대 전이(Transition) 적정성 진단 (심야/낮/첨두 주기 운영 타당성 및 주기 도약 위험성 검토)
-   - 나. 시공도(TSD) 연동 대역폭 및 진행파(Green Wave) 품질 평가 (양방향 대역 효율 및 연속류 주행성 평가)
-   - 다. 교차로 간 옵셋(Offset) 및 대기행렬(Queue) 관리 분석 (주행시간 대비 옵셋 편차, 병목구간 유입조절 및 유턴/좌회전 공간 확보)
-   - 라. 수석 신호운영분석관 실무 개선 권고사항 (Action Plan) (주기 조정안, 옵셋 미세조정안, 안전/보행 및 특수제어 방안)`;
+4. 아래 4개 항목 목차에 따라 전문적이고 실무적인 '6. 수석 신호운영분석관 종합 진단 소견 및 개선 권고'를 작성할 것:
+   - 가. 일계획 1~3(평일/주말) 24시간 TOD 신호주기 적정성 및 전이(Transition) 진단 (심야/주간/출퇴근 주기 체계 및 주기 급변 구간 검토)
+   - 나. 시공도(TSD) 3대 시간대(출근·낮·퇴근) 연동 대역폭 및 진행파(Green Wave) 품질 평가 (시간대별 상·하향 대역 효율 및 연속류 주행성)
+   - 다. 교차로 간 옵셋(Offset) 편차 및 대기행렬(Queue) 관리 분석 (주행시간 대비 옵셋 불일치 교차로, 병목구간 유입조절 및 유턴/좌회전 공간 확보)
+   - 라. 수석 신호운영분석관 실무 개선 권고사항 (Action Plan) (시간대별 주기 조정안, 옵셋 미세조정안, 전적색/보행안전 및 감응제어 도입)`;
 
-        const userPrompt = `[연동 그룹 공학적 제원]
+        const userPrompt = `[연동 그룹 딥리서치 공학 제원]
 - 연동 그룹: 그룹 ${groupId} (${groupName || '간선 연동축'})
 - 관할 지자체: ${regionName || '서울특별시'}
 - 소속 교차로 수: ${junctionCount}개소
 - 연동축 총 연장: ${totalDistanceM} m (${(totalDistanceM / 1000).toFixed(2)} km)
-- 기준 운영주기: ${cycle}초 (설계속도: 50 km/h)
-- 정방향(상향) 연동 대역폭: ${bandUp?.bandwidth?.toFixed(1) || 0}초 (${bandUp?.ratio?.toFixed(1) || 0}%)
-- 역방향(하향) 연동 대역폭: ${bandDown?.bandwidth?.toFixed(1) || 0}초 (${bandDown?.ratio?.toFixed(1) || 0}%)
-- 양방향 연동 대역 효율: ${bandEfficiency || 0}%
-- 24시간 주기 흐름 요약: ${cycleFlowSummary || '심야/주간/첨두 주기 체계 운영'}
-- 교차로별 거리 및 옵셋 요약: ${JSON.stringify(offsetSummary || membersSummary || [])}
-- TOD 일계획 편성 요약: ${JSON.stringify(todSummary || [])}
+- 분석 범위: ${planScope || '일계획 1(평일), 일계획 2(토요일), 일계획 3(일요일) 24시간 전수 분석'}
+- 평일 3대 시간대 시공도 실측치: ${JSON.stringify(weekdayPeakAnalysis || { cycle, bandUp, bandDown, bandEfficiency })}
+- 주말(토·일) 통행 및 주기 패턴: ${weekendPattern || '주말 낮시간대 150~160초 집중, 심야 100초 단축'}
+- 옵셋 편차 주의 교차로: ${JSON.stringify(criticalOffsets || [])}
+- 일계획 불일치 교차로 수: ${todMismatchCount || 0}개소
 
-위 실측 공학 데이터를 기반으로, 실제 도로교통공단/경찰청 신호운영 개선 결과보고서 규격의 '5. 수석 신호운영분석관 종합 진단 소견 및 개선 권고' 섹션을 작성하십시오.`;
+위 실측 공학 다이제스트 데이터를 기반으로, 실제 도로교통공단/경찰청 신호운영 개선 결과보고서 규격의 '6. 수석 신호운영분석관 종합 진단 소견 및 개선 권고' 섹션을 작성하십시오.`;
 
         let response;
         let retries = 3;

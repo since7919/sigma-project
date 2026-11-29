@@ -2317,38 +2317,27 @@
 
                                 <!-- 모드 2: 단일 그룹 심층 연동분석 패널 (위치도 + 시공도) -->
                                 <div id="ai-mode-group-panel" style="display: none;">
-                                    <div style="margin-bottom: 12px; color: #b0bec5; font-size: 12px;">
-                                        심층 분석할 연동 그룹을 선택하세요. (연동구간 위치도, 신호현시, 그룹TOD, 시공도가 자동 수록됩니다)
+                                    <div style="margin-bottom: 12px; color: #b0bec5; font-size: 12px; line-height: 1.5;">
+                                        연동 그룹을 선택하면 <strong style="color: #38bdf8;">일계획 1~3(평일/주말) 전 시간대 및 3대 첨두·비첨두 시공도(TSD)</strong>가 통합 수록된 심층 리서치 보고서가 생성됩니다.
                                     </div>
-                                    <div class="flex-row gap-15" style="align-items: center; flex-wrap: wrap;">
-                                        <div style="flex: 2; min-width: 240px;">
-                                            <div class="text-dim fs-11 mb-8">🔗 분석 대상 그룹</div>
-                                            <select id="ai-group-single-select" onchange="if(typeof onAIGroupSelectChange==='function') onAIGroupSelectChange()" class="tsd-select" style="width: 100%; height: 32px; background: rgba(0,0,0,0.4); color: #fff; border: 1px solid #00d4ff;">
+                                    <div class="flex-row gap-15" style="align-items: flex-end; flex-wrap: wrap;">
+                                        <div style="flex: 3; min-width: 260px;">
+                                            <div class="text-dim fs-11 mb-8" style="display: flex; justify-content: space-between;">
+                                                <span>🔗 분석 대상 연동 그룹</span>
+                                                <span style="color: #10b981; font-weight: 600;">● 일계획 1~3 전 시간대 자동 수록</span>
+                                            </div>
+                                            <select id="ai-group-single-select" class="tsd-select" style="width: 100%; height: 34px; background: rgba(15,23,42,0.8); color: #fff; border: 1px solid #38bdf8; border-radius: 4px; padding: 0 10px; font-weight: bold; font-size: 12.5px;">
                                                 <option value="">그룹 선택...</option>
                                             </select>
                                         </div>
-                                        <div style="flex: 1; min-width: 120px;">
-                                            <div class="text-dim fs-11 mb-8">📅 분석 일계획</div>
-                                            <select id="ai-group-day-select" onchange="if(typeof onAIGroupSelectChange==='function') onAIGroupSelectChange()" class="tsd-select" style="width: 100%; height: 32px; background: rgba(0,0,0,0.4); color: #fff; border: 1px solid rgba(255,255,255,0.2);">
-                                                <option value="0">일계획 1 (평일)</option>
-                                                <option value="1">일계획 2 (금요일)</option>
-                                                <option value="2">일계획 3 (토요일)</option>
-                                                <option value="3">일계획 4 (일요일)</option>
-                                                <option value="4">일계획 5 (특수일)</option>
-                                            </select>
+                                        <!-- 하위 호환용 히든 셀렉트 -->
+                                        <div style="display: none;">
+                                            <select id="ai-group-day-select"><option value="0">0</option></select>
+                                            <select id="ai-group-time-select"><option value="0">0</option></select>
                                         </div>
-                                        <div style="flex: 1; min-width: 140px;">
-                                            <div class="text-dim fs-11 mb-8">⏱️ 분석 시간대</div>
-                                            <select id="ai-group-time-select" class="tsd-select" style="width: 100%; height: 32px; background: rgba(0,0,0,0.4); color: #fff; border: 1px solid rgba(255,255,255,0.2);">
-                                                <option value="0">오전 첨두 (08시)</option>
-                                                <option value="1">비첨두 (14시)</option>
-                                                <option value="2">오후 첨두 (18시)</option>
-                                                <option value="3">심야 (23시)</option>
-                                            </select>
-                                        </div>
-                                        <div style="padding-top: 20px;">
-                                            <button onclick="startAIGroupAnalysis()" style="background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); border: 1px solid #38bdf8; box-shadow: 0 0 10px rgba(56,189,248,0.3); padding: 6px 18px; height: 32px; border-radius: 4px; font-size: 12px; font-weight: bold; cursor: pointer; color: white;">
-                                                🚀 그룹 연동분석 시작
+                                        <div>
+                                            <button onclick="startAIGroupAnalysis()" style="background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); border: 1px solid #38bdf8; box-shadow: 0 0 12px rgba(56,189,248,0.35); padding: 0 20px; height: 34px; border-radius: 4px; font-size: 12.5px; font-weight: bold; cursor: pointer; color: white; display: flex; align-items: center; gap: 6px;">
+                                                🚀 전일계획(1~3) 딥리서치 종합분석 시작
                                             </button>
                                         </div>
                                     </div>
@@ -2671,7 +2660,7 @@
     <script src="js/simulation.js?v=1795945000000"></script> <!-- 이 부분이 핵심입니다 -->
     <script src="js/stats.js?v=1795770000000"></script>
     <script src="js/insight_modal.js?v=1795770000000"></script>
-    <script src="js/ai_report.js?v=1795965000000"></script>
+    <script src="js/ai_report.js?v=1795969000000"></script>
     <script src="js/api_layers.js?v=1791726500000"></script>
     <script src="js/intersection_search.js?v=1794610000000"></script>
     <script src="js/junction_optimizer.js?v=1792716000000"></script>
