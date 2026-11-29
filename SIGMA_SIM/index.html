@@ -19,7 +19,7 @@
     <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
     <script>mermaid.initialize({startOnLoad: false, theme: "dark"});</script>
     <script src="https://cdn.jsdelivr.net/npm/d3-quadtree@3"></script>
-    <link rel="stylesheet" href="css/style.css?v=1795792000000">
+    <link rel="stylesheet" href="css/style.css?v=1795962000000">
     <link rel="stylesheet" href="css/tables.css">
     <link rel="stylesheet" href="css/panels.css?v=1795792000000">
     <link rel="stylesheet" href="css/theme.css?v=1795760000000">
@@ -2014,7 +2014,7 @@
                         </div>
                     </div>
 
-                    <!-- [이동됨] Group Cycle Profile 패널 -->
+                    <!-- Group Cycle Profile 패널 -->
                     <div class="box-yellow">
                         <div class="op-row-between mb-12">
                             <div class="fs-13 text-accent fw-800 uppercase ls-1">📈 Group Cycle Profile</div>
@@ -2026,52 +2026,56 @@
                             <canvas id="group-cycle-chart"></canvas>
                         </div>
                     </div>
+                </div>
+            </div>
 
-                    <!-- [이동된 위치] TSD 설정 세트 관리 패널 -->
-                    <div class="box-cyan mb-10">
-                        <div class="op-row-between mb-10">
-                            <div class="fs-13 text-neon fw-800 flex-row gap-8">
-                                <span class="fs-16">📐</span> 시공도(TSD) 분석 세트 관리 <span class="fs-10 text-dim fw-500">(최대
-                                    3개 세트 저장 가능)</span>
+            <!-- [분리된 독립 패널] 📐 시공도(TSD) 분석 세트 관리 -->
+            <div class="sigma-panel p-0 mt-15" id="panel-tsd-set-manager">
+                <div class="card-title flex-row-between">
+                    <div class="flex-row gap-8 align-center">
+                        <span class="fs-14">📐</span>
+                        <span style="font-weight: 700; font-size: 13.5px; color: #fff;">시공도(TSD) 분석 세트 관리</span>
+                        <span style="font-size: 10px; color: #94a3b8; font-weight: 500;">(최대 3개 세트 저장/전환)</span>
+                    </div>
+                </div>
+                <div class="foldable-content" style="padding: 10px 12px; background: rgba(15, 23, 42, 0.5);">
+                    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;">
+                        <!-- SET 1 -->
+                        <div class="tsd-set-card">
+                            <div class="tsd-set-header">
+                                <span class="tsd-set-title">SET 1</span>
+                                <label class="tsd-set-label"><input type="checkbox" id="tsd-set-enable-0"
+                                        onchange="updateGroupTsdConfig(0)"> 활성화</label>
                             </div>
+                            <div id="tsd-set-info-0" class="tsd-set-info-text">데이터 없음</div>
+                            <button class="tsd-btn-save" onclick="captureCurrentTsdToSet(0)">현재 구성 저장</button>
                         </div>
-                        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;">
-                            <!-- SET 1 -->
-                            <div class="tsd-set-card">
-                                <div class="tsd-set-header">
-                                    <span class="tsd-set-title">SET 1</span>
-                                    <label class="tsd-set-label"><input type="checkbox" id="tsd-set-enable-0"
-                                            onchange="updateGroupTsdConfig(0)"> 활성화</label>
-                                </div>
-                                <div id="tsd-set-info-0" class="tsd-set-info-text">데이터 없음</div>
-                                <button class="tsd-btn-save" onclick="captureCurrentTsdToSet(0)">현재 구성 저장</button>
+                        <!-- SET 2 -->
+                        <div class="tsd-set-card">
+                            <div class="tsd-set-header">
+                                <span class="tsd-set-title">SET 2</span>
+                                <label class="tsd-set-label"><input type="checkbox" id="tsd-set-enable-1"
+                                        onchange="updateGroupTsdConfig(1)"> 활성화</label>
                             </div>
-                            <!-- SET 2 -->
-                            <div class="tsd-set-card">
-                                <div class="tsd-set-header">
-                                    <span class="tsd-set-title">SET 2</span>
-                                    <label class="tsd-set-label"><input type="checkbox" id="tsd-set-enable-1"
-                                            onchange="updateGroupTsdConfig(1)"> 활성화</label>
-                                </div>
-                                <div id="tsd-set-info-1" class="tsd-set-info-text">데이터 없음</div>
-                                <button class="tsd-btn-save" onclick="captureCurrentTsdToSet(1)">현재 구성 저장</button>
+                            <div id="tsd-set-info-1" class="tsd-set-info-text">데이터 없음</div>
+                            <button class="tsd-btn-save" onclick="captureCurrentTsdToSet(1)">현재 구성 저장</button>
+                        </div>
+                        <!-- SET 3 -->
+                        <div class="tsd-set-card">
+                            <div class="tsd-set-header">
+                                <span class="tsd-set-title">SET 3</span>
+                                <label class="tsd-set-label"><input type="checkbox" id="tsd-set-enable-2"
+                                        onchange="updateGroupTsdConfig(2)"> 활성화</label>
                             </div>
-                            <!-- SET 3 -->
-                            <div class="tsd-set-card">
-                                <div class="tsd-set-header">
-                                    <span class="tsd-set-title">SET 3</span>
-                                    <label class="tsd-set-label"><input type="checkbox" id="tsd-set-enable-2"
-                                            onchange="updateGroupTsdConfig(2)"> 활성화</label>
-                                </div>
-                                <div id="tsd-set-info-2" class="tsd-set-info-text">데이터 없음</div>
-                                <button class="tsd-btn-save" onclick="captureCurrentTsdToSet(2)">현재 구성 저장</button>
-                            </div>
+                            <div id="tsd-set-info-2" class="tsd-set-info-text">데이터 없음</div>
+                            <button class="tsd-btn-save" onclick="captureCurrentTsdToSet(2)">현재 구성 저장</button>
                         </div>
                     </div>
                 </div>
             </div>
+
             <!-- 📊 Professional TSD Console (Modern Cyber-Slate Glassmorphism) -->
-            <div class="sigma-panel mt-25 p-0 tsd-console-panel">
+            <div class="sigma-panel mt-15 p-0 tsd-console-panel">
                 <div class="panel-header flex-col gap-6" style="padding: 8px 12px; background: rgba(15, 23, 42, 0.95); border-bottom: 1px solid rgba(56, 189, 248, 0.2);">
                     <!-- Row 1: 타이틀 + 프리셋 + 팝업 버튼 (표준 28px 규격) -->
                     <div class="flex-row-between align-center w-100">
@@ -2661,7 +2665,7 @@
     <script src="js/sigmap_tab.js?v=1792716000000"></script>
     <script src="js/group_parser.js?v=1791726500000"></script>
     <script src="js/group_map.js?v=1795750000000"></script>
-    <script src="js/group.js?v=1795960000000"></script>
+    <script src="js/group.js?v=1795962000000"></script>
     <script src="js/tsd.js?v=1795945000000"></script>
     <script src="js/map_platoon.js?v=1795945000000"></script>
     <script src="js/simulation.js?v=1795945000000"></script> <!-- 이 부분이 핵심입니다 -->
