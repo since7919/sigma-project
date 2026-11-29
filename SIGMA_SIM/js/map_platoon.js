@@ -1,0 +1,443 @@
+/**
+ * SIGMA GIS Map Vehicle Platoon Animation Engine (map_platoon.js)
+ * 
+ * 시공도(TSD) 차량군 주행 시뮬레이션과 1:1 실시간 동기화되어
+ * 메인 지도(Leaflet) 상의 연동구간 도로 링크를 따라 상행/하행/적신호 정차 차량군을 
+ * 고성능 60fps 하드웨어 가속 Canvas로 렌더링하는 전용 모듈
+ */
+
+(function(window) {
+    'use strict';
+
+    class MapPlatoonAnimationManager {
+        constructor() {
+            this.canvas = null;
+            this.ctx = null;
+            this.isActive = false;
+            this.map = null;
+            this.resizeHandler = null;
+        }
+
+        /**
+         * 메인 지도 캔버스 오버레이 초기화
+         */
+        ensureCanvas() {
+            const mapObj = window.map;
+            if (!mapObj || typeof mapObj.getContainer !== 'function') return false;
+            this.map = mapObj;
+
+            const mapContainer = mapObj.getContainer();
+            if (!mapContainer) return false;
+
+            if (!this.canvas) {
+                let cv = document.getElementById('map-platoon-canvas');
+                if (!cv) {
+                    cv = document.createElement('canvas');
+                    cv.id = 'map-platoon-canvas';
+                    cv.style.position = 'absolute';
+                    cv.style.top = '0';
+                    cv.style.left = '0';
+                    cv.style.width = '100%';
+                    cv.style.height = '100%';
+                    cv.style.pointerEvents = 'none';
+                    cv.style.zIndex = '450'; // 도로선 위, 마커/툴팁 아래
+                    mapContainer.appendChild(cv);
+                }
+                this.canvas = cv;
+                this.ctx = cv.getContext('2d');
+
+                this.resizeCanvas();
+
+                if (!this.resizeHandler) {
+                    this.resizeHandler = () => {
+                        this.resizeCanvas();
+                        if (this.isActive && window.TSD_ENGINE) {
+                            this.render(window.TSD_ENGINE.state.simClock, window.TSD_ENGINE);
+                        }
+                    };
+                    mapObj.on('resize zoomend moveend', this.resizeHandler);
+                }
+            }
+            return true;
+        }
+
+        resizeCanvas() {
+            if (!this.canvas || !this.map) return;
+            const container = this.map.getContainer();
+            if (!container) return;
+
+            const dpr = window.devicePixelRatio || 1;
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+
+            if (this.canvas.width !== w * dpr || this.canvas.height !== h * dpr) {
+                this.canvas.width = w * dpr;
+                this.canvas.height = h * dpr;
+            }
+        }
+
+        /**
+         * 시뮬레이션 시작
+         */
+        start() {
+            if (!this.ensureCanvas()) return;
+            this.isActive = true;
+            this.resizeCanvas();
+        }
+
+        /**
+         * 시뮬레이션 정지 및 화면 클리어
+         */
+        stop() {
+            this.isActive = false;
+            this.clear();
+        }
+
+        clear() {
+            if (!this.canvas || !this.ctx) return;
+            const dpr = window.devicePixelRatio || 1;
+            this.ctx.save();
+            this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+            this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+            this.ctx.restore();
+        }
+
+        /**
+         * TSD 시공도 애니메이션 루프와 매 프레임 실시간 동기화 렌더링
+         * @param {number} simClock - TSD 가상 시계 (초)
+         * @param {TSDEngine} tsdEngine - 시공도 엔진 인스턴스
+         */
+        render(simClock, tsdEngine) {
+            if (!this.isActive || !this.canvas || !this.ctx || !this.map) return;
+            if (!tsdEngine || !tsdEngine.state || !tsdEngine.state.members || tsdEngine.state.members.length < 2) {
+                this.clear();
+                return;
+            }
+
+            const members = tsdEngine.state.members;
+            const distances = tsdEngine.state.distances;
+            const speeds = tsdEngine.state.segSpeeds;
+            const cycle = tsdEngine.state.cycle || 100;
+            const pIdx = tsdEngine.state.todIdx || 0;
+            const N = members.length;
+            if (!distances || distances.length < N) return;
+
+            // 방위축 및 일계획
+            const axisEl = document.querySelector('input[name="tsd-axis"]:checked');
+            const axis = axisEl ? axisEl.value : 'ew';
+            const daySelector = document.getElementById('tsd-day-plan');
+            const dayIdx = daySelector ? parseInt(daySelector.value) : (window.STATE?.currentGroupDayTypeIdx || 0);
+
+            // 대역폭 데이터
+            const bandUp = tsdEngine.lastBandUp || (window.TSDAnalyzer ? window.TSDAnalyzer.calculateBandwidth('up', axis, members, distances, tsdEngine.state.totalDist, cycle, tsdEngine.state.travelTimes, dayIdx, pIdx) : null);
+            const bandDown = tsdEngine.lastBandDown || (window.TSDAnalyzer ? window.TSDAnalyzer.calculateBandwidth('down', axis, members, distances, tsdEngine.state.totalDist, cycle, tsdEngine.state.travelTimes, dayIdx, pIdx) : null);
+
+            const ctx = this.ctx;
+            const dpr = window.devicePixelRatio || 1;
+            const mapContainer = this.map.getContainer();
+            const w = mapContainer.clientWidth;
+            const h = mapContainer.clientHeight;
+
+            ctx.save();
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+            ctx.scale(dpr, dpr);
+
+            // 1. 연동 링크 도로 광자 펄스 (Band Flow Photons) 렌더링
+            this.drawBandPhotonsOnMap(ctx, members, tsdEngine.state.travelTimes, cycle, simClock, bandUp, bandDown);
+
+            // 2. 상행(Up) 소대 차량군 렌더링
+            const upBaseStart = (bandUp && bandUp.width > 0) ? bandUp.start : 15;
+            for (let rep = -2; rep <= 5; rep++) {
+                const platoonDepT = rep * cycle + upBaseStart;
+                for (let m = 0; m < 4; m++) {
+                    const depT = platoonDepT + m * 2.2;
+                    const traj = window.TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'up', dayIdx, pIdx, cycle, depT);
+                    const st = window.TSDAnalyzer.getVehicleStateAtTime(traj, simClock, null, true, m);
+                    if (st) {
+                        this.drawVehicle(ctx, st, true, m, members);
+                    }
+                }
+
+                // 상행 비연동 적신호 소대
+                if (bandUp && bandUp.width > 0) {
+                    const uncoordDepT = rep * cycle + ((upBaseStart + cycle * 0.5) % cycle);
+                    for (let m = 0; m < 3; m++) {
+                        const depT = uncoordDepT + m * 2.5;
+                        const traj = window.TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'up', dayIdx, pIdx, cycle, depT);
+                        const st = window.TSDAnalyzer.getVehicleStateAtTime(traj, simClock, null, true, m);
+                        if (st) {
+                            this.drawVehicle(ctx, st, true, m, members);
+                        }
+                    }
+                }
+            }
+
+            // 3. 하행(Down) 소대 차량군 렌더링
+            const downBaseStart = (bandDown && bandDown.width > 0) ? bandDown.start : 25;
+            for (let rep = -2; rep <= 5; rep++) {
+                const platoonDepT = rep * cycle + downBaseStart;
+                for (let m = 0; m < 4; m++) {
+                    const depT = platoonDepT + m * 2.2;
+                    const traj = window.TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'down', dayIdx, pIdx, cycle, depT);
+                    const st = window.TSDAnalyzer.getVehicleStateAtTime(traj, simClock, null, false, m);
+                    if (st) {
+                        this.drawVehicle(ctx, st, false, m, members);
+                    }
+                }
+
+                // 하행 비연동 적신호 소대
+                if (bandDown && bandDown.width > 0) {
+                    const uncoordDepT = rep * cycle + ((downBaseStart + cycle * 0.5) % cycle);
+                    for (let m = 0; m < 3; m++) {
+                        const depT = uncoordDepT + m * 2.5;
+                        const traj = window.TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'down', dayIdx, pIdx, cycle, depT);
+                        const st = window.TSDAnalyzer.getVehicleStateAtTime(traj, simClock, null, false, m);
+                        if (st) {
+                            this.drawVehicle(ctx, st, false, m, members);
+                        }
+                    }
+                }
+            }
+
+            ctx.restore();
+        }
+
+        /**
+         * 개별 차량을 메인 지도 좌표계 상에 정밀 렌더링
+         */
+        drawVehicle(ctx, st, isUp, m, members) {
+            const N = members.length;
+            let px = 0, py = 0, heading = 0;
+            const isStopped = st.isStopped;
+
+            if (isStopped) {
+                // [적신호 정차 상태]: 해당 교차로 정지선 바로 앞 대기열
+                const nodeIdx = st.nodeIdx;
+                const currJ = members[nodeIdx];
+                if (!currJ) return;
+
+                // 접근해 온 방향 산출
+                const prevNodeIdx = isUp ? Math.max(0, nodeIdx - 1) : Math.min(N - 1, nodeIdx + 1);
+                const prevJ = members[prevNodeIdx];
+
+                const currPt = this.map.latLngToContainerPoint([currJ.lat, currJ.lng]);
+                const prevPt = prevJ ? this.map.latLngToContainerPoint([prevJ.lat, prevJ.lng]) : currPt;
+
+                // 진입 각도
+                heading = Math.atan2(currPt.y - prevPt.y, currPt.x - prevPt.x);
+                if (prevNodeIdx === nodeIdx) heading = 0;
+
+                // 정지선 뒤로 대기 큐 형성 (m 순번에 따라 14px, 26px, 38px 뒤로 밀착 정차)
+                const distBack = 18 + m * 12;
+                px = currPt.x - Math.cos(heading) * distBack;
+                py = currPt.y - Math.sin(heading) * distBack;
+
+                // 대한민국 우측통행 차로 오프셋 (+3px)
+                const nx = -Math.sin(heading);
+                const ny = Math.cos(heading);
+                px += nx * 3.5;
+                py += ny * 3.5;
+
+            } else {
+                // [정상 주행 상태]: fromNode -> toNode 사이 실시간 위치 보간
+                const fromJ = members[st.fromNode];
+                const toJ = members[st.toNode];
+                if (!fromJ || !toJ) return;
+
+                const r = Math.max(0, Math.min(1, st.ratio));
+                const lat = fromJ.lat + r * (toJ.lat - fromJ.lat);
+                const lng = fromJ.lng + r * (toJ.lng - fromJ.lng);
+
+                const currPt = this.map.latLngToContainerPoint([lat, lng]);
+                const fromPt = this.map.latLngToContainerPoint([fromJ.lat, fromJ.lng]);
+                const toPt = this.map.latLngToContainerPoint([toJ.lat, toJ.lng]);
+
+                heading = Math.atan2(toPt.y - fromPt.y, toPt.x - fromPt.x);
+
+                // 우측통행 차로 오프셋 (+3.5px)
+                const nx = -Math.sin(heading);
+                const ny = Math.cos(heading);
+                px = currPt.x + nx * 3.5;
+                py = currPt.y + ny * 3.5;
+            }
+
+            // 지도 화면 밖이면 컬링(Clipping)
+            const mapContainer = this.map.getContainer();
+            if (px < -50 || px > mapContainer.clientWidth + 50 || py < -50 || py > mapContainer.clientHeight + 50) return;
+
+            // ── 실제 차량 비주얼 렌더링 ──
+            ctx.save();
+            ctx.translate(px, py);
+            ctx.rotate(heading);
+
+            const carLength = 13;
+            const carWidth = 6.5;
+
+            if (isStopped) {
+                // [적신호 정차 렌더링]: 강렬한 레드 네온 브레이크 펄스
+                ctx.shadowColor = '#ef4444';
+                ctx.shadowBlur = 10;
+                ctx.fillStyle = '#b91c1c';
+                ctx.strokeStyle = '#fca5a5';
+                ctx.lineWidth = 1.2;
+
+                ctx.beginPath();
+                if (typeof ctx.roundRect === 'function') {
+                    ctx.roundRect(-carLength / 2, -carWidth / 2, carLength, carWidth, 2.5);
+                } else {
+                    ctx.rect(-carLength / 2, -carWidth / 2, carLength, carWidth);
+                }
+                ctx.fill();
+                ctx.stroke();
+
+                // 후방 브레이크등 점등
+                ctx.shadowColor = '#ff1744';
+                ctx.shadowBlur = 6;
+                ctx.fillStyle = '#ff1744';
+                ctx.fillRect(-carLength / 2 - 1, -carWidth / 2 + 1, 2, carWidth - 2);
+
+                // 정차 대기 잔여 시간 배지 (선두 차량 m=0에만 간결 표출)
+                if (m === 0 && st.waitTimeRem !== undefined) {
+                    ctx.rotate(-heading); // 글씨는 수평 유지
+                    ctx.shadowBlur = 0;
+                    ctx.fillStyle = 'rgba(239, 68, 68, 0.95)';
+                    ctx.beginPath();
+                    if (typeof ctx.roundRect === 'function') {
+                        ctx.roundRect(8, -18, 38, 13, 3);
+                    } else {
+                        ctx.rect(8, -18, 38, 13);
+                    }
+                    ctx.fill();
+                    ctx.strokeStyle = '#fca5a5';
+                    ctx.lineWidth = 0.8;
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = 'bold 8px "JetBrains Mono", monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(`대기 ${Math.ceil(st.waitTimeRem)}s`, 27, -8.5);
+                }
+
+            } else {
+                // [정상 주행 렌더링]: 사이언(상행) / 민트(하행) 네온 캡슐 & 헤드라이트 빔
+                const themeColor = isUp ? '#38bdf8' : '#34d399';
+                const bodyColor = isUp ? '#0284c7' : '#059669';
+
+                // 1) 전방 헤드라이트 라이트 빔 (Light Cone)
+                const beamGrad = ctx.createRadialGradient(carLength / 2, 0, 1, carLength / 2 + 14, 0, 10);
+                beamGrad.addColorStop(0, isUp ? 'rgba(56, 189, 248, 0.45)' : 'rgba(52, 211, 153, 0.45)');
+                beamGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                ctx.fillStyle = beamGrad;
+                ctx.beginPath();
+                ctx.arc(carLength / 2, 0, 14, -Math.PI / 4, Math.PI / 4);
+                ctx.fill();
+
+                // 2) 차량 본체
+                ctx.shadowColor = themeColor;
+                ctx.shadowBlur = 9;
+                ctx.fillStyle = bodyColor;
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 1.0;
+
+                ctx.beginPath();
+                if (typeof ctx.roundRect === 'function') {
+                    ctx.roundRect(-carLength / 2, -carWidth / 2, carLength, carWidth, 2.5);
+                } else {
+                    ctx.rect(-carLength / 2, -carWidth / 2, carLength, carWidth);
+                }
+                ctx.fill();
+                ctx.stroke();
+
+                // 윈도우 글래스
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+                ctx.fillRect(-1.5, -carWidth / 2 + 1.2, 3, carWidth - 2.4);
+
+                // 전방 헤드라이트 도트
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(carLength / 2 - 1, -carWidth / 2 + 1, 1.5, 1.5);
+                ctx.fillRect(carLength / 2 - 1, carWidth / 2 - 2.5, 1.5, 1.5);
+            }
+
+            ctx.restore();
+        }
+
+        /**
+         * 연동 대역(Band)을 따라 도로 링크 선을 부드럽게 흐르는 광자 펄스
+         */
+        drawBandPhotonsOnMap(ctx, members, travelTimes, cycle, simClock, bandUp, bandDown) {
+            const N = members.length;
+            if (!travelTimes || travelTimes.length < N) return;
+            const totalTT = travelTimes[N - 1] || 1;
+            const numPhotons = 6;
+            const cycleProgress = ((simClock % cycle) + cycle) % cycle / cycle;
+
+            // 상행 광자 펄스 (Cyan)
+            if (bandUp && bandUp.width > 0) {
+                ctx.save();
+                ctx.fillStyle = 'rgba(56, 189, 248, 0.9)';
+                ctx.shadowColor = '#38bdf8';
+                ctx.shadowBlur = 6;
+
+                for (let p = 0; p < numPhotons; p++) {
+                    const frac = (p / numPhotons + cycleProgress) % 1.0;
+                    const tau = frac * totalTT;
+
+                    let i = 0;
+                    while (i < N - 2 && travelTimes[i + 1] < tau) i++;
+                    const t0 = travelTimes[i], t1 = travelTimes[i + 1];
+                    const ratio = (t1 > t0) ? Math.min(1, Math.max(0, (tau - t0) / (t1 - t0))) : 0;
+
+                    const fromJ = members[i];
+                    const toJ = members[i + 1];
+                    if (fromJ && toJ) {
+                        const lat = fromJ.lat + ratio * (toJ.lat - fromJ.lat);
+                        const lng = fromJ.lng + ratio * (toJ.lng - fromJ.lng);
+                        const pt = this.map.latLngToContainerPoint([lat, lng]);
+
+                        ctx.beginPath();
+                        ctx.arc(pt.x, pt.y, 2.8, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+                ctx.restore();
+            }
+
+            // 하행 광자 펄스 (Mint)
+            if (bandDown && bandDown.width > 0) {
+                ctx.save();
+                ctx.fillStyle = 'rgba(52, 211, 153, 0.9)';
+                ctx.shadowColor = '#34d399';
+                ctx.shadowBlur = 6;
+
+                for (let p = 0; p < numPhotons; p++) {
+                    const frac = (p / numPhotons + cycleProgress) % 1.0;
+                    const tau = frac * totalTT;
+
+                    let i = 0;
+                    while (i < N - 2 && travelTimes[i + 1] < tau) i++;
+                    const t0 = travelTimes[i], t1 = travelTimes[i + 1];
+                    const ratio = (t1 > t0) ? Math.min(1, Math.max(0, (tau - t0) / (t1 - t0))) : 0;
+
+                    const fromJ = members[N - 1 - i];
+                    const toJ = members[N - 2 - i];
+                    if (fromJ && toJ) {
+                        const lat = fromJ.lat + ratio * (toJ.lat - fromJ.lat);
+                        const lng = fromJ.lng + ratio * (toJ.lng - fromJ.lng);
+                        const pt = this.map.latLngToContainerPoint([lat, lng]);
+
+                        ctx.beginPath();
+                        ctx.arc(pt.x, pt.y, 2.8, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+                ctx.restore();
+            }
+        }
+    }
+
+    // 전역 싱글톤 인스턴스 노출
+    window.MapPlatoonRenderer = new MapPlatoonAnimationManager();
+
+})(window);

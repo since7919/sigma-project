@@ -60,5 +60,6 @@ function highlightGroupMembers(members) {
 function clearHighlightGroupMembers() {
     groupHighlightMarkers.forEach(m => map.removeLayer(m));
     groupHighlightMarkers = [];
+    if (window.MapPlatoonRenderer) window.MapPlatoonRenderer.clear();
 }
 window.clearHighlightGroupMembers = clearHighlightGroupMembers;

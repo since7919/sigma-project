@@ -862,6 +862,8 @@ class TSDEngine {
         // Max Band 계산 (구간별 속도 기반)
         const bandUp = TSDAnalyzer.calculateBandwidth('up', axis, this.state.members, this.state.distances, this.state.totalDist, cycle, travelTimes, dayIdx, this.state.todIdx);
         const bandDown = TSDAnalyzer.calculateBandwidth('down', axis, this.state.members, this.state.distances, this.state.totalDist, cycle, travelTimes, dayIdx, this.state.todIdx);
+        this.lastBandUp = bandUp;
+        this.lastBandDown = bandDown;
 
         // 좌표 변환 헬퍼 (거리비례 vs 균등간격 모식도 완벽 지원)
         const xF = chartW / timeHorizon;
@@ -1398,6 +1400,7 @@ class TSDEngine {
             if (icon) icon.innerText = '⏸';
             if (txt) txt.innerText = '주행 정지';
             this.state.lastSimTimestamp = performance.now();
+            if (window.MapPlatoonRenderer) window.MapPlatoonRenderer.start();
             this.startPlatoonLoop();
         } else {
             if (btn) {
@@ -1408,6 +1411,7 @@ class TSDEngine {
             }
             if (icon) icon.innerText = '▶';
             if (txt) txt.innerText = '차량군 주행';
+            if (window.MapPlatoonRenderer) window.MapPlatoonRenderer.stop();
             this.stopPlatoonLoop();
             this.render(); // 정지 시 잔상 클리어
         }
@@ -1429,6 +1433,12 @@ class TSDEngine {
             }
 
             this.render();
+
+            // [신규] 메인 지도 상의 차량군 애니메이션 1:1 실시간 동기화
+            if (window.MapPlatoonRenderer && window.MapPlatoonRenderer.isActive) {
+                window.MapPlatoonRenderer.render(this.state.simClock, this);
+            }
+
             this.animFrameId = requestAnimationFrame(loop);
         };
         this.animFrameId = requestAnimationFrame(loop);
@@ -1438,6 +1448,9 @@ class TSDEngine {
         if (this.animFrameId) {
             cancelAnimationFrame(this.animFrameId);
             this.animFrameId = null;
+        }
+        if (window.MapPlatoonRenderer) {
+            window.MapPlatoonRenderer.stop();
         }
     }
 
