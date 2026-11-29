@@ -123,93 +123,44 @@
                 const N = members.length;
                 if (!distances || distances.length < N) return;
 
-                // 방위축 및 일계획
+                // 방위축 및 일계획 (캐시 및 DOM 조회 최소화)
                 const axisEl = document.querySelector('input[name="tsd-axis"]:checked');
-                const axis = axisEl ? axisEl.value : 'ew';
+                const axis = axisEl ? axisEl.value : (tsdEngine.state.selectedAxis || 'ew');
                 const daySelector = document.getElementById('tsd-day-plan');
                 const dayIdx = daySelector ? parseInt(daySelector.value) : (window.STATE?.currentGroupDayTypeIdx || 0);
 
-                // 대역폭 데이터
+                // 대역폭 데이터 (캐시 재사용)
                 const bandUp = tsdEngine.lastBandUp || (window.TSDAnalyzer ? window.TSDAnalyzer.calculateBandwidth('up', axis, members, distances, tsdEngine.state.totalDist, cycle, tsdEngine.state.travelTimes, dayIdx, pIdx) : null);
                 const bandDown = tsdEngine.lastBandDown || (window.TSDAnalyzer ? window.TSDAnalyzer.calculateBandwidth('down', axis, members, distances, tsdEngine.state.totalDist, cycle, tsdEngine.state.travelTimes, dayIdx, pIdx) : null);
 
                 const ctx = this.ctx;
                 const dpr = window.devicePixelRatio || 1;
                 const mapContainer = this.map.getContainer();
-                const w = mapContainer.clientWidth;
-                const h = mapContainer.clientHeight;
 
                 ctx.save();
                 ctx.setTransform(1, 0, 0, 1, 0, 0);
                 ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
                 ctx.scale(dpr, dpr);
 
-                // 1. 연동 링크 도로 광자 펄스 (Band Flow Photons) 렌더링
-                this.drawBandPhotonsOnMap(ctx, members, tsdEngine.state.travelTimes, cycle, simClock, bandUp, bandDown);
-
-                const dummyGetY = () => 0;
-
-                // 2. 가변 교통량 프로필 적용 (원활: 2대, 보통: 4대, 혼잡: 7대, 정체: 10대)
-                const volKey = (tsdEngine && tsdEngine.state && tsdEngine.state.trafficVolume) || window.STATE?.tsdTrafficVolume || 'medium';
-                const profile = (window.TSD_TRAFFIC_PROFILES && window.TSD_TRAFFIC_PROFILES[volKey]) || {
-                    coordCars: 4, uncoordCars: 3, headway: 2.2
-                };
-                const numCoord = profile.coordCars;
-                const numUncoord = profile.uncoordCars;
-                const headway = profile.headway;
-
-                // 3. 상행(Up) 소대 차량군 렌더링
-                const upBaseStart = (bandUp && bandUp.width > 0) ? bandUp.start : 15;
-                for (let rep = -2; rep <= 5; rep++) {
-                    const platoonDepT = rep * cycle + upBaseStart;
-                    for (let m = 0; m < numCoord; m++) {
-                        const depT = platoonDepT + m * headway;
-                        const traj = window.TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'up', dayIdx, pIdx, cycle, depT);
-                        const st = window.TSDAnalyzer.getVehicleStateAtTime(traj, simClock, dummyGetY, true, m);
-                        if (st) {
-                            this.drawVehicle(ctx, st, true, m, members);
-                        }
-                    }
-
-                    // 상행 비연동 적신호 소대 (교통량에 비례하여 적신호 대기열 형성)
-                    if (bandUp && bandUp.width > 0) {
-                        const uncoordDepT = rep * cycle + ((upBaseStart + cycle * 0.5) % cycle);
-                        for (let m = 0; m < numUncoord; m++) {
-                            const depT = uncoordDepT + m * (headway * 1.15);
-                            const traj = window.TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'up', dayIdx, pIdx, cycle, depT);
-                            const st = window.TSDAnalyzer.getVehicleStateAtTime(traj, simClock, dummyGetY, true, m);
-                            if (st) {
-                                this.drawVehicle(ctx, st, true, m, members);
-                            }
-                        }
-                    }
+                // [최적화] 프레임당 교차로 화면 픽셀 좌표 1회 일괄 투영 (차량/광자마다 중복 계산 방지)
+                const nodePoints = new Array(N);
+                for (let i = 0; i < N; i++) {
+                    const m = members[i];
+                    nodePoints[i] = (m && m.lat !== undefined) ? this.map.latLngToContainerPoint([m.lat, m.lng]) : null;
                 }
 
-                // 4. 하행(Down) 소대 차량군 렌더링
-                const downBaseStart = (bandDown && bandDown.width > 0) ? bandDown.start : 25;
-                for (let rep = -2; rep <= 5; rep++) {
-                    const platoonDepT = rep * cycle + downBaseStart;
-                    for (let m = 0; m < numCoord; m++) {
-                        const depT = platoonDepT + m * headway;
-                        const traj = window.TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'down', dayIdx, pIdx, cycle, depT);
-                        const st = window.TSDAnalyzer.getVehicleStateAtTime(traj, simClock, dummyGetY, false, m);
-                        if (st) {
-                            this.drawVehicle(ctx, st, false, m, members);
-                        }
-                    }
+                // 1. 연동 링크 도로 광자 펄스 (Band Flow Photons) 렌더링
+                this.drawBandPhotonsOnMap(ctx, nodePoints, tsdEngine.state.travelTimes, cycle, simClock, bandUp, bandDown);
 
-                    // 하행 비연동 적신호 소대 (교통량에 비례하여 적신호 대기열 형성)
-                    if (bandDown && bandDown.width > 0) {
-                        const uncoordDepT = rep * cycle + ((downBaseStart + cycle * 0.5) % cycle);
-                        for (let m = 0; m < numUncoord; m++) {
-                            const depT = uncoordDepT + m * (headway * 1.15);
-                            const traj = window.TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'down', dayIdx, pIdx, cycle, depT);
-                            const st = window.TSDAnalyzer.getVehicleStateAtTime(traj, simClock, dummyGetY, false, m);
-                            if (st) {
-                                this.drawVehicle(ctx, st, false, m, members);
-                            }
-                        }
-                    }
+                // 2. [신규 공통화] 상행/하행 소대 차량군 및 가변 대기행렬 일괄 렌더링
+                if (window.TSDAnalyzer && typeof window.TSDAnalyzer.forEachPlatoonVehicle === 'function') {
+                    window.TSDAnalyzer.forEachPlatoonVehicle({
+                        members, distances, speeds, axis, dayIdx, pIdx, cycle,
+                        T_cur: simClock, getY: null, bandUp, bandDown,
+                        trafficVolume: tsdEngine.state.trafficVolume
+                    }, (st, isUp, m) => {
+                        this.drawVehicle(ctx, st, isUp, m, N, nodePoints);
+                    });
                 }
 
                 ctx.restore();
@@ -219,25 +170,21 @@
         }
 
         /**
-         * 개별 차량을 메인 지도 좌표계 상에 정밀 렌더링
+         * 개별 차량을 메인 지도 좌표계 상에 정밀 렌더링 (최적화 버전)
          */
-        drawVehicle(ctx, st, isUp, m, members) {
-            const N = members.length;
+        drawVehicle(ctx, st, isUp, m, N, nodePoints) {
             let px = 0, py = 0, heading = 0;
             const isStopped = st.isStopped;
 
             if (isStopped) {
                 // [적신호 정차 상태]: 해당 교차로 정지선 바로 앞 대기열
                 const nodeIdx = st.nodeIdx;
-                const currJ = members[nodeIdx];
-                if (!currJ) return;
+                const currPt = nodePoints[nodeIdx];
+                if (!currPt) return;
 
                 // 접근해 온 방향 산출
                 const prevNodeIdx = isUp ? Math.max(0, nodeIdx - 1) : Math.min(N - 1, nodeIdx + 1);
-                const prevJ = members[prevNodeIdx];
-
-                const currPt = this.map.latLngToContainerPoint([currJ.lat, currJ.lng]);
-                const prevPt = prevJ ? this.map.latLngToContainerPoint([prevJ.lat, prevJ.lng]) : currPt;
+                const prevPt = nodePoints[prevNodeIdx] || currPt;
 
                 // 진입 각도
                 heading = Math.atan2(currPt.y - prevPt.y, currPt.x - prevPt.x);
@@ -248,33 +195,29 @@
                 px = currPt.x - Math.cos(heading) * distBack;
                 py = currPt.y - Math.sin(heading) * distBack;
 
-                // 대한민국 우측통행 차로 오프셋 (+3px)
+                // 대한민국 우측통행 차로 오프셋 (+3.5px)
                 const nx = -Math.sin(heading);
                 const ny = Math.cos(heading);
                 px += nx * 3.5;
                 py += ny * 3.5;
 
             } else {
-                // [정상 주행 상태]: fromNode -> toNode 사이 실시간 위치 보간
-                const fromJ = members[st.fromNode];
-                const toJ = members[st.toNode];
-                if (!fromJ || !toJ) return;
+                // [정상 주행 상태]: 화면 픽셀 좌표 선형 보간 (O(1) 고속 연산)
+                const fromPt = nodePoints[st.fromNode];
+                const toPt = nodePoints[st.toNode];
+                if (!fromPt || !toPt) return;
 
                 const r = Math.max(0, Math.min(1, st.ratio));
-                const lat = fromJ.lat + r * (toJ.lat - fromJ.lat);
-                const lng = fromJ.lng + r * (toJ.lng - fromJ.lng);
-
-                const currPt = this.map.latLngToContainerPoint([lat, lng]);
-                const fromPt = this.map.latLngToContainerPoint([fromJ.lat, fromJ.lng]);
-                const toPt = this.map.latLngToContainerPoint([toJ.lat, toJ.lng]);
+                px = fromPt.x + r * (toPt.x - fromPt.x);
+                py = fromPt.y + r * (toPt.y - fromPt.y);
 
                 heading = Math.atan2(toPt.y - fromPt.y, toPt.x - fromPt.x);
 
                 // 우측통행 차로 오프셋 (+3.5px)
                 const nx = -Math.sin(heading);
                 const ny = Math.cos(heading);
-                px = currPt.x + nx * 3.5;
-                py = currPt.y + ny * 3.5;
+                px += nx * 3.5;
+                py += ny * 3.5;
             }
 
             // 지도 화면 밖이면 컬링(Clipping)
@@ -379,10 +322,10 @@
         }
 
         /**
-         * 연동 대역(Band)을 따라 도로 링크 선을 부드럽게 흐르는 광자 펄스
+         * 연동 대역(Band)을 따라 도로 링크 선을 부드럽게 흐르는 광자 펄스 (고속 선형 보간 최적화)
          */
-        drawBandPhotonsOnMap(ctx, members, travelTimes, cycle, simClock, bandUp, bandDown) {
-            const N = members.length;
+        drawBandPhotonsOnMap(ctx, nodePoints, travelTimes, cycle, simClock, bandUp, bandDown) {
+            const N = nodePoints.length;
             if (!travelTimes || travelTimes.length < N) return;
             const totalTT = travelTimes[N - 1] || 1;
             const numPhotons = 6;
@@ -404,15 +347,14 @@
                     const t0 = travelTimes[i], t1 = travelTimes[i + 1];
                     const ratio = (t1 > t0) ? Math.min(1, Math.max(0, (tau - t0) / (t1 - t0))) : 0;
 
-                    const fromJ = members[i];
-                    const toJ = members[i + 1];
-                    if (fromJ && toJ) {
-                        const lat = fromJ.lat + ratio * (toJ.lat - fromJ.lat);
-                        const lng = fromJ.lng + ratio * (toJ.lng - fromJ.lng);
-                        const pt = this.map.latLngToContainerPoint([lat, lng]);
+                    const fromPt = nodePoints[i];
+                    const toPt = nodePoints[i + 1];
+                    if (fromPt && toPt) {
+                        const px = fromPt.x + ratio * (toPt.x - fromPt.x);
+                        const py = fromPt.y + ratio * (toPt.y - fromPt.y);
 
                         ctx.beginPath();
-                        ctx.arc(pt.x, pt.y, 2.8, 0, Math.PI * 2);
+                        ctx.arc(px, py, 2.8, 0, Math.PI * 2);
                         ctx.fill();
                     }
                 }
@@ -435,15 +377,14 @@
                     const t0 = travelTimes[i], t1 = travelTimes[i + 1];
                     const ratio = (t1 > t0) ? Math.min(1, Math.max(0, (tau - t0) / (t1 - t0))) : 0;
 
-                    const fromJ = members[N - 1 - i];
-                    const toJ = members[N - 2 - i];
-                    if (fromJ && toJ) {
-                        const lat = fromJ.lat + ratio * (toJ.lat - fromJ.lat);
-                        const lng = fromJ.lng + ratio * (toJ.lng - fromJ.lng);
-                        const pt = this.map.latLngToContainerPoint([lat, lng]);
+                    const fromPt = nodePoints[N - 1 - i];
+                    const toPt = nodePoints[N - 2 - i];
+                    if (fromPt && toPt) {
+                        const px = fromPt.x + ratio * (toPt.x - fromPt.x);
+                        const py = fromPt.y + ratio * (toPt.y - fromPt.y);
 
                         ctx.beginPath();
-                        ctx.arc(pt.x, pt.y, 2.8, 0, Math.PI * 2);
+                        ctx.arc(px, py, 2.8, 0, Math.PI * 2);
                         ctx.fill();
                     }
                 }

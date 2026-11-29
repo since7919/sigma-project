@@ -346,6 +346,74 @@ class TSDAnalyzer {
     }
 
     /**
+     * [신규 공통화] 상행/하행 소대(연동/비연동) 차량군을 일괄 순회하며 상태를 콜백으로 전달
+     * - 중복 루프 제거 및 메모리/CPU 연산 최적화
+     * @param {Object} params - 시뮬레이션 파라미터 모음
+     * @param {Function} callback - (vehicleState, isUp, m, isUncoord) => void
+     */
+    static forEachPlatoonVehicle(params, callback) {
+        const { members, distances, speeds, axis, dayIdx, pIdx, cycle, T_cur, getY, bandUp, bandDown, trafficVolume, offsets } = params;
+        if (!members || members.length < 2 || cycle <= 0 || typeof callback !== 'function') return;
+
+        const volKey = trafficVolume || window.STATE?.tsdTrafficVolume || 'medium';
+        const profile = (window.TSD_TRAFFIC_PROFILES && window.TSD_TRAFFIC_PROFILES[volKey]) || {
+            coordCars: 4, uncoordCars: 3, headway: 2.2
+        };
+        const numCoord = profile.coordCars;
+        const numUncoord = profile.uncoordCars;
+        const headway = profile.headway;
+        const dummyGetY = (typeof getY === 'function') ? getY : (() => 0);
+
+        // 1. 상행 소대 (Up)
+        const upBaseStart = (bandUp && bandUp.width > 0) ? bandUp.start : 15;
+        for (let rep = -2; rep <= 5; rep++) {
+            // 1-1. 연동 녹색 밴드 소대
+            const pDepT = rep * cycle + upBaseStart;
+            for (let m = 0; m < numCoord; m++) {
+                const depT = pDepT + m * headway;
+                const traj = this.buildVehicleTrajectory(members, distances, speeds, axis, 'up', dayIdx, pIdx, cycle, depT, offsets);
+                const st = this.getVehicleStateAtTime(traj, T_cur, dummyGetY, true, m);
+                if (st) callback(st, true, m, false);
+            }
+
+            // 1-2. 비연동 적신호 대기열 소대
+            if (bandUp && bandUp.width > 0) {
+                const uncoordDepT = rep * cycle + ((upBaseStart + cycle * 0.5) % cycle);
+                for (let m = 0; m < numUncoord; m++) {
+                    const depT = uncoordDepT + m * (headway * 1.15);
+                    const traj = this.buildVehicleTrajectory(members, distances, speeds, axis, 'up', dayIdx, pIdx, cycle, depT, offsets);
+                    const st = this.getVehicleStateAtTime(traj, T_cur, dummyGetY, true, m);
+                    if (st) callback(st, true, m, true);
+                }
+            }
+        }
+
+        // 2. 하행 소대 (Down)
+        const downBaseStart = (bandDown && bandDown.width > 0) ? bandDown.start : 25;
+        for (let rep = -2; rep <= 5; rep++) {
+            // 2-1. 연동 녹색 밴드 소대
+            const pDepT = rep * cycle + downBaseStart;
+            for (let m = 0; m < numCoord; m++) {
+                const depT = pDepT + m * headway;
+                const traj = this.buildVehicleTrajectory(members, distances, speeds, axis, 'down', dayIdx, pIdx, cycle, depT, offsets);
+                const st = this.getVehicleStateAtTime(traj, T_cur, dummyGetY, false, m);
+                if (st) callback(st, false, m, false);
+            }
+
+            // 2-2. 비연동 적신호 대기열 소대
+            if (bandDown && bandDown.width > 0) {
+                const uncoordDepT = rep * cycle + ((downBaseStart + cycle * 0.5) % cycle);
+                for (let m = 0; m < numUncoord; m++) {
+                    const depT = uncoordDepT + m * (headway * 1.15);
+                    const traj = this.buildVehicleTrajectory(members, distances, speeds, axis, 'down', dayIdx, pIdx, cycle, depT);
+                    const st = this.getVehicleStateAtTime(traj, T_cur, dummyGetY, false, m);
+                    if (st) callback(st, false, m, true);
+                }
+            }
+        }
+    }
+
+    /**
      * Max Band Brute-Force Sweep (유효 교차로만 대상)
      * null 교차로를 완전히 제외한 별도 배열로 계산
      */
@@ -686,6 +754,7 @@ class TSDEngine {
                     let newOff = (plan.offset || 0) + timeDelta;
                     newOff = ((newOff % this.state.cycle) + this.state.cycle) % this.state.cycle;
                     plan.offset = Math.round(newOff * 10) / 10;
+                    this.invalidateBandCache();
                     if (typeof renderGroupTODTable === 'function') renderGroupTODTable();
                 }
             }
@@ -784,6 +853,7 @@ class TSDEngine {
         const defaultSpd = parseFloat(document.getElementById('tsd-speed').value) || 50;
         this.state.segSpeeds = new Array(Math.max(0, members.length - 1)).fill(defaultSpd);
         
+        this.invalidateBandCache();
         this._updateTravelTimes();
         this.render();
     }
@@ -861,12 +931,26 @@ class TSDEngine {
         return result;
     }
 
+    invalidateBandCache() {
+        this._bandCacheInvalid = true;
+        this.lastBandUp = null;
+        this.lastBandDown = null;
+    }
+
     render() {
         if (!this.canvas) return;
         const container = this.canvas.parentElement;
+        if (!container) return;
         const dpr = window.devicePixelRatio || 1;
-        this.canvas.width = container.clientWidth * dpr;
-        this.canvas.height = container.clientHeight * dpr;
+        const targetW = Math.round(container.clientWidth * dpr);
+        const targetH = Math.round(container.clientHeight * dpr);
+
+        // [최적화] 크기가 실제 변경된 경우에만 버퍼 재할당하여 60fps 렌더 병목 제거
+        if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
+            this.canvas.width = targetW;
+            this.canvas.height = targetH;
+        }
+        this.ctx.setTransform(1, 0, 0, 1, 0, 0);
         this.ctx.scale(dpr, dpr);
 
         const w = container.clientWidth, h = container.clientHeight;
@@ -905,9 +989,19 @@ class TSDEngine {
         this._updateTravelTimes();
         const travelTimes = this.state.travelTimes;
 
-        // Max Band 계산 (구간별 속도 기반)
-        const bandUp = TSDAnalyzer.calculateBandwidth('up', axis, this.state.members, this.state.distances, this.state.totalDist, cycle, travelTimes, dayIdx, this.state.todIdx);
-        const bandDown = TSDAnalyzer.calculateBandwidth('down', axis, this.state.members, this.state.distances, this.state.totalDist, cycle, travelTimes, dayIdx, this.state.todIdx);
+        // [최적화] MaxBand Brute-Force 계산 결과 캐싱 (파라미터 변경 시에만 전수 탐색 재수행)
+        const cacheKey = `${axis}_${dayIdx}_${this.state.todIdx}_${cycle}_${Math.round(this.state.totalDist)}`;
+        if (!this._bandCache || this._bandCacheKey !== cacheKey || this._bandCacheInvalid) {
+            this._bandCache = {
+                up: TSDAnalyzer.calculateBandwidth('up', axis, this.state.members, this.state.distances, this.state.totalDist, cycle, travelTimes, dayIdx, this.state.todIdx),
+                down: TSDAnalyzer.calculateBandwidth('down', axis, this.state.members, this.state.distances, this.state.totalDist, cycle, travelTimes, dayIdx, this.state.todIdx)
+            };
+            this._bandCacheKey = cacheKey;
+            this._bandCacheInvalid = false;
+        }
+
+        const bandUp = this._bandCache.up;
+        const bandDown = this._bandCache.down;
         this.lastBandUp = bandUp;
         this.lastBandDown = bandDown;
 
@@ -1292,77 +1386,15 @@ class TSDEngine {
             ctx.restore();
         };
 
-        // 2. 가변 교통량 프로필 적용 (원활: 2대, 보통: 4대, 혼잡: 7대, 정체: 10대)
-        const volKey = this.state.trafficVolume || window.STATE?.tsdTrafficVolume || 'medium';
-        const profile = (window.TSD_TRAFFIC_PROFILES && window.TSD_TRAFFIC_PROFILES[volKey]) || {
-            coordCars: 4, uncoordCars: 3, headway: 2.2
-        };
-        const numCoord = profile.coordCars;
-        const numUncoord = profile.uncoordCars;
-        const headway = profile.headway;
-
-        // 3. 상행(Up) 소대 시뮬레이션
-        // 1) 연동 녹색 밴드 소대 (Coordinated Platoons)
-        const upBaseStart = (bandUp && bandUp.width > 0) ? bandUp.start : 15;
-        for (let rep = -2; rep <= 5; rep++) {
-            const platoonDepT = rep * cycle + upBaseStart;
-            for (let m = 0; m < numCoord; m++) {
-                const depT = platoonDepT + m * headway;
-                const traj = TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'up', dayIdx, pIdx, cycle, depT);
-                const st = TSDAnalyzer.getVehicleStateAtTime(traj, T_cur, getY, true, m);
-                if (st) {
-                    const carX = tToX(T_cur);
-                    const prevX = st.isStopped ? carX : tToX(T_cur - 1.5);
-                    drawCar(carX, st.y, prevX, st.prevY, true, st.isStopped, st.waitTimeRem, m);
-                }
-            }
-
-            // 2) 비연동 / 적신호 걸림 소대 (교통량에 비례하여 적신호 대기행렬 형성)
-            if (bandUp && bandUp.width > 0) {
-                const uncoordDepT = rep * cycle + ((upBaseStart + cycle * 0.5) % cycle);
-                for (let m = 0; m < numUncoord; m++) {
-                    const depT = uncoordDepT + m * (headway * 1.15);
-                    const traj = TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'up', dayIdx, pIdx, cycle, depT);
-                    const st = TSDAnalyzer.getVehicleStateAtTime(traj, T_cur, getY, true, m);
-                    if (st) {
-                        const carX = tToX(T_cur);
-                        const prevX = st.isStopped ? carX : tToX(T_cur - 1.5);
-                        drawCar(carX, st.y, prevX, st.prevY, true, st.isStopped, st.waitTimeRem, m);
-                    }
-                }
-            }
-        }
-
-        // 4. 하행(Down) 소대 시뮬레이션
-        const downBaseStart = (bandDown && bandDown.width > 0) ? bandDown.start : 25;
-        for (let rep = -2; rep <= 5; rep++) {
-            const platoonDepT = rep * cycle + downBaseStart;
-            for (let m = 0; m < numCoord; m++) {
-                const depT = platoonDepT + m * headway;
-                const traj = TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'down', dayIdx, pIdx, cycle, depT);
-                const st = TSDAnalyzer.getVehicleStateAtTime(traj, T_cur, getY, false, m);
-                if (st) {
-                    const carX = tToX(T_cur);
-                    const prevX = st.isStopped ? carX : tToX(T_cur - 1.5);
-                    drawCar(carX, st.y, prevX, st.prevY, false, st.isStopped, st.waitTimeRem, m);
-                }
-            }
-
-            // 비연동 / 적신호 걸림 소대 (교통량에 비례하여 적신호 대기행렬 형성)
-            if (bandDown && bandDown.width > 0) {
-                const uncoordDepT = rep * cycle + ((downBaseStart + cycle * 0.5) % cycle);
-                for (let m = 0; m < numUncoord; m++) {
-                    const depT = uncoordDepT + m * (headway * 1.15);
-                    const traj = TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'down', dayIdx, pIdx, cycle, depT);
-                    const st = TSDAnalyzer.getVehicleStateAtTime(traj, T_cur, getY, false, m);
-                    if (st) {
-                        const carX = tToX(T_cur);
-                        const prevX = st.isStopped ? carX : tToX(T_cur - 1.5);
-                        drawCar(carX, st.y, prevX, st.prevY, false, st.isStopped, st.waitTimeRem, m);
-                    }
-                }
-            }
-        }
+        // 2. 공통 소대 순회 헬퍼를 통한 상행/하행 차량군 일괄 렌더링 (리팩토링)
+        TSDAnalyzer.forEachPlatoonVehicle({
+            members, distances, speeds, axis, dayIdx, pIdx, cycle,
+            T_cur, getY, bandUp, bandDown, trafficVolume: this.state.trafficVolume
+        }, (st, isUp, m) => {
+            const carX = tToX(T_cur);
+            const prevX = st.isStopped ? carX : tToX(T_cur - 1.5);
+            drawCar(carX, st.y, prevX, st.prevY, isUp, st.isStopped, st.waitTimeRem, m);
+        });
 
         // 4. 연동 대역(Band) 내부 연속 광자 펄스 (Band Flow Photons)
         // 유효한 녹색 연동 대역 내에서만 빛을 발하며 대각선으로 진행
@@ -1475,7 +1507,12 @@ class TSDEngine {
         if (this.animFrameId) cancelAnimationFrame(this.animFrameId);
         const loop = (ts) => {
             if (!this.state.isPlatoonSimActive) return;
-            const delta = Math.min(0.1, (ts - this.state.lastSimTimestamp) / 1000);
+            if (typeof document !== 'undefined' && document.hidden) {
+                this.state.lastSimTimestamp = ts;
+                this.animFrameId = requestAnimationFrame(loop);
+                return;
+            }
+            const delta = Math.min(0.05, (ts - this.state.lastSimTimestamp) / 1000);
             this.state.lastSimTimestamp = ts;
 
             // 시뮬레이션 가상 시계 진행 (실시간 4배속으로 부드러운 순환)
@@ -1876,7 +1913,7 @@ class TSDEngine {
             const cur = j.dayPlans[dayIdx][pIdx].offset || 0;
             const next = ((cur + delta) % cycle + cycle) % cycle;
             j.dayPlans[dayIdx][pIdx].offset = next;
-            
+            this.invalidateBandCache();
             if (typeof renderGroupTODTable === 'function') renderGroupTODTable();
             this.render();
         }
@@ -1919,6 +1956,7 @@ class TSDEngine {
             }
         });
 
+        this.invalidateBandCache();
         if (typeof renderGroupTODTable === 'function') renderGroupTODTable();
         this.render();
 

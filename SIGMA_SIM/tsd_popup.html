@@ -618,7 +618,12 @@ function startPlatoonLoop() {
     if (_animFrameId) cancelAnimationFrame(_animFrameId);
     const loop = (ts) => {
         if (!_isPlatoonSimActive) return;
-        const delta = Math.min(0.1, (ts - _lastSimTimestamp) / 1000);
+        if (typeof document !== 'undefined' && document.hidden) {
+            _lastSimTimestamp = ts;
+            _animFrameId = requestAnimationFrame(loop);
+            return;
+        }
+        const delta = Math.min(0.05, (ts - _lastSimTimestamp) / 1000);
         _lastSimTimestamp = ts;
 
         const cycle = (LEFT && LEFT.state.cycle) ? LEFT.state.cycle : 100;
@@ -1280,9 +1285,16 @@ class PopupTSD {
         if (!this.canvas || this.state.members.length < 2) return;
         this._updateTravelTimes();
         const wrap = document.getElementById(this.wrapId);
+        if (!wrap) return;
         const dpr = window.devicePixelRatio || 1;
-        this.canvas.width = wrap.clientWidth * dpr;
-        this.canvas.height = wrap.clientHeight * dpr;
+        const targetW = Math.round(wrap.clientWidth * dpr);
+        const targetH = Math.round(wrap.clientHeight * dpr);
+
+        if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
+            this.canvas.width = targetW;
+            this.canvas.height = targetH;
+        }
+        this.ctx.setTransform(1, 0, 0, 1, 0, 0);
         this.ctx.scale(dpr, dpr);
 
         const w = wrap.clientWidth, h = wrap.clientHeight;
@@ -1306,10 +1318,20 @@ class PopupTSD {
         const dayIdx = _parentState ? (_parentState.currentGroupDayTypeIdx || 0) : 0;
         const pIdx = this.state.todIdx;
         const offsets = this._getOffsets();
-
         const travelTimes = this.state.travelTimes || new Array(this.state.members.length).fill(0);
-        const bUp = Analyzer.calcBand('up', _axis, this.state.members, this.state.distances, this.state.totalDist, cycle, travelTimes, dayIdx, pIdx, offsets);
-        const bDown = Analyzer.calcBand('down', _axis, this.state.members, this.state.distances, this.state.totalDist, cycle, travelTimes, dayIdx, pIdx, offsets);
+
+        // [최적화] 대역폭 전수 탐색 캐싱 (오프셋/파라미터 변경 시에만 재계산)
+        const offKey = JSON.stringify(offsets);
+        const cacheKey = `${_axis}_${dayIdx}_${pIdx}_${cycle}_${Math.round(this.state.totalDist)}_${offKey}`;
+        if (!this._bandCache || this._bandCacheKey !== cacheKey) {
+            this._bandCache = {
+                up: Analyzer.calcBand('up', _axis, this.state.members, this.state.distances, this.state.totalDist, cycle, travelTimes, dayIdx, pIdx, offsets),
+                down: Analyzer.calcBand('down', _axis, this.state.members, this.state.distances, this.state.totalDist, cycle, travelTimes, dayIdx, pIdx, offsets)
+            };
+            this._bandCacheKey = cacheKey;
+        }
+        const bUp = this._bandCache.up;
+        const bDown = this._bandCache.down;
 
         const xF = cW / timeHorizon;
         const tToX = t => P.left + (t - this.state.viewOffsetT) * xF;
