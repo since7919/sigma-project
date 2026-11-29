@@ -9,6 +9,50 @@
 
 // ── [전역 안전 바인딩] 인라인 HTML onclick 이벤트 보호 및 조기 노출 ──
 if (typeof window !== 'undefined') {
+    // [신규] 교통량 프로필 (원활, 보통, 혼잡, 정체) 및 대기행렬 시뮬레이션 파라미터
+    window.TSD_TRAFFIC_PROFILES = {
+        low: {
+            label: '원활',
+            coordCars: 2,       // 연동 녹색 통과 차량 수 (소대당 2대)
+            uncoordCars: 1,     // 비연동 적신호 유입 차량 수 (1대 대기)
+            headway: 2.6,       // 차량 간 차두시간 (초)
+            color: '#38bdf8',   // 사이언 (원활)
+            badge: '원활 (소형)'
+        },
+        medium: {
+            label: '보통',
+            coordCars: 4,       // 연동 녹색 통과 차량 수 (소대당 4대)
+            uncoordCars: 3,     // 비연동 적신호 유입 차량 수 (3대 대기)
+            headway: 2.2,       // 차량 간 차두시간 (초)
+            color: '#10b981',   // 에메랄드/그린 (표준)
+            badge: '보통 (표준)'
+        },
+        heavy: {
+            label: '혼잡',
+            coordCars: 7,       // 연동 녹색 통과 차량 수 (소대당 7대)
+            uncoordCars: 5,     // 비연동 적신호 유입 차량 수 (5대 대기행렬)
+            headway: 1.8,       // 차량 간 차두시간 (초)
+            color: '#f59e0b',   // 앰버/오렌지 (혼잡)
+            badge: '혼잡 (대형)'
+        },
+        congested: {
+            label: '정체',
+            coordCars: 10,      // 연동 녹색 통과 차량 수 (소대당 10대)
+            uncoordCars: 8,     // 비연동 적신호 유입 차량 수 (8~10대 대규모 대기행렬)
+            headway: 1.5,       // 차량 간 차두시간 (초)
+            color: '#ef4444',   // 레드 (정체/극심)
+            badge: '정체 (과포화)'
+        }
+    };
+
+    window.setTsdTrafficVolume = function(vol) {
+        if (typeof TSD_ENGINE !== 'undefined' && TSD_ENGINE) {
+            TSD_ENGINE.setTrafficVolume(vol);
+        } else if (typeof window.STATE !== 'undefined') {
+            window.STATE.tsdTrafficVolume = vol;
+        }
+    };
+
     window.toggleTsdPlatoonAnimation = function() {
         if (typeof TSD_ENGINE !== 'undefined' && TSD_ENGINE) {
             TSD_ENGINE.togglePlatoonAnimation();
@@ -499,6 +543,7 @@ class TSDEngine {
             segSpeeds: [],    // 구간별 속도 (km/h), 길이 = members.length - 1
             travelTimes: [],   // 누적 주행시간 (초), 길이 = members.length
             scaleMode: 'proportional', // 'proportional' (거리 비례) | 'schematic' (균등 간격)
+            trafficVolume: 'medium',   // [신규] 교통량 수준: 'low' | 'medium' | 'heavy' | 'congested'
             selectedJid: null,  // 오프셋 미세조정/선택 교차로 ID
             hoveredJid: null,   // 마우스 호버 교차로 ID (지도 연동용)
             isPlatoonSimActive: false, // [신규] 차량군 주행 시뮬레이션 애니메이션 여부
@@ -1247,14 +1292,22 @@ class TSDEngine {
             ctx.restore();
         };
 
-        // 2. 상행(Up) 소대 시뮬레이션
+        // 2. 가변 교통량 프로필 적용 (원활: 2대, 보통: 4대, 혼잡: 7대, 정체: 10대)
+        const volKey = this.state.trafficVolume || window.STATE?.tsdTrafficVolume || 'medium';
+        const profile = (window.TSD_TRAFFIC_PROFILES && window.TSD_TRAFFIC_PROFILES[volKey]) || {
+            coordCars: 4, uncoordCars: 3, headway: 2.2
+        };
+        const numCoord = profile.coordCars;
+        const numUncoord = profile.uncoordCars;
+        const headway = profile.headway;
+
+        // 3. 상행(Up) 소대 시뮬레이션
         // 1) 연동 녹색 밴드 소대 (Coordinated Platoons)
         const upBaseStart = (bandUp && bandUp.width > 0) ? bandUp.start : 15;
         for (let rep = -2; rep <= 5; rep++) {
             const platoonDepT = rep * cycle + upBaseStart;
-            // 소대당 4대 (차량 간격 2.2초)
-            for (let m = 0; m < 4; m++) {
-                const depT = platoonDepT + m * 2.2;
+            for (let m = 0; m < numCoord; m++) {
+                const depT = platoonDepT + m * headway;
                 const traj = TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'up', dayIdx, pIdx, cycle, depT);
                 const st = TSDAnalyzer.getVehicleStateAtTime(traj, T_cur, getY, true, m);
                 if (st) {
@@ -1264,11 +1317,11 @@ class TSDEngine {
                 }
             }
 
-            // 2) 비연동 / 적신호 걸림 소대 (Uncoordinated Platoons: 반대 위상에서 출발하여 적신호에 걸려 대기하는 차량들)
+            // 2) 비연동 / 적신호 걸림 소대 (교통량에 비례하여 적신호 대기행렬 형성)
             if (bandUp && bandUp.width > 0) {
                 const uncoordDepT = rep * cycle + ((upBaseStart + cycle * 0.5) % cycle);
-                for (let m = 0; m < 3; m++) {
-                    const depT = uncoordDepT + m * 2.5;
+                for (let m = 0; m < numUncoord; m++) {
+                    const depT = uncoordDepT + m * (headway * 1.15);
                     const traj = TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'up', dayIdx, pIdx, cycle, depT);
                     const st = TSDAnalyzer.getVehicleStateAtTime(traj, T_cur, getY, true, m);
                     if (st) {
@@ -1280,12 +1333,12 @@ class TSDEngine {
             }
         }
 
-        // 3. 하행(Down) 소대 시뮬레이션
+        // 4. 하행(Down) 소대 시뮬레이션
         const downBaseStart = (bandDown && bandDown.width > 0) ? bandDown.start : 25;
         for (let rep = -2; rep <= 5; rep++) {
             const platoonDepT = rep * cycle + downBaseStart;
-            for (let m = 0; m < 4; m++) {
-                const depT = platoonDepT + m * 2.2;
+            for (let m = 0; m < numCoord; m++) {
+                const depT = platoonDepT + m * headway;
                 const traj = TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'down', dayIdx, pIdx, cycle, depT);
                 const st = TSDAnalyzer.getVehicleStateAtTime(traj, T_cur, getY, false, m);
                 if (st) {
@@ -1295,11 +1348,11 @@ class TSDEngine {
                 }
             }
 
-            // 비연동 / 적신호 걸림 소대
+            // 비연동 / 적신호 걸림 소대 (교통량에 비례하여 적신호 대기행렬 형성)
             if (bandDown && bandDown.width > 0) {
                 const uncoordDepT = rep * cycle + ((downBaseStart + cycle * 0.5) % cycle);
-                for (let m = 0; m < 3; m++) {
-                    const depT = uncoordDepT + m * 2.5;
+                for (let m = 0; m < numUncoord; m++) {
+                    const depT = uncoordDepT + m * (headway * 1.15);
                     const traj = TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'down', dayIdx, pIdx, cycle, depT);
                     const st = TSDAnalyzer.getVehicleStateAtTime(traj, T_cur, getY, false, m);
                     if (st) {
@@ -1786,6 +1839,23 @@ class TSDEngine {
     }
 
     // ── [신규 확장 메서드군] ──
+    setTrafficVolume(vol) {
+        if (!vol) return;
+        this.state.trafficVolume = vol;
+        if (typeof window !== 'undefined' && window.STATE) {
+            window.STATE.tsdTrafficVolume = vol;
+        }
+        const sel = document.getElementById('tsd-traffic-volume');
+        if (sel) {
+            if (sel.value !== vol) sel.value = vol;
+            const prof = (window.TSD_TRAFFIC_PROFILES && window.TSD_TRAFFIC_PROFILES[vol]) || {};
+            if (prof.color) sel.style.color = prof.color;
+        }
+        if (!this.state.isPlatoonSimActive) {
+            this.render();
+        }
+    }
+
     setScaleMode(mode) {
         this.state.scaleMode = mode;
         this.render();
@@ -2154,6 +2224,15 @@ if (typeof window !== 'undefined') {
     window.toggleTsdPlatoonAnimation = function() {
         if (!TSD_ENGINE) return;
         TSD_ENGINE.togglePlatoonAnimation();
+    };
+
+    // [신규] 시뮬레이션 교통량 및 대기행렬 규모 조절 ('low' | 'medium' | 'heavy' | 'congested')
+    window.setTsdTrafficVolume = function(vol) {
+        if (TSD_ENGINE) {
+            TSD_ENGINE.setTrafficVolume(vol);
+        } else if (typeof window.STATE !== 'undefined') {
+            window.STATE.tsdTrafficVolume = vol;
+        }
     };
 
     // [신규] 스케일 모드 토글 (거리비례 vs 균등간격 모식도)

@@ -378,6 +378,17 @@ canvas {
       <span id="platoon-text">차량군 주행</span>
     </button>
 
+    <!-- 교통량(대기행렬) 조절 -->
+    <div style="display:inline-flex; align-items:center; background:rgba(30,41,59,0.7); border:1px solid rgba(56,189,248,0.25); border-radius:6px; padding:0 6px; height:28px; gap:4px;" title="교통량 수준 설정 (대기행렬 규모 조절)">
+      <span style="font-size:10px; color:#94a3b8; font-weight:600;">교통량</span>
+      <select id="popup-traffic-volume" onchange="setPopupTrafficVolume(this.value)" style="background:transparent; color:#10b981; border:none; font-size:11px; font-weight:700; cursor:pointer; outline:none;">
+        <option value="low" style="background:#0f172a; color:#38bdf8;">원활</option>
+        <option value="medium" selected style="background:#0f172a; color:#10b981;">보통</option>
+        <option value="heavy" style="background:#0f172a; color:#f59e0b;">혼잡</option>
+        <option value="congested" style="background:#0f172a; color:#ef4444;">정체</option>
+      </select>
+    </div>
+
     <!-- 원클릭 MaxBand 자동최적화 -->
     <button class="btn-act btn-optimize" onclick="autoOptimizeRight()">
       <span>⚡</span>
@@ -468,10 +479,30 @@ let LEFT = null, RIGHT = null;
 let _axis = 'ew';
 let _scaleMode = 'proportional';
 let _speed = 50;
+let _trafficVolume = 'medium';
 let _isPlatoonSimActive = false;
 let _simClock = 0;
 let _lastSimTimestamp = 0;
 let _animFrameId = null;
+
+const TRAFFIC_PROFILES = {
+    low: { label: '원활', coordCars: 2, uncoordCars: 1, headway: 2.6, color: '#38bdf8' },
+    medium: { label: '보통', coordCars: 4, uncoordCars: 3, headway: 2.2, color: '#10b981' },
+    heavy: { label: '혼잡', coordCars: 7, uncoordCars: 5, headway: 1.8, color: '#f59e0b' },
+    congested: { label: '정체', coordCars: 10, uncoordCars: 8, headway: 1.5, color: '#ef4444' }
+};
+
+function setPopupTrafficVolume(vol) {
+    if (!vol) return;
+    _trafficVolume = vol;
+    const sel = document.getElementById('popup-traffic-volume');
+    if (sel) {
+        sel.value = vol;
+        const prof = TRAFFIC_PROFILES[vol] || {};
+        if (prof.color) sel.style.color = prof.color;
+    }
+    if (!_isPlatoonSimActive) refresh();
+}
 
 // [보안 우회] 부모 창과 localStorage 기반 통신
 function initFromTransfer(data) {
@@ -1785,12 +1816,18 @@ class PopupTSD {
             ctx.restore();
         };
 
-        // 3. 상행 소대
+        // 3. 가변 교통량 프로필 적용
+        const prof = TRAFFIC_PROFILES[_trafficVolume] || TRAFFIC_PROFILES.medium;
+        const numCoord = prof.coordCars;
+        const numUncoord = prof.uncoordCars;
+        const headway = prof.headway;
+
+        // 4. 상행 소대
         const upBaseStart = (bandUp && bandUp.width > 0) ? bandUp.start : 15;
         for (let rep = -2; rep <= 4; rep++) {
             const pDepT = rep * cycle + upBaseStart;
-            for (let m = 0; m < 3; m++) {
-                const depT = pDepT + m * 2.2;
+            for (let m = 0; m < numCoord; m++) {
+                const depT = pDepT + m * headway;
                 const traj = Analyzer.buildVehicleTrajectory(members, distances, null, axis, 'up', dayIdx, pIdx, cycle, depT, offsets);
                 const st = Analyzer.getVehicleStateAtTime(traj, T_cur, getY, true, m);
                 if (st) {
@@ -1799,20 +1836,50 @@ class PopupTSD {
                     drawCar(carX, st.y, prevX, st.prevY, true, st.isStopped, st.waitTimeRem, m);
                 }
             }
+
+            // 상행 비연동 / 적신호 대기열 소대
+            if (bandUp && bandUp.width > 0) {
+                const uncoordDepT = rep * cycle + ((upBaseStart + cycle * 0.5) % cycle);
+                for (let m = 0; m < numUncoord; m++) {
+                    const depT = uncoordDepT + m * (headway * 1.15);
+                    const traj = Analyzer.buildVehicleTrajectory(members, distances, null, axis, 'up', dayIdx, pIdx, cycle, depT, offsets);
+                    const st = Analyzer.getVehicleStateAtTime(traj, T_cur, getY, true, m);
+                    if (st) {
+                        const carX = tToX(T_cur);
+                        const prevX = st.isStopped ? carX : tToX(T_cur - 1.5);
+                        drawCar(carX, st.y, prevX, st.prevY, true, st.isStopped, st.waitTimeRem, m);
+                    }
+                }
+            }
         }
 
-        // 4. 하행 소대
+        // 5. 하행 소대
         const downBaseStart = (bandDown && bandDown.width > 0) ? bandDown.start : 25;
         for (let rep = -2; rep <= 4; rep++) {
             const pDepT = rep * cycle + downBaseStart;
-            for (let m = 0; m < 3; m++) {
-                const depT = pDepT + m * 2.2;
+            for (let m = 0; m < numCoord; m++) {
+                const depT = pDepT + m * headway;
                 const traj = Analyzer.buildVehicleTrajectory(members, distances, null, axis, 'down', dayIdx, pIdx, cycle, depT, offsets);
                 const st = Analyzer.getVehicleStateAtTime(traj, T_cur, getY, false, m);
                 if (st) {
                     const carX = tToX(T_cur);
                     const prevX = st.isStopped ? carX : tToX(T_cur - 1.5);
                     drawCar(carX, st.y, prevX, st.prevY, false, st.isStopped, st.waitTimeRem, m);
+                }
+            }
+
+            // 하행 비연동 / 적신호 대기열 소대
+            if (bandDown && bandDown.width > 0) {
+                const uncoordDepT = rep * cycle + ((downBaseStart + cycle * 0.5) % cycle);
+                for (let m = 0; m < numUncoord; m++) {
+                    const depT = uncoordDepT + m * (headway * 1.15);
+                    const traj = Analyzer.buildVehicleTrajectory(members, distances, null, axis, 'down', dayIdx, pIdx, cycle, depT, offsets);
+                    const st = Analyzer.getVehicleStateAtTime(traj, T_cur, getY, false, m);
+                    if (st) {
+                        const carX = tToX(T_cur);
+                        const prevX = st.isStopped ? carX : tToX(T_cur - 1.5);
+                        drawCar(carX, st.y, prevX, st.prevY, false, st.isStopped, st.waitTimeRem, m);
+                    }
                 }
             }
         }

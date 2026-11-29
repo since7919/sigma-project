@@ -149,12 +149,21 @@
 
                 const dummyGetY = () => 0;
 
-                // 2. 상행(Up) 소대 차량군 렌더링
+                // 2. 가변 교통량 프로필 적용 (원활: 2대, 보통: 4대, 혼잡: 7대, 정체: 10대)
+                const volKey = (tsdEngine && tsdEngine.state && tsdEngine.state.trafficVolume) || window.STATE?.tsdTrafficVolume || 'medium';
+                const profile = (window.TSD_TRAFFIC_PROFILES && window.TSD_TRAFFIC_PROFILES[volKey]) || {
+                    coordCars: 4, uncoordCars: 3, headway: 2.2
+                };
+                const numCoord = profile.coordCars;
+                const numUncoord = profile.uncoordCars;
+                const headway = profile.headway;
+
+                // 3. 상행(Up) 소대 차량군 렌더링
                 const upBaseStart = (bandUp && bandUp.width > 0) ? bandUp.start : 15;
                 for (let rep = -2; rep <= 5; rep++) {
                     const platoonDepT = rep * cycle + upBaseStart;
-                    for (let m = 0; m < 4; m++) {
-                        const depT = platoonDepT + m * 2.2;
+                    for (let m = 0; m < numCoord; m++) {
+                        const depT = platoonDepT + m * headway;
                         const traj = window.TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'up', dayIdx, pIdx, cycle, depT);
                         const st = window.TSDAnalyzer.getVehicleStateAtTime(traj, simClock, dummyGetY, true, m);
                         if (st) {
@@ -162,11 +171,11 @@
                         }
                     }
 
-                    // 상행 비연동 적신호 소대
+                    // 상행 비연동 적신호 소대 (교통량에 비례하여 적신호 대기열 형성)
                     if (bandUp && bandUp.width > 0) {
                         const uncoordDepT = rep * cycle + ((upBaseStart + cycle * 0.5) % cycle);
-                        for (let m = 0; m < 3; m++) {
-                            const depT = uncoordDepT + m * 2.5;
+                        for (let m = 0; m < numUncoord; m++) {
+                            const depT = uncoordDepT + m * (headway * 1.15);
                             const traj = window.TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'up', dayIdx, pIdx, cycle, depT);
                             const st = window.TSDAnalyzer.getVehicleStateAtTime(traj, simClock, dummyGetY, true, m);
                             if (st) {
@@ -176,12 +185,12 @@
                     }
                 }
 
-                // 3. 하행(Down) 소대 차량군 렌더링
+                // 4. 하행(Down) 소대 차량군 렌더링
                 const downBaseStart = (bandDown && bandDown.width > 0) ? bandDown.start : 25;
                 for (let rep = -2; rep <= 5; rep++) {
                     const platoonDepT = rep * cycle + downBaseStart;
-                    for (let m = 0; m < 4; m++) {
-                        const depT = platoonDepT + m * 2.2;
+                    for (let m = 0; m < numCoord; m++) {
+                        const depT = platoonDepT + m * headway;
                         const traj = window.TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'down', dayIdx, pIdx, cycle, depT);
                         const st = window.TSDAnalyzer.getVehicleStateAtTime(traj, simClock, dummyGetY, false, m);
                         if (st) {
@@ -189,11 +198,11 @@
                         }
                     }
 
-                    // 하행 비연동 적신호 소대
+                    // 하행 비연동 적신호 소대 (교통량에 비례하여 적신호 대기열 형성)
                     if (bandDown && bandDown.width > 0) {
                         const uncoordDepT = rep * cycle + ((downBaseStart + cycle * 0.5) % cycle);
-                        for (let m = 0; m < 3; m++) {
-                            const depT = uncoordDepT + m * 2.5;
+                        for (let m = 0; m < numUncoord; m++) {
+                            const depT = uncoordDepT + m * (headway * 1.15);
                             const traj = window.TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'down', dayIdx, pIdx, cycle, depT);
                             const st = window.TSDAnalyzer.getVehicleStateAtTime(traj, simClock, dummyGetY, false, m);
                             if (st) {
@@ -234,8 +243,8 @@
                 heading = Math.atan2(currPt.y - prevPt.y, currPt.x - prevPt.x);
                 if (prevNodeIdx === nodeIdx) heading = 0;
 
-                // 정지선 뒤로 대기 큐 형성 (m 순번에 따라 14px, 26px, 38px 뒤로 밀착 정차)
-                const distBack = 18 + m * 12;
+                // 정지선 뒤로 대기 큐 형성 (m 순번에 따라 18px, 29px, 40px... 뒤로 밀착 정차)
+                const distBack = 18 + m * 11;
                 px = currPt.x - Math.cos(heading) * distBack;
                 py = currPt.y - Math.sin(heading) * distBack;
 
