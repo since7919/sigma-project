@@ -315,10 +315,10 @@ function loadGroupInfo(refreshChart = true, targetGid = null) {
     } else {
         listContainer.innerHTML = `
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; padding:0 2px;">
-                <span style="font-size:11px; color:#aaa; font-weight:bold;">📍 소속 교차로 (시공도 설정)</span>
+                <span style="font-size:11px; color:#94a3b8; font-weight:bold; display:flex; align-items:center; gap:4px;">📍 소속 교차로 <span style="font-size:10px; color:#64748b; font-weight:normal;">(시공도 설정)</span></span>
                 <div style="display:flex; gap:4px;">
-                    <button class="sigma-btn-secondary" style="padding:2px 5px; font-size:9px;" onclick="sortGroupMembers('SN')">S-N 정렬</button>
-                    <button class="sigma-btn-secondary" style="padding:2px 5px; font-size:9px;" onclick="sortGroupMembers('EW')">E-W 정렬</button>
+                    <button class="gtod-sort-btn" onclick="sortGroupMembers('SN')" title="남북 방향(위도 기준) 순서로 자동 정렬">↕ S-N 정렬</button>
+                    <button class="gtod-sort-btn" onclick="sortGroupMembers('EW')" title="동서 방향(경도 기준) 순서로 자동 정렬">↔ E-W 정렬</button>
                 </div>
             </div>
             <div style="display:flex; gap:6px; font-size:9px; color:#666; margin-bottom:4px; padding:0 8px;">
@@ -1389,8 +1389,16 @@ function updateGroupTodColumnVisibility() {
 
     const btn1 = document.getElementById('btn-gtod-group-1');
     const btn2 = document.getElementById('btn-gtod-group-2');
-    if (btn1) btn1.style.backgroundColor = (grp === 1) ? '#0ea5e9' : '#334155';
-    if (btn2) btn2.style.backgroundColor = (grp === 2) ? '#0ea5e9' : '#334155';
+    if (btn1) {
+        btn1.style.backgroundColor = '';
+        if (grp === 1) btn1.classList.add('active');
+        else btn1.classList.remove('active');
+    }
+    if (btn2) {
+        btn2.style.backgroundColor = '';
+        if (grp === 2) btn2.classList.add('active');
+        else btn2.classList.remove('active');
+    }
 }
 window.updateGroupTodColumnVisibility = updateGroupTodColumnVisibility;
 

@@ -58,6 +58,144 @@
         .phase-btn-gray { background: #333333; color: #cccccc; border-color: #4d4d4d; }
         .phase-btn-gray:hover { background: #404040; }
         
+        /* ─── Group TOD Optimized Button & Control System ─── */
+        .gtod-action-btn {
+            height: 28px;
+            line-height: 26px;
+            padding: 0 12px;
+            font-size: 11.5px;
+            font-weight: 600;
+            border-radius: 4px;
+            cursor: pointer;
+            border: 1px solid transparent;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            white-space: nowrap;
+            flex-shrink: 0;
+            box-sizing: border-box;
+            transition: all 0.15s ease-in-out;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+        }
+        .gtod-btn-cyan {
+            background: linear-gradient(135deg, rgba(14, 165, 233, 0.25) 0%, rgba(2, 132, 199, 0.35) 100%);
+            border-color: rgba(56, 189, 248, 0.5);
+            color: #38bdf8;
+        }
+        .gtod-btn-cyan:hover {
+            background: linear-gradient(135deg, rgba(14, 165, 233, 0.45) 0%, rgba(2, 132, 199, 0.55) 100%);
+            border-color: #38bdf8;
+            color: #ffffff;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
+        }
+        .gtod-btn-purple {
+            background: linear-gradient(135deg, rgba(139, 92, 246, 0.25) 0%, rgba(99, 102, 241, 0.35) 100%);
+            border-color: rgba(167, 139, 250, 0.5);
+            color: #c4b5fd;
+        }
+        .gtod-btn-purple:hover {
+            background: linear-gradient(135deg, rgba(139, 92, 246, 0.45) 0%, rgba(99, 102, 241, 0.55) 100%);
+            border-color: #a78bfa;
+            color: #ffffff;
+            box-shadow: 0 0 10px rgba(167, 139, 250, 0.35);
+        }
+        .gtod-btn-blue {
+            background: rgba(30, 41, 59, 0.9);
+            border-color: rgba(56, 189, 248, 0.4);
+            color: #38bdf8;
+        }
+        .gtod-btn-blue:hover {
+            background: rgba(56, 189, 248, 0.25);
+            border-color: #38bdf8;
+            color: #ffffff;
+        }
+        .gtod-btn-red {
+            background: rgba(45, 20, 20, 0.85);
+            border-color: rgba(239, 68, 68, 0.45);
+            color: #fca5a5;
+        }
+        .gtod-btn-red:hover {
+            background: rgba(239, 68, 68, 0.3);
+            border-color: #ef4444;
+            color: #ffffff;
+        }
+        .gtod-btn-sm {
+            height: 22px;
+            line-height: 20px;
+            padding: 0 9px;
+            font-size: 11px;
+            border-radius: 3px;
+        }
+        .gtod-sort-btn {
+            height: 22px;
+            line-height: 20px;
+            padding: 0 8px;
+            font-size: 10px;
+            font-weight: 600;
+            border-radius: 3px;
+            background: rgba(15, 23, 42, 0.85);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            color: #38bdf8;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            white-space: nowrap;
+            transition: all 0.15s ease;
+        }
+        .gtod-sort-btn:hover {
+            background: rgba(56, 189, 248, 0.2);
+            border-color: #38bdf8;
+            color: #ffffff;
+            box-shadow: 0 0 6px rgba(56, 189, 248, 0.3);
+        }
+        .gtod-segmented-control {
+            display: inline-flex;
+            background: rgba(15, 23, 42, 0.85);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 5px;
+            padding: 2px;
+            gap: 2px;
+            height: 28px;
+            box-sizing: border-box;
+            align-items: center;
+        }
+        .gtod-seg-btn {
+            height: 22px;
+            line-height: 22px;
+            padding: 0 10px;
+            font-size: 11px;
+            font-weight: 600;
+            border-radius: 3px;
+            border: none;
+            background: transparent;
+            color: #94a3b8;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+        }
+        .gtod-seg-btn.active {
+            background: #0284c7;
+            color: #ffffff;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+        }
+        .gtod-seg-btn:hover:not(.active) {
+            color: #e2e8f0;
+            background: rgba(255,255,255,0.06);
+        }
+        .gtod-copy-toolbar {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            height: 28px;
+            padding: 0 8px;
+            background: rgba(15, 23, 42, 0.85);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 5px;
+            box-sizing: border-box;
+        }
+        
         .step-slider-container { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; padding: 4px 0;}
         .step-slider { position: relative; width: 100%; height: 12px; cursor: pointer; }
         .step-slider-track { position: absolute; left: 4px; right: 4px; height: 2px; background: #3e3e42; top: 5px; z-index: 1; }
@@ -698,7 +836,7 @@
             <div class="tab" onclick="openTab(event, 'tab-db')">📂 DB Center</div>
             <div class="tab" onclick="openTab(event, 'tab-info')">Node/Link</div>
             <div class="tab" onclick="openTab(event, 'tab-phase')">Phase/Split</div>
-            <div class="tab" onclick="openTab(event, 'tab-group')">Group TOD</div>
+            <div class="tab" onclick="openTab(event, 'tab-group')">GROUP/TSD</div>
 
             <div class="tab active" onclick="openTab(event, 'tab-stats')">Stats View</div>
             <div class="tab" onclick="openTab(event, 'tab-civil')">Yearbook</div>
@@ -1667,10 +1805,10 @@
             <!-- Group Resizable Container -->
             <div class="sigma-panel p-0 mt-15">
                 <div class="card-title flex-row-between">
-                    <span>👥 그룹 TOD 편집</span>
-                    <div class="flex-row gap-4">
-                        <button class="phase-action-btn phase-btn-cyan" onclick="applyGroupToMembers()">✅ 선택 그룹에 일괄 적용</button>
-                        <button class="phase-action-btn phase-btn-purple" onclick="updateGroupToDB()" title="그룹 및 소속 교차로의 TOD 설정을 데이터베이스에 즉시 반영">💾 DB 반영</button>
+                    <span style="font-weight: 700; font-size: 13.5px; color: #fff;">👥 그룹 TOD 편집</span>
+                    <div class="flex-row gap-6 align-center">
+                        <button class="gtod-action-btn gtod-btn-cyan" onclick="applyGroupToMembers()" title="소속 교차로에 현재 그룹 TOD 설정 일괄 적용">✅ 선택 그룹에 일괄 적용</button>
+                        <button class="gtod-action-btn gtod-btn-purple" onclick="updateGroupToDB()" title="그룹 및 소속 교차로의 TOD 설정을 데이터베이스에 즉시 반영">💾 DB 반영</button>
                     </div>
                 </div>
                 <div class="foldable-content">
@@ -1681,25 +1819,25 @@
                         <!-- Group Detail (Left) -->
                         <div id="group-detail-panel" class="group-detail-panel">
 
-                            <!-- [개선] 통합 컨트롤 바 (디자인 통일) -->
-                            <div class="group-control-bar">
+                            <!-- [개선] 통합 컨트롤 바 (높이 28px 및 디자인 완벽 통일) -->
+                            <div class="group-control-bar" style="display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: rgba(0,0,0,0.3); border-radius: 6px; border: 1px solid rgba(255,255,255,0.08); margin-bottom: 8px;">
                                 <!-- ID 영역 -->
-                                <div class="group-id-wrap">
+                                <div class="group-id-wrap" style="display: flex; align-items: center; height: 28px; padding: 0 6px; background: rgba(15,23,42,0.8); border: 1px solid rgba(255,255,255,0.12); border-radius: 4px; box-sizing: border-box;">
                                     <span class="fs-10 fw-800 text-dim" style="padding-right:4px;">ID</span>
                                     <input type="number" id="inp-edit-group-id"
-                                        style="width:38px; height:26px; background:transparent; border:none; color:var(--accent); font-size: 11.5px; text-align:center; font-weight:bold; outline:none;"
+                                        style="width:36px; height:26px; background:transparent; border:none; color:var(--accent); font-size: 11.5px; text-align:center; font-weight:bold; outline:none;"
                                         value="1">
                                 </div>
 
                                 <!-- 이름 입력 -->
                                 <input type="text" id="inp-group-name"
-                                    style="flex: 1; min-width:60px; height:28px; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.1); border-radius:4px; color:white; font-size:11.5px; padding:0 8px; outline:none;"
+                                    style="flex: 1; min-width:60px; height:28px; box-sizing:border-box; background: rgba(15,23,42,0.8); border: 1px solid rgba(255,255,255,0.12); border-radius:4px; color:white; font-size:11.5px; padding:0 8px; outline:none;"
                                     placeholder="그룹 이름" onchange="updateGroupName(this.value)">
 
-                                <!-- 버튼 세트 (높이 및 스타일 통일) -->
-                                <div class="flex-row gap-4">
-                                    <button onclick="loadGroupInfo()" class="phase-action-btn phase-btn-gray">조회</button>
-                                    <button id="btn-clear-highlights" onclick="clearHighlightGroupMembers()" class="phase-action-btn phase-btn-red" title="지도 하이라이트 제거">취소</button>
+                                <!-- 버튼 세트 (높이 28px 및 정제된 슬레이트 디자인 통일) -->
+                                <div class="flex-row gap-4 align-center">
+                                    <button onclick="loadGroupInfo()" class="gtod-action-btn gtod-btn-blue" title="해당 그룹 정보 및 소속 교차로 조회">🔍 조회</button>
+                                    <button id="btn-clear-highlights" onclick="clearHighlightGroupMembers()" class="gtod-action-btn gtod-btn-red" title="지도 하이라이트 초기화/취소">✖ 취소</button>
                                 </div>
                             </div>
 
@@ -1741,17 +1879,18 @@
                     <!-- [이동됨] 그룹 TOD 설정 테이블 -->
                     <div class="mb-5">
                         <div id="group-weekly-plan-container" style="margin-bottom: 15px;"></div>
-                        <div id="group-weekly-plan-container" style="margin-bottom: 15px;"></div>
-<div class="op-row-between mb-5" style="border-bottom: 1px solid #333; padding-bottom: 4px;">
-                            <h5 class="m-0 flex-row gap-6 text-accent">📅 그룹 TOD 설정 (시간/주기)</h5>
-                            <div class="flex-row gap-10">
-<div style="display: flex; gap: 5px; align-items: center; margin-right: 10px;">
-<button onclick="toggleGroupTodPlanGroup(1)" id="btn-gtod-group-1" style="background: #0ea5e9; color: #fff; border: none; padding: 4px 8px; border-radius: 4px; font-size: 11.5px; cursor: pointer; font-weight: bold;">일반맵 (1~5)</button>
-<button onclick="toggleGroupTodPlanGroup(2)" id="btn-gtod-group-2" style="background: #334155; color: #fff; border: none; padding: 4px 8px; border-radius: 4px; font-size: 11.5px; cursor: pointer; font-weight: bold;">시차맵 (6~10)</button>
-</div>
-                                <div class="flex-row gap-8 p-4-10 chart-box-bg" style="background: rgba(0,0,0,0.2);">
-                                    <span class="fs-11 text-dim">데이터 복사:</span>
-                                    <select id="copy-from-day" class="phase-select" style="width: 75px;">
+                        <div class="op-row-between mb-5 align-center" style="border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 6px;">
+                            <h5 class="m-0 flex-row gap-6 text-accent align-center" style="font-size: 12.5px; font-weight: 700;">📅 그룹 TOD 설정 (시간/주기)</h5>
+                            <div class="flex-row gap-8 align-center">
+                                <!-- 일반맵 / 시차맵 모던 세그먼트 컨트롤 -->
+                                <div class="gtod-segmented-control" title="표시할 일계획 범위 전환">
+                                    <button type="button" onclick="toggleGroupTodPlanGroup(1)" id="btn-gtod-group-1" class="gtod-seg-btn active">일반맵 (1~5)</button>
+                                    <button type="button" onclick="toggleGroupTodPlanGroup(2)" id="btn-gtod-group-2" class="gtod-seg-btn">시차맵 (6~10)</button>
+                                </div>
+                                <!-- 일계획 데이터 복사 툴바 (28px 완벽 수납) -->
+                                <div class="gtod-copy-toolbar">
+                                    <span class="fs-11 text-dim" style="white-space: nowrap;">데이터 복사:</span>
+                                    <select id="copy-from-day" class="phase-select" style="height: 22px; width: 75px; font-size: 11px; padding: 0 4px; border-radius: 3px; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.15); color: #fff;">
                                         <option value="0">일계획 1</option>
                                         <option value="1">일계획 2</option>
                                         <option value="2">일계획 3</option>
@@ -1763,7 +1902,7 @@
                                         <option value="8">일계획 9</option>
                                         <option value="9">일계획 10</option>
                                     </select>
-                                    <button class="phase-action-btn phase-btn-purple" onclick="copyGroupTODDay()" title="다른 일계획 데이터 복사해오기">📋 가져오기</button>
+                                    <button class="gtod-action-btn gtod-btn-purple gtod-btn-sm" onclick="copyGroupTODDay()" title="다른 일계획 데이터 복사해오기">📋 가져오기</button>
                                 </div>
                             </div>
                         </div>
@@ -2522,7 +2661,7 @@
     <script src="js/sigmap_tab.js?v=1792716000000"></script>
     <script src="js/group_parser.js?v=1791726500000"></script>
     <script src="js/group_map.js?v=1795750000000"></script>
-    <script src="js/group.js?v=1795810000000"></script>
+    <script src="js/group.js?v=1795958000000"></script>
     <script src="js/tsd.js?v=1795945000000"></script>
     <script src="js/map_platoon.js?v=1795945000000"></script>
     <script src="js/simulation.js?v=1795945000000"></script> <!-- 이 부분이 핵심입니다 -->
