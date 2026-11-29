@@ -181,6 +181,10 @@ window.setSimDay = setSimDay; // 전역 명시적 할당
 function updateSim() {
     const slider = (typeof UI !== 'undefined' && UI.timeSlider) ? UI.timeSlider : document.getElementById('timeSlider');
     const t = slider ? (parseInt(slider.value) || 0) : 0;
+    if (typeof STATE !== 'undefined') {
+        STATE.simTime = t;
+        if (!STATE.lastSimTickTs) STATE.lastSimTickTs = performance.now();
+    }
     const editing = (STATE.activeJid && STATE.isMapEditMode);
     const isOpActiveGlobal = false; // 전역 운영자 개입 (필요 시 확장)
 
@@ -602,6 +606,9 @@ function updateSim() {
             calc(p.splitB, p.yellowB || activeMap.yellowB, p.allredB || activeMap.allredB, activeMap.movB, activeMap.pedB, activeMap.pedDelayB, activeMap.pedMovB, activeMap.pedGreenB, activeMap.pedFlashB, "B");
         }
 
+        // [신규] 외부(차량 주행 애니메이션 등)에서 즉시 참조할 수 있도록 교차로 실시간 등화 상태 캐시
+        j._activeStates = activeStates;
+
         // [추가] 교차로 상세보기 현시표 갱신 훅
         if (String(window._currentOverlayJid) === String(j.id) && typeof updateOverlayPhaseDiagram === 'function') {
             updateOverlayPhaseDiagram(j.id);
@@ -873,6 +880,8 @@ function skipTime(seconds) {
 /** 시뮬레이션 시작 (배속 반영) */
 function startSim() {
     if (STATE.simTimer) return;
+    STATE.isSimRunning = true;
+    STATE.lastSimTickTs = performance.now();
 
     // [New] 신호시뮬레이터 실행 시 실행 시점의 현재 시간(now)에서 실행
     if (typeof STATE !== 'undefined' && !STATE.isManualTimeMode) {
@@ -885,6 +894,8 @@ function startSim() {
         if (!slider) return;
         let currentT = ((parseInt(slider.value) || 0) + 1) % 86400;
         slider.value = currentT;
+        STATE.simTime = currentT;
+        STATE.lastSimTickTs = performance.now();
         updateSim();
 
         // 현재 속도 배율에 따라 다음 실행 딜레이 결정
@@ -914,6 +925,7 @@ function pauseSim() {
         clearTimeout(STATE.simTimer);
         STATE.simTimer = null;
     }
+    STATE.isSimRunning = false;
 
     const btn = document.getElementById('btn-play-pause');
     if (btn) btn.innerHTML = '▶ PLAY';
@@ -1076,6 +1088,49 @@ window.selectApiJunction = function(id, name, lat, lng) {
     if (STATE.signalSource === 'REALTIME') {
         fetchRealtimeSignals();
     }
+};
+
+/**
+ * [신규] 신호 시뮬레이터의 현재 정밀 시각(초 + 서브세컨드 프레임 보간) 조회
+ * - 60fps 차량 주행 애니메이션과 신호 시뮬레이터 1:1 완벽 동기화
+ */
+window.getPreciseSignalSimTime = function() {
+    if (!window.STATE) return null;
+    const isRunning = !!(window.STATE.simTimer || window.STATE.isSimRunning);
+    const slider = document.getElementById('timeSlider');
+    const baseT = (window.STATE.simTime !== undefined)
+        ? window.STATE.simTime
+        : (slider ? (parseInt(slider.value) || 0) : null);
+
+    if (baseT === null) return null;
+    if (!isRunning) return baseT;
+
+    const scale = window.STATE.currentSpeedScale || 1;
+    const elapsedMs = performance.now() - (window.STATE.lastSimTickTs || performance.now());
+    const subSec = Math.min(0.999, Math.max(0, (elapsedMs / 1000) * scale));
+    return (baseT + subSec) % 86400;
+};
+
+/**
+ * [신규] 특정 교차로의 특정 방위축(axis: 'ew'|'ns') 및 진행방향(dir: 'up'|'down') 주방향 직진 신호 상태 조회
+ * @returns {Object} { st: 'G'|'Y'|'R'|'Off', rem: number, mov: number }
+ */
+window.getJunctionSignalState = function(jid, axis = 'ew', dir = 'up') {
+    if (!window.STATE || !window.STATE.junctions) return { st: 'G', rem: 99 };
+    const j = window.STATE.junctions[jid];
+    if (!j) return { st: 'G', rem: 99 };
+
+    if (j._activeStates) {
+        // targetMov 결정:
+        // E-W: 상행 2번(동방향 직진), 하행 6번(서방향 직진)
+        // S-N: 상행 4번(북방향 직진), 하행 8번(남방향 직진)
+        const targetMov = (dir === 'up') ? (axis === 'ew' ? 2 : 4) : (axis === 'ew' ? 6 : 8);
+        const stateObj = j._activeStates[targetMov];
+        if (stateObj) {
+            return { st: stateObj.st, rem: stateObj.rem, mov: targetMov };
+        }
+    }
+    return { st: 'G', rem: 99 };
 };
 
 

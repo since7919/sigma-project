@@ -627,9 +627,18 @@ function startPlatoonLoop() {
         _lastSimTimestamp = ts;
 
         const cycle = (LEFT && LEFT.state.cycle) ? LEFT.state.cycle : 100;
-        const speedMultiplier = 4.0; // 4배속 부드러운 순환
-        _simClock += delta * speedMultiplier;
-        if (_simClock > cycle * 4) _simClock = 0;
+        const openerSimTime = (window.opener && typeof window.opener.getPreciseSignalSimTime === 'function')
+            ? window.opener.getPreciseSignalSimTime()
+            : (typeof window.getPreciseSignalSimTime === 'function' ? window.getPreciseSignalSimTime() : null);
+        const isOpenerSimActive = !!(window.opener && window.opener.STATE && (window.opener.STATE.simTimer || window.opener.STATE.isSimRunning));
+
+        if (isOpenerSimActive && openerSimTime !== null) {
+            _simClock = ((openerSimTime % (cycle * 4)) + (cycle * 4)) % (cycle * 4);
+        } else {
+            const speedMultiplier = 4.0; // 4배속 부드러운 순환
+            _simClock += delta * speedMultiplier;
+            if (_simClock > cycle * 4) _simClock = 0;
+        }
 
         if (LEFT) LEFT.render();
         if (RIGHT) RIGHT.render();

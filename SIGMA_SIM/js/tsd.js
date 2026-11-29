@@ -295,11 +295,13 @@ class TSDAnalyzer {
 
     /**
      * [신규] 특정 시점(T_cur)에서의 차량 물리 상태(위치, Y좌표, 정차/주행 여부, 대기행렬) 산출
+     * - 신호등 시뮬레이터 활성 시 실시간 교차로 등화(G/Y/R) 상태와 1:1 완벽 동기화
      */
-    static getVehicleStateAtTime(traj, T_cur, getY, isUp, m = 0) {
+    static getVehicleStateAtTime(traj, T_cur, getY, isUp, m = 0, members = null, axis = 'ew') {
         if (!traj || T_cur < traj.depT || T_cur > traj.arrT) return null;
         const fnGetY = (typeof getY === 'function') ? getY : (() => 0);
 
+        let st = null;
         for (const seg of traj.segments) {
             if (T_cur >= seg.t0 && T_cur <= seg.t1) {
                 if (seg.type === 'stop') {
@@ -307,7 +309,7 @@ class TSDAnalyzer {
                     const baseY = fnGetY(seg.nodeIdx, seg.dist);
                     // 상행: 아래에서 올라오므로 정지선보다 아래(+Y), 하행: 위에서 내려오므로 정지선보다 위(-Y)
                     const queueY = baseY + (isUp ? (m * 8 + 3) : (-m * 8 - 3));
-                    return {
+                    st = {
                         isStopped: true,
                         nodeIdx: seg.nodeIdx,
                         dist: seg.dist,
@@ -316,6 +318,7 @@ class TSDAnalyzer {
                         waitTimeRem: Math.max(0, seg.t1 - T_cur),
                         totalWait: seg.t1 - seg.t0
                     };
+                    break;
                 } else if (seg.type === 'move') {
                     // 정상 주행 중
                     const dur = seg.t1 - seg.t0;
@@ -330,7 +333,7 @@ class TSDAnalyzer {
                     const prevInterpNode = seg.fromNode + prevRatio * (seg.toNode - seg.fromNode);
                     const prevY = fnGetY(prevInterpNode, prevDist);
 
-                    return {
+                    st = {
                         isStopped: false,
                         fromNode: seg.fromNode,
                         toNode: seg.toNode,
@@ -339,10 +342,49 @@ class TSDAnalyzer {
                         prevY: prevY,
                         ratio: ratio
                     };
+                    break;
                 }
             }
         }
-        return null;
+
+        if (!st) return null;
+
+        // [핵심] 신호등 시뮬레이터 실행 중인 경우 교차로 실시간 등화 상태(G/Y/R) 1:1 보정
+        if (members && typeof window.getJunctionSignalState === 'function') {
+            const isSignalSimActive = !!(window.STATE && (window.STATE.simTimer || window.STATE.isSimRunning));
+            if (isSignalSimActive) {
+                if (st.isStopped) {
+                    const j = members[st.nodeIdx];
+                    if (j) {
+                        const sig = window.getJunctionSignalState(j.id, axis, isUp ? 'up' : 'down');
+                        if (sig && sig.st === 'G') {
+                            // 신호가 녹색이므로 즉시 출발 전환
+                            st.isStopped = false;
+                        } else if (sig && (sig.st === 'R' || sig.st === 'Y')) {
+                            if (sig.rem > 0) st.waitTimeRem = sig.rem;
+                        }
+                    }
+                } else if (!st.isStopped && st.ratio >= 0.88) {
+                    // 다음 교차로 정지선 도달 직전
+                    const nextJ = members[st.toNode];
+                    if (nextJ) {
+                        const sig = window.getJunctionSignalState(nextJ.id, axis, isUp ? 'up' : 'down');
+                        if (sig && (sig.st === 'R' || sig.st === 'Y')) {
+                            // 적신호이므로 정지선 뒤 대기행렬로 정차
+                            const baseY = fnGetY(st.toNode, st.dist);
+                            const queueY = baseY + (isUp ? (m * 8 + 3) : (-m * 8 - 3));
+                            st.isStopped = true;
+                            st.nodeIdx = st.toNode;
+                            st.y = queueY;
+                            st.baseY = baseY;
+                            st.waitTimeRem = sig.rem || 15;
+                        }
+                    }
+                }
+            }
+        }
+
+        return st;
     }
 
     /**
@@ -372,7 +414,7 @@ class TSDAnalyzer {
             for (let m = 0; m < numCoord; m++) {
                 const depT = pDepT + m * headway;
                 const traj = this.buildVehicleTrajectory(members, distances, speeds, axis, 'up', dayIdx, pIdx, cycle, depT, offsets);
-                const st = this.getVehicleStateAtTime(traj, T_cur, dummyGetY, true, m);
+                const st = this.getVehicleStateAtTime(traj, T_cur, dummyGetY, true, m, members, axis);
                 if (st) callback(st, true, m, false);
             }
 
@@ -382,7 +424,7 @@ class TSDAnalyzer {
                 for (let m = 0; m < numUncoord; m++) {
                     const depT = uncoordDepT + m * (headway * 1.15);
                     const traj = this.buildVehicleTrajectory(members, distances, speeds, axis, 'up', dayIdx, pIdx, cycle, depT, offsets);
-                    const st = this.getVehicleStateAtTime(traj, T_cur, dummyGetY, true, m);
+                    const st = this.getVehicleStateAtTime(traj, T_cur, dummyGetY, true, m, members, axis);
                     if (st) callback(st, true, m, true);
                 }
             }
@@ -396,7 +438,7 @@ class TSDAnalyzer {
             for (let m = 0; m < numCoord; m++) {
                 const depT = pDepT + m * headway;
                 const traj = this.buildVehicleTrajectory(members, distances, speeds, axis, 'down', dayIdx, pIdx, cycle, depT, offsets);
-                const st = this.getVehicleStateAtTime(traj, T_cur, dummyGetY, false, m);
+                const st = this.getVehicleStateAtTime(traj, T_cur, dummyGetY, false, m, members, axis);
                 if (st) callback(st, false, m, false);
             }
 
@@ -405,8 +447,8 @@ class TSDAnalyzer {
                 const uncoordDepT = rep * cycle + ((downBaseStart + cycle * 0.5) % cycle);
                 for (let m = 0; m < numUncoord; m++) {
                     const depT = uncoordDepT + m * (headway * 1.15);
-                    const traj = this.buildVehicleTrajectory(members, distances, speeds, axis, 'down', dayIdx, pIdx, cycle, depT);
-                    const st = this.getVehicleStateAtTime(traj, T_cur, dummyGetY, false, m);
+                    const traj = this.buildVehicleTrajectory(members, distances, speeds, axis, 'down', dayIdx, pIdx, cycle, depT, offsets);
+                    const st = this.getVehicleStateAtTime(traj, T_cur, dummyGetY, false, m, members, axis);
                     if (st) callback(st, false, m, true);
                 }
             }
@@ -1515,12 +1557,22 @@ class TSDEngine {
             const delta = Math.min(0.05, (ts - this.state.lastSimTimestamp) / 1000);
             this.state.lastSimTimestamp = ts;
 
-            // 시뮬레이션 가상 시계 진행 (실시간 4배속으로 부드러운 순환)
-            const speedMultiplier = 4.0;
-            this.state.simClock += delta * speedMultiplier;
-            const timeHorizon = (this.state.cycle || 100) * 4;
-            if (this.state.simClock > timeHorizon) {
-                this.state.simClock = 0;
+            // [신규] 신호등 시뮬레이터 실행 중인 경우 시계 자동 동기화 (1:1 실시간 매핑)
+            const preciseSimTime = (typeof window.getPreciseSignalSimTime === 'function') ? window.getPreciseSignalSimTime() : null;
+            const isSignalSimActive = !!(window.STATE && (window.STATE.simTimer || window.STATE.isSimRunning));
+
+            if (isSignalSimActive && preciseSimTime !== null) {
+                // 신호등 시뮬레이터의 현재 시각(t)을 주기(cycle * 4) 기준으로 1:1 완벽 동기화
+                const cycle = this.state.cycle || 100;
+                this.state.simClock = ((preciseSimTime % (cycle * 4)) + (cycle * 4)) % (cycle * 4);
+            } else {
+                // 독립 모드 시 가상 시계 진행 (실시간 4배속으로 부드러운 순환)
+                const speedMultiplier = 4.0;
+                this.state.simClock += delta * speedMultiplier;
+                const timeHorizon = (this.state.cycle || 100) * 4;
+                if (this.state.simClock > timeHorizon) {
+                    this.state.simClock = 0;
+                }
             }
 
             try {
