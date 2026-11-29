@@ -532,42 +532,55 @@ async function startAIGroupAnalysis() {
                 <h3 style="margin-top:0; color:#38bdf8; font-size:16px; border-left:4px solid #38bdf8; padding-left:10px;">
                     4. 시공도(TSD) 기반 연동체계 및 3대 시간대별 진행파 분석
                 </h3>
+                <div style="font-size:12.5px; color:#cbd5e1; margin-bottom:14px; line-height:1.5;">
+                    일계획 1(평일)의 3대 핵심 시간대(출근 첨두, 낮 비첨두, 퇴근 첨두)에 대해 실측된 시공도(TSD)와 진행파(Green Wave) 대역폭을 전수 수록합니다. 브라우저 화면 및 PDF 인쇄 시 3개 시간대의 시공도 그래프가 모두 출력됩니다.
+                </div>
                 
-                <!-- 시공도 고화질 이미지 -->
-                <div>
-                    <div style="font-size:13px; font-weight:bold; color:#e2e8f0; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                        <span>📈 Time-Space Diagram (Miovision Dual-Ring & MaxBand 연동 분석)</span>
-                        <div style="display:flex; gap:6px; align-items:center;">
-                            <span style="font-size:11px; color:#94a3b8; margin-right:4px;">시공도 보기:</span>
-                            <button type="button" onclick="const img=document.getElementById('ai-report-tsd-view-img'); if(img && window.__aiTsdImages) img.src=window.__aiTsdImages.morning; this.style.borderColor='#fbbf24'; document.getElementById('ai-tsd-btn-day').style.borderColor='#38bdf8'; document.getElementById('ai-tsd-btn-eve').style.borderColor='rgba(255,255,255,0.2)';" id="ai-tsd-btn-morn" style="background:rgba(245,158,11,0.15); border:1px solid rgba(255,255,255,0.2); color:#fbbf24; padding:2px 8px; border-radius:3px; font-size:10.5px; cursor:pointer;">🌅 출근</button>
-                            <button type="button" onclick="const img=document.getElementById('ai-report-tsd-view-img'); if(img && window.__aiTsdImages) img.src=window.__aiTsdImages.day; this.style.borderColor='#38bdf8'; document.getElementById('ai-tsd-btn-morn').style.borderColor='rgba(255,255,255,0.2)'; document.getElementById('ai-tsd-btn-eve').style.borderColor='rgba(255,255,255,0.2)';" id="ai-tsd-btn-day" style="background:rgba(56,189,248,0.15); border:1px solid #38bdf8; color:#38bdf8; padding:2px 8px; border-radius:3px; font-size:10.5px; cursor:pointer; font-weight:bold;">☀️ 낮(대표)</button>
-                            <button type="button" onclick="const img=document.getElementById('ai-report-tsd-view-img'); if(img && window.__aiTsdImages) img.src=window.__aiTsdImages.evening; this.style.borderColor='#f43f5e'; document.getElementById('ai-tsd-btn-morn').style.borderColor='rgba(255,255,255,0.2)'; document.getElementById('ai-tsd-btn-day').style.borderColor='rgba(255,255,255,0.2)';" id="ai-tsd-btn-eve" style="background:rgba(244,63,94,0.15); border:1px solid rgba(255,255,255,0.2); color:#f43f5e; padding:2px 8px; border-radius:3px; font-size:10.5px; cursor:pointer;">🌇 퇴근</button>
-                        </div>
+                <!-- (1) 출근 첨두 시간대 시공도 -->
+                <div style="margin-bottom:18px; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:12px; box-shadow:0 1px 3px rgba(0,0,0,0.05); page-break-inside:avoid;">
+                    <div style="font-size:13px; font-weight:bold; color:#0f172a; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                        <span>🌅 1) 출근 첨두 시간대 연동 시공도 (07:00 ~ 09:00)</span>
+                        <span style="font-size:11.5px; color:#d97706; font-weight:bold;">신호주기: ${tsdMorning ? tsdMorning.cycle : cycle}초 | 설계속도: 50 km/h</span>
                     </div>
-                    <div style="text-align:center; background:#ffffff; padding:10px; border-radius:8px; border:1px solid #cbd5e1; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
-                        <img id="ai-report-tsd-view-img" src="${tsdDay.dataUrl || tsdResult.dataUrl}" style="max-width:100%; height:auto; border-radius:4px; display:block; margin:0 auto;" alt="Time Space Diagram"/>
+                    <div style="display:flex; gap:14px; font-size:11.5px; color:#334155; margin-bottom:8px; padding:6px 10px; background:#f8fafc; border-radius:4px; border:1px solid #e2e8f0; flex-wrap:wrap;">
+                        <span>정방향(상향) 대역폭: <strong style="color:#059669;">${tsdMorning && tsdMorning.bandUp ? tsdMorning.bandUp.bandwidth.toFixed(1) + '초 (' + tsdMorning.bandUp.ratio.toFixed(1) + '%)' : '-'}</strong></span>
+                        <span>역방향(하향) 대역폭: <strong style="color:#0284c7;">${tsdMorning && tsdMorning.bandDown ? tsdMorning.bandDown.bandwidth.toFixed(1) + '초 (' + tsdMorning.bandDown.ratio.toFixed(1) + '%)' : '-'}</strong></span>
+                        <span>대역효율: <strong style="color:#d97706;">${tsdMorning ? tsdMorning.bandEfficiency + '%' : '-'}</strong></span>
                     </div>
-                    
-                    <!-- 시공도 핵심 지표 요약 -->
-                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:10px; margin-top:12px;">
-                        <div style="background:rgba(46, 204, 113, 0.1); border:1px solid rgba(46, 204, 113, 0.3); border-radius:6px; padding:10px; text-align:center;">
-                            <div style="font-size:11px; color:#a7f3d0;">정방향(상향) 연동 대역폭</div>
-                            <div style="font-size:16px; font-weight:bold; color:#34d399; margin-top:2px;">
-                                ${bandUp.bandwidth.toFixed(1)}초 <span style="font-size:12px; color:#cbd5e1;">(${bandUp.ratio.toFixed(1)}%)</span>
-                            </div>
-                        </div>
-                        <div style="background:rgba(56, 189, 248, 0.1); border:1px solid rgba(56, 189, 248, 0.3); border-radius:6px; padding:10px; text-align:center;">
-                            <div style="font-size:11px; color:#bae6fd;">역방향(하향) 연동 대역폭</div>
-                            <div style="font-size:16px; font-weight:bold; color:#38bdf8; margin-top:2px;">
-                                ${bandDown.bandwidth.toFixed(1)}초 <span style="font-size:12px; color:#cbd5e1;">(${bandDown.ratio.toFixed(1)}%)</span>
-                            </div>
-                        </div>
-                        <div style="background:rgba(245, 158, 11, 0.1); border:1px solid rgba(245, 158, 11, 0.3); border-radius:6px; padding:10px; text-align:center;">
-                            <div style="font-size:11px; color:#fde68a;">양방향 연동 대역 효율</div>
-                            <div style="font-size:16px; font-weight:bold; color:#fbbf24; margin-top:2px;">
-                                ${bandEfficiency}% <span style="font-size:11px; color:#aaa;">(${parseFloat(bandEfficiency) >= 30 ? '우수 (A등급)' : (parseFloat(bandEfficiency) >= 20 ? '보통 (B등급)' : '개선필요 (C등급)')})</span>
-                            </div>
-                        </div>
+                    <div style="text-align:center;">
+                        <img src="${(tsdMorning && tsdMorning.dataUrl) ? tsdMorning.dataUrl : (tsdDay && tsdDay.dataUrl)}" style="max-width:100%; height:auto; border-radius:4px; display:block; margin:0 auto; border:1px solid #e2e8f0;" alt="출근 첨두 시공도"/>
+                    </div>
+                </div>
+
+                <!-- (2) 주간 낮 비첨두 시간대 시공도 -->
+                <div style="margin-bottom:18px; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:12px; box-shadow:0 1px 3px rgba(0,0,0,0.05); page-break-inside:avoid;">
+                    <div style="font-size:13px; font-weight:bold; color:#0f172a; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                        <span>☀️ 2) 주간 낮 비첨두 시간대 연동 시공도 (11:00 ~ 15:00, 대표)</span>
+                        <span style="font-size:11.5px; color:#0284c7; font-weight:bold;">신호주기: ${cycle}초 | 설계속도: 50 km/h</span>
+                    </div>
+                    <div style="display:flex; gap:14px; font-size:11.5px; color:#334155; margin-bottom:8px; padding:6px 10px; background:#f8fafc; border-radius:4px; border:1px solid #e2e8f0; flex-wrap:wrap;">
+                        <span>정방향(상향) 대역폭: <strong style="color:#059669;">${bandUp.bandwidth.toFixed(1)}초 (${bandUp.ratio.toFixed(1)}%)</strong></span>
+                        <span>역방향(하향) 대역폭: <strong style="color:#0284c7;">${bandDown.bandwidth.toFixed(1)}초 (${bandDown.ratio.toFixed(1)}%)</strong></span>
+                        <span>대역효율: <strong style="color:#d97706;">${bandEfficiency}%</strong></span>
+                    </div>
+                    <div style="text-align:center;">
+                        <img src="${tsdDay.dataUrl}" style="max-width:100%; height:auto; border-radius:4px; display:block; margin:0 auto; border:1px solid #e2e8f0;" alt="주간 낮 비첨두 시공도"/>
+                    </div>
+                </div>
+
+                <!-- (3) 퇴근 첨두 시간대 시공도 -->
+                <div style="margin-bottom:18px; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:12px; box-shadow:0 1px 3px rgba(0,0,0,0.05); page-break-inside:avoid;">
+                    <div style="font-size:13px; font-weight:bold; color:#0f172a; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                        <span>🌇 3) 퇴근 첨두 시간대 연동 시공도 (16:00 ~ 19:00)</span>
+                        <span style="font-size:11.5px; color:#e11d48; font-weight:bold;">신호주기: ${tsdEvening ? tsdEvening.cycle : cycle}초 | 설계속도: 50 km/h</span>
+                    </div>
+                    <div style="display:flex; gap:14px; font-size:11.5px; color:#334155; margin-bottom:8px; padding:6px 10px; background:#f8fafc; border-radius:4px; border:1px solid #e2e8f0; flex-wrap:wrap;">
+                        <span>정방향(상향) 대역폭: <strong style="color:#059669;">${tsdEvening && tsdEvening.bandUp ? tsdEvening.bandUp.bandwidth.toFixed(1) + '초 (' + tsdEvening.bandUp.ratio.toFixed(1) + '%)' : '-'}</strong></span>
+                        <span>역방향(하향) 대역폭: <strong style="color:#0284c7;">${tsdEvening && tsdEvening.bandDown ? tsdEvening.bandDown.bandwidth.toFixed(1) + '초 (' + tsdEvening.bandDown.ratio.toFixed(1) + '%)' : '-'}</strong></span>
+                        <span>대역효율: <strong style="color:#d97706;">${tsdEvening ? tsdEvening.bandEfficiency + '%' : '-'}</strong></span>
+                    </div>
+                    <div style="text-align:center;">
+                        <img src="${(tsdEvening && tsdEvening.dataUrl) ? tsdEvening.dataUrl : (tsdDay && tsdDay.dataUrl)}" style="max-width:100%; height:auto; border-radius:4px; display:block; margin:0 auto; border:1px solid #e2e8f0;" alt="퇴근 첨두 시공도"/>
                     </div>
                 </div>
 
@@ -605,7 +618,43 @@ async function startAIGroupAnalysis() {
 
         window.__lastAIReportHTML = finalHtml;
         window.__lastAIReportTitle = `[그룹 ${gid}] ${gName} 연동구간 신호운영 심층 분석 리포트`;
-        content.innerHTML = finalHtml;
+
+        // 1. 패널 안에는 간결하고 깔끔한 완료 카드와 '새 창으로 열기' 버튼을 제공 (패널 비대화/가독성 저하 해소)
+        content.innerHTML = `
+            <div style="background: linear-gradient(135deg, rgba(2,132,199,0.18) 0%, rgba(16,185,129,0.18) 100%); border: 1px solid #38bdf8; border-radius: 8px; padding: 22px 18px; margin-bottom: 16px; text-align: center; box-shadow: 0 4px 16px rgba(0,0,0,0.25);">
+                <div style="font-size: 26px; margin-bottom: 8px;">🎉</div>
+                <div style="font-size: 15px; font-weight: bold; color: #38bdf8; margin-bottom: 6px;">[그룹 ${gid}] ${gName}</div>
+                <div style="font-size: 13px; font-weight: 600; color: #f8fafc; margin-bottom: 8px;">전일계획(1~3) 딥리서치 종합보고서 작성이 완료되었습니다!</div>
+                <div style="font-size: 11.5px; color: #94a3b8; line-height: 1.5; margin-bottom: 16px;">
+                    총 6개 장의 방대한 데이터(일계획 1~3 매트릭스, 출근·낮·퇴근 시공도 3종, 옵셋 정밀 매트릭스, 분석관 소견)가 생성되었습니다.<br/>
+                    좁은 패널 대신 <strong>전체 화면 새 창</strong>에서 쾌적하게 열람 및 PDF 저장이 가능합니다.
+                </div>
+                <div style="display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;">
+                    <button onclick="openAIReportWindow()" style="background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); border: 1px solid #38bdf8; color: #ffffff; padding: 9px 22px; border-radius: 6px; font-weight: bold; font-size: 13px; cursor: pointer; box-shadow: 0 0 14px rgba(56,189,248,0.4); display: flex; align-items: center; gap: 6px;">
+                        🖥️ 새 창에서 전체 보고서 열기 (권장)
+                    </button>
+                    <button onclick="printAIReport()" style="background: rgba(245,158,11,0.2); border: 1px solid #fbbf24; color: #fbbf24; padding: 9px 18px; border-radius: 6px; font-weight: bold; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                        🖨️ PDF 다운로드
+                    </button>
+                    <button onclick="generateAIReport()" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); color: #cbd5e1; padding: 9px 16px; border-radius: 6px; font-size: 12px; cursor: pointer;">
+                        🔄 다시 분석하기
+                    </button>
+                </div>
+                <div style="margin-top: 14px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 12px;">
+                    <button onclick="const p = document.getElementById('ai-report-panel-inline-body'); if(p){ p.style.display = p.style.display==='none'?'block':'none'; this.innerHTML = p.style.display==='none'?'📋 패널 안에서 미리보기 펼치기 &#9660;':'▲ 패널 미리보기 접어두기'; }" style="background: none; border: none; color: #94a3b8; font-size: 11px; cursor: pointer; text-decoration: underline;">
+                        📋 패널 안에서 미리보기 펼치기 &#9660;
+                    </button>
+                </div>
+            </div>
+            <div id="ai-report-panel-inline-body" style="display: none;">
+                ${finalHtml}
+            </div>
+        `;
+
+        // 2. 사용자가 버튼을 일일이 누르지 않아도 즉시 새 창으로 분리 오픈
+        setTimeout(() => {
+            openAIReportWindow();
+        }, 150);
 
     } catch (err) {
         console.error('Group Analysis Error:', err);
@@ -1331,63 +1380,88 @@ function generateGroupPhaseTableHtml(members, dayIdx, pIdx) {
         const sm = typeof getEffectiveSignalMap === "function" ? getEffectiveSignalMap(j, dayIdx, pIdx) : (j.signalMaps ? j.signalMaps[0] : null);
         const tod = typeof getEffectiveDayPlan === "function" ? getEffectiveDayPlan(j, dayIdx, pIdx) : (j.dayPlans && j.dayPlans[dayIdx] ? j.dayPlans[dayIdx][pIdx] : null);
         
-        const cycle = tod ? (tod.cycle || 120) : 120;
-        const offset = tod ? (tod.offset || 0) : 0;
-        const pedTime = (sm && sm.pedA && sm.pedA[0]) ? `${sm.pedA[0]}초` : '-';
+        // 제어기 고유 안전 기준 시간 (황색, 전적색, 보행전)
+        const yVal = (sm && sm.yellowA && sm.yellowA.find(v => v > 0)) ? sm.yellowA.find(v => v > 0) : 3;
+        const arList = (sm && (sm.allredA || sm.allRedA)) ? (sm.allredA || sm.allRedA) : [];
+        const arVal = arList.find(v => v > 0) || 1;
+        const pdList = (sm && (sm.pedDelayA || sm.pedDelay)) ? (sm.pedDelayA || sm.pedDelay) : [];
+        const pdVal = pdList.find(v => v > 0) || ((sm && sm.pedA && sm.pedA[0]) ? Math.min(sm.pedA[0], 7) : 0);
+        const pedTime = (sm && sm.pedA && sm.pedA[0]) ? `${sm.pedA[0]}초` : (pdVal > 0 ? `${pdVal}초` : '-');
 
         let activePhaseCount = 0;
-        if (tod && tod.splitA) {
+        if (sm && sm.movA) {
+            activePhaseCount = sm.movA.filter(m => m > 0).length;
+        }
+        if (activePhaseCount === 0 && tod && tod.splitA) {
             activePhaseCount = tod.splitA.filter(sp => sp > 0).length;
         }
 
-        // [사용자 요구 반영] 신호분할비율 컬럼 제거 -> 심플하고 가독성 높은 신호운영 현황표
+        // [사용자 요구 반영] 시간대에 따라 변하는 신호시간(Split/Cycle/Offset) 제외 -> 고정 안전제원(황색/전적색/보행전) 수록
         rowsHtml += `<tr style="border-bottom:1px solid #cbd5e1;">
             <td style="padding:8px 6px; text-align:center; font-weight:bold; color:#475569;">${idx + 1}</td>
             <td style="padding:8px 8px; font-weight:700; color:#0284c7;">${j.name || j.id}</td>
             <td style="padding:8px 6px; text-align:center; color:#64748b; font-size:11px;">${j.id}</td>
-            <td style="padding:8px 6px; text-align:center; font-weight:600;">${cycle}초</td>
-            <td style="padding:8px 6px; text-align:center; font-weight:bold; color:#d97706;">${offset}초</td>
             <td style="padding:8px 6px; text-align:center;">${j.controller || '표준형'}</td>
+            <td style="padding:8px 6px; text-align:center; font-weight:bold; color:#d97706;">${yVal}초</td>
+            <td style="padding:8px 6px; text-align:center; font-weight:bold; color:#dc2626;">${arVal}초</td>
+            <td style="padding:8px 6px; text-align:center; font-weight:bold; color:#059669;">${pdVal > 0 ? pdVal + '초' : '-'}</td>
             <td style="padding:8px 6px; text-align:center;">${pedTime}</td>
-            <td style="padding:8px 6px; text-align:center; font-weight:bold; color:#059669;">${activePhaseCount}현시</td>
+            <td style="padding:8px 6px; text-align:center; font-weight:bold; color:#0284c7;">${activePhaseCount}현시</td>
         </tr>`;
 
         // 반응형 현시표 (Interactive Phase Diagram Card)
         let ringACells = '';
         let ringBCells = '';
         for (let p = 1; p <= 8; p++) {
-            const spA = (tod && tod.splitA && tod.splitA[p - 1]) || 0;
             const movA = (sm && sm.movA && sm.movA[p - 1]) || 0;
-            const spB = (tod && tod.splitB && tod.splitB[p - 1]) || 0;
-            const movB = (sm && sm.movB && sm.movB[p - 1]) || 0;
+            const yA = (sm && sm.yellowA && sm.yellowA[p - 1] !== undefined && sm.yellowA[p - 1] !== null) ? sm.yellowA[p - 1] : 3;
+            const arA = (sm && (sm.allredA || sm.allRedA) && (sm.allredA || sm.allRedA)[p - 1] !== undefined && (sm.allredA || sm.allRedA)[p - 1] !== null) ? (sm.allredA || sm.allRedA)[p - 1] : 1;
+            const pedA = (sm && sm.pedDelayA && sm.pedDelayA[p - 1] !== undefined && sm.pedDelayA[p - 1] !== null) ? sm.pedDelayA[p - 1] : ((sm && sm.pedA && sm.pedA[p - 1]) ? sm.pedA[p - 1] : 0);
 
-            // A링 셀
-            if (spA > 0) {
-                ringACells += `<div style="flex:1; border:1px solid #cbd5e1; border-radius:4px; padding:4px 2px; text-align:center; background:#ffffff;">
-                    <div style="font-size:9px; font-weight:bold; color:#64748b;">P${p}</div>
-                    <div style="height:26px; display:flex; align-items:center; justify-content:center;">${getMovArrowSvg(movA)}</div>
-                    <div style="font-size:10px; font-weight:bold; color:#0f172a;">${spA}s</div>
+            const movB = (sm && sm.movB && sm.movB[p - 1]) || 0;
+            const yB = (sm && sm.yellowB && sm.yellowB[p - 1] !== undefined && sm.yellowB[p - 1] !== null) ? sm.yellowB[p - 1] : 3;
+            const arB = (sm && (sm.allredB || sm.allRedB) && (sm.allredB || sm.allRedB)[p - 1] !== undefined && (sm.allredB || sm.allRedB)[p - 1] !== null) ? (sm.allredB || sm.allRedB)[p - 1] : 1;
+            const pedB = (sm && sm.pedDelayB && sm.pedDelayB[p - 1] !== undefined && sm.pedDelayB[p - 1] !== null) ? sm.pedDelayB[p - 1] : ((sm && sm.pedB && sm.pedB[p - 1]) ? sm.pedB[p - 1] : 0);
+
+            // A링 셀 (신호시간 제외, 전적색/보행전/황색시간 입력)
+            if (movA > 0 || (tod && tod.splitA && tod.splitA[p - 1] > 0)) {
+                ringACells += `<div style="flex:1; border:1px solid #cbd5e1; border-radius:4px; padding:3px 2px; text-align:center; background:#ffffff;">
+                    <div style="font-size:9px; font-weight:bold; color:#0284c7;">P${p}</div>
+                    <div style="height:24px; display:flex; align-items:center; justify-content:center;">${getMovArrowSvg(movA)}</div>
+                    <div style="font-size:8.5px; color:#334155; margin-top:2px; line-height:1.2; background:#f8fafc; border-radius:3px; padding:2px 1px; border:1px solid #e2e8f0;">
+                        <div style="color:#d97706; font-weight:700;" title="황색시간(Yellow)">황:${yA}s</div>
+                        <div style="color:#dc2626; font-weight:700;" title="전적색시간(All-Red)">전:${arA}s</div>
+                        <div style="color:#059669; font-weight:700;" title="보행전시간(Ped Delay)">보:${pedA > 0 ? pedA + 's' : '-'}</div>
+                    </div>
                 </div>`;
             } else {
-                ringACells += `<div style="flex:1; border:1px dashed #e2e8f0; border-radius:4px; padding:4px 2px; text-align:center; background:#f8fafc; opacity:0.6;">
+                ringACells += `<div style="flex:1; border:1px dashed #e2e8f0; border-radius:4px; padding:3px 2px; text-align:center; background:#f8fafc; opacity:0.4;">
                     <div style="font-size:9px; color:#cbd5e1;">P${p}</div>
-                    <div style="height:26px; display:flex; align-items:center; justify-content:center; color:#cbd5e1; font-size:10px;">-</div>
-                    <div style="font-size:9px; color:#cbd5e1;">-</div>
+                    <div style="height:24px; display:flex; align-items:center; justify-content:center; color:#cbd5e1; font-size:10px;">-</div>
+                    <div style="font-size:8.5px; color:#cbd5e1; margin-top:2px; line-height:1.2; padding:2px 0;">
+                        -<br/>-<br/>-
+                    </div>
                 </div>`;
             }
 
-            // B링 셀
-            if (spB > 0) {
-                ringBCells += `<div style="flex:1; border:1px solid #cbd5e1; border-radius:4px; padding:4px 2px; text-align:center; background:#ffffff;">
-                    <div style="font-size:9px; font-weight:bold; color:#64748b;">P${p}</div>
-                    <div style="height:26px; display:flex; align-items:center; justify-content:center;">${getMovArrowSvg(movB)}</div>
-                    <div style="font-size:10px; font-weight:bold; color:#0f172a;">${spB}s</div>
+            // B링 셀 (신호시간 제외, 전적색/보행전/황색시간 입력)
+            if (movB > 0 || (tod && tod.splitB && tod.splitB[p - 1] > 0)) {
+                ringBCells += `<div style="flex:1; border:1px solid #cbd5e1; border-radius:4px; padding:3px 2px; text-align:center; background:#ffffff;">
+                    <div style="font-size:9px; font-weight:bold; color:#0284c7;">P${p}</div>
+                    <div style="height:24px; display:flex; align-items:center; justify-content:center;">${getMovArrowSvg(movB)}</div>
+                    <div style="font-size:8.5px; color:#334155; margin-top:2px; line-height:1.2; background:#f8fafc; border-radius:3px; padding:2px 1px; border:1px solid #e2e8f0;">
+                        <div style="color:#d97706; font-weight:700;" title="황색시간(Yellow)">황:${yB}s</div>
+                        <div style="color:#dc2626; font-weight:700;" title="전적색시간(All-Red)">전:${arB}s</div>
+                        <div style="color:#059669; font-weight:700;" title="보행전시간(Ped Delay)">보:${pedB > 0 ? pedB + 's' : '-'}</div>
+                    </div>
                 </div>`;
             } else {
-                ringBCells += `<div style="flex:1; border:1px dashed #e2e8f0; border-radius:4px; padding:4px 2px; text-align:center; background:#f8fafc; opacity:0.6;">
+                ringBCells += `<div style="flex:1; border:1px dashed #e2e8f0; border-radius:4px; padding:3px 2px; text-align:center; background:#f8fafc; opacity:0.4;">
                     <div style="font-size:9px; color:#cbd5e1;">P${p}</div>
-                    <div style="height:26px; display:flex; align-items:center; justify-content:center; color:#cbd5e1; font-size:10px;">-</div>
-                    <div style="font-size:9px; color:#cbd5e1;">-</div>
+                    <div style="height:24px; display:flex; align-items:center; justify-content:center; color:#cbd5e1; font-size:10px;">-</div>
+                    <div style="font-size:8.5px; color:#cbd5e1; margin-top:2px; line-height:1.2; padding:2px 0;">
+                        -<br/>-<br/>-
+                    </div>
                 </div>`;
             }
         }
@@ -1400,7 +1474,7 @@ function generateGroupPhaseTableHtml(members, dayIdx, pIdx) {
                     ${j.name || j.id} <span style="font-size:10px; font-weight:normal; color:#64748b;">(${j.id})</span>
                 </span>
                 <span style="font-size:10px; color:#0284c7; font-weight:bold; white-space:nowrap;">
-                    주기 ${cycle}s | 옵셋 ${offset}s
+                    제어기: ${j.controller || '표준형'} | 신호안전: 황색 ${yVal}s · 전적색 ${arVal}s · 보행전 ${pdVal > 0 ? pdVal + 's' : '-'}
                 </span>
             </div>
             <div style="display:flex; flex-direction:column; gap:3px;">
@@ -1424,11 +1498,12 @@ function generateGroupPhaseTableHtml(members, dayIdx, pIdx) {
                     <th style="padding: 9px 6px; text-align: center; width: 45px;">순번</th>
                     <th style="padding: 9px 8px; text-align: left;">교차로명</th>
                     <th style="padding: 9px 6px; text-align: center; width: 85px;">교차로ID</th>
-                    <th style="padding: 9px 6px; text-align: center; width: 65px;">주기(C)</th>
-                    <th style="padding: 9px 6px; text-align: center; width: 75px;">옵셋(Offset)</th>
-                    <th style="padding: 9px 6px; text-align: center; width: 65px;">제어기</th>
-                    <th style="padding: 9px 6px; text-align: center; width: 65px;">보행신호</th>
-                    <th style="padding: 9px 6px; text-align: center; width: 75px;">운영현시</th>
+                    <th style="padding: 9px 6px; text-align: center; width: 75px;">제어기종</th>
+                    <th style="padding: 9px 6px; text-align: center; width: 75px; color:#d97706;">황색(Yellow)</th>
+                    <th style="padding: 9px 6px; text-align: center; width: 75px; color:#dc2626;">전적색(All-Red)</th>
+                    <th style="padding: 9px 6px; text-align: center; width: 75px; color:#059669;">보행전시간</th>
+                    <th style="padding: 9px 6px; text-align: center; width: 80px;">보행신호시간</th>
+                    <th style="padding: 9px 6px; text-align: center; width: 75px;">운영현시수</th>
                 </tr>
             </thead>
             <tbody>
@@ -1871,50 +1946,117 @@ function calculateStats(inters) {
 }
 window.calculateStats = calculateStats;
 
-// ── [인쇄 및 PDF 팝업] ──
-function printAIReport() {
+// ── [독립 새 창 분리 열람 및 PDF 다운로드 엔진] ──
+function openAIReportWindow(autoPrint = false) {
     const title = window.__lastAIReportTitle || 'SIGMA 교통운영 분석 리포트';
-    const reportHtml = window.__lastAIReportHTML || '<p>출력할 리포트 데이터가 없습니다.</p>';
-
-    const printWin = window.open('', '_blank', 'width=1050,height=920,scrollbars=yes');
-    if (!printWin) {
-        alert("팝업이 차단되었습니다. 팝업 허용 후 다시 시도해주세요.");
+    const reportHtml = window.__lastAIReportHTML;
+    if (!reportHtml) {
+        alert("출력할 리포트 데이터가 없습니다. 먼저 분석을 실행해주세요.");
         return;
     }
 
-    printWin.document.open();
-    printWin.document.write(`
+    const reportWin = window.open('', '_blank', 'width=1320,height=960,scrollbars=yes,resizable=yes');
+    if (!reportWin) {
+        alert("브라우저 팝업이 차단되었습니다. 상단 주소창에서 팝업을 허용해주세요.");
+        return;
+    }
+
+    reportWin.document.open();
+    reportWin.document.write(`
     <!DOCTYPE html>
     <html lang="ko">
     <head>
         <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>${title}</title>
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
         <style>
             @page { size: A4 portrait; margin: 12mm 10mm; }
             *, *:before, *:after {
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
                 color-adjust: exact !important;
+                box-sizing: border-box;
             }
             body {
                 font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-                background: #ffffff !important;
-                color: #0f172a !important;
-                line-height: 1.6;
+                background: #f1f5f9;
+                color: #0f172a;
                 margin: 0;
-                padding: 12px;
+                padding: 0;
+                line-height: 1.6;
             }
-            h1, h2, h3, h4 { color: #0284c7 !important; margin-top: 0; }
-            
-            /* 카드 및 컨테이너 흰색 고대비 강제 */
-            .ai-group-report-container { color: #0f172a !important; }
+            /* 상단 고정 툴바 (인쇄 시 숨김) */
+            .window-toolbar {
+                position: sticky;
+                top: 0;
+                z-index: 9999;
+                background: #0f172a;
+                color: #ffffff;
+                padding: 12px 28px;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                box-shadow: 0 2px 10px rgba(0,0,0,0.25);
+                border-bottom: 1px solid #334155;
+            }
+            .window-title {
+                font-size: 15px;
+                font-weight: 700;
+                color: #38bdf8;
+                display: flex;
+                align-items: center;
+                gap: 8px;
+            }
+            .window-actions {
+                display: flex;
+                gap: 10px;
+                align-items: center;
+            }
+            .btn-action-print {
+                background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+                color: #ffffff;
+                border: 1px solid #38bdf8;
+                padding: 7px 18px;
+                border-radius: 5px;
+                font-weight: bold;
+                font-size: 13px;
+                cursor: pointer;
+                box-shadow: 0 2px 6px rgba(2,132,199,0.3);
+                display: flex;
+                align-items: center;
+                gap: 6px;
+            }
+            .btn-action-close {
+                background: #475569;
+                color: #ffffff;
+                border: none;
+                padding: 7px 16px;
+                border-radius: 5px;
+                font-weight: bold;
+                font-size: 13px;
+                cursor: pointer;
+            }
+
+            /* 대화면 캔버스 및 보고서 컨테이너 */
+            .report-page-canvas {
+                max-width: 1200px;
+                margin: 24px auto;
+                padding: 32px 40px;
+                background: #ffffff;
+                border-radius: 10px;
+                box-shadow: 0 4px 20px rgba(0,0,0,0.06);
+                border: 1px solid #e2e8f0;
+            }
+
+            /* 섹션 카드 */
             .report-section {
                 background: #ffffff !important;
                 border: 1px solid #cbd5e1 !important;
                 border-radius: 8px;
-                padding: 16px;
-                margin-bottom: 20px;
-                box-shadow: none !important;
+                padding: 20px;
+                margin-bottom: 24px;
+                box-shadow: 0 1px 3px rgba(0,0,0,0.04);
                 page-break-inside: avoid;
             }
             .report-section h3 {
@@ -1922,25 +2064,16 @@ function printAIReport() {
                 border-left: 4px solid #0284c7 !important;
                 padding-left: 10px;
                 margin-top: 0;
-                margin-bottom: 12px;
+                margin-bottom: 14px;
+                font-size: 16px;
             }
 
-            /* 개요 지표 카드 흰색 테마 변환 */
-            .metric-card, div[style*="background:rgba(0,0,0,0.3)"] {
-                background: #f8fafc !important;
-                border: 1px solid #cbd5e1 !important;
-                color: #0f172a !important;
-            }
-            div[style*="background:rgba(0,0,0,0.3)"] div {
-                color: #0f172a !important;
-            }
-
-            /* 테이블 인쇄 최적화 */
+            /* 테이블 규격 */
             table {
                 width: 100%;
                 border-collapse: collapse;
                 margin: 10px 0;
-                font-size: 11px;
+                font-size: 11.5px;
                 background: #ffffff !important;
             }
             th {
@@ -1948,29 +2081,29 @@ function printAIReport() {
                 color: #0f172a !important;
                 font-weight: bold;
                 border: 1px solid #94a3b8 !important;
-                padding: 7px 6px;
+                padding: 8px 6px;
             }
             td {
                 border: 1px solid #cbd5e1 !important;
                 color: #1e293b !important;
-                padding: 6px 8px;
+                padding: 7px 8px;
                 background: #ffffff !important;
             }
             tr:nth-child(even) td {
                 background: #f8fafc !important;
             }
 
-            /* AI 마크다운 본문 고대비 잉크 블랙 강제 */
+            /* AI 마크다운 본문 고대비 */
             .ai-report-markdown, .ai-report-markdown p, .ai-report-markdown li, .ai-report-markdown span, .ai-report-markdown div {
                 color: #0f172a !important;
-                font-size: 10.5pt !important;
-                line-height: 1.7 !important;
+                font-size: 11pt !important;
+                line-height: 1.75 !important;
             }
             .ai-report-markdown h4 {
                 color: #0369a1 !important;
-                font-size: 12pt !important;
-                margin-top: 14px !important;
-                margin-bottom: 6px !important;
+                font-size: 12.5pt !important;
+                margin-top: 16px !important;
+                margin-bottom: 8px !important;
             }
             .ai-report-markdown strong {
                 color: #000000 !important;
@@ -1979,42 +2112,60 @@ function printAIReport() {
 
             img { max-width: 100%; height: auto; page-break-inside: avoid; }
             svg { max-width: 100%; height: auto; page-break-inside: avoid; }
-            .no-print { margin-bottom: 18px; }
-
-            #print-content .no-print { display: none !important; }
             .report-official-header { display: block !important; }
-            .ipd-grid-container { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 7px !important; }
+            .ipd-grid-container { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 8px !important; }
             .ipd-card { page-break-inside: avoid !important; }
 
             @media print {
-                .no-print { display: none !important; }
-                body { padding: 0 !important; color: #000 !important; }
-                .report-section { page-break-inside: auto !important; margin-bottom: 14px !important; padding: 12px !important; }
-                .report-official-header { margin-bottom: 16px !important; }
+                .window-toolbar { display: none !important; }
+                body { background: #ffffff !important; padding: 0 !important; }
+                .report-page-canvas {
+                    max-width: 100% !important;
+                    margin: 0 !important;
+                    padding: 0 !important;
+                    border: none !important;
+                    box-shadow: none !important;
+                }
+                .report-section {
+                    page-break-inside: auto !important;
+                    margin-bottom: 16px !important;
+                    padding: 14px !important;
+                }
             }
         </style>
     </head>
     <body>
-        <div class="no-print" style="text-align:right;">
-            <button onclick="window.print()" style="padding: 8px 18px; background: #0284c7; color: #fff; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; font-size: 13px; box-shadow: 0 2px 4px rgba(0,0,0,0.15);">
-                🖨️ PDF 다운로드 / 인쇄
-            </button>
-            <button onclick="window.close()" style="padding: 8px 18px; background: #64748b; color: #fff; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; margin-left: 8px; font-size: 13px;">
-                닫기
-            </button>
+        <div class="window-toolbar">
+            <div class="window-title">
+                <span>📑</span> ${title}
+            </div>
+            <div class="window-actions">
+                <button class="btn-action-print" onclick="window.print()">
+                    🖨️ PDF 다운로드 / 인쇄
+                </button>
+                <button class="btn-action-close" onclick="window.close()">
+                    닫기
+                </button>
+            </div>
         </div>
-        <div id="print-content">
+        <div class="report-page-canvas">
             ${reportHtml}
         </div>
         <script>
             setTimeout(() => {
                 window.focus();
-            }, 300);
+                ${autoPrint ? 'window.print();' : ''}
+            }, 350);
         </script>
     </body>
     </html>
     `);
-    printWin.document.close();
+    reportWin.document.close();
+}
+window.openAIReportWindow = openAIReportWindow;
+
+function printAIReport() {
+    openAIReportWindow(true);
 }
 window.printAIReport = printAIReport;
 
