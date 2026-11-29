@@ -314,11 +314,11 @@ function loadGroupInfo(refreshChart = true, targetGid = null) {
         listContainer.innerHTML = `<div style="font-size: 10px; color: #555; text-align: center; padding: 10px;">소속 교차로 없음</div>`;
     } else {
         listContainer.innerHTML = `
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; padding:0 2px;">
-                <span style="font-size:11px; color:#94a3b8; font-weight:bold; display:flex; align-items:center; gap:4px;">📍 소속 교차로 <span style="font-size:10px; color:#64748b; font-weight:normal;">(시공도 설정)</span></span>
-                <div style="display:flex; gap:4px;">
-                    <button class="gtod-sort-btn" onclick="sortGroupMembers('SN')" title="남북 방향(위도 기준) 순서로 자동 정렬">↕ S-N 정렬</button>
-                    <button class="gtod-sort-btn" onclick="sortGroupMembers('EW')" title="동서 방향(경도 기준) 순서로 자동 정렬">↔ E-W 정렬</button>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; padding:0 2px; white-space:nowrap; gap:4px;">
+                <span style="font-size:10.5px; color:#94a3b8; font-weight:bold; display:flex; align-items:center; gap:3px; white-space:nowrap;">📍 소속 교차로 <span style="font-size:9.5px; color:#64748b; font-weight:normal;">(시공도)</span></span>
+                <div style="display:flex; gap:3px; flex-shrink:0;">
+                    <button class="gtod-sort-btn" onclick="sortGroupMembers('SN')" title="남북 방향(위도 기준) 순서로 자동 정렬">↕ S-N</button>
+                    <button class="gtod-sort-btn" onclick="sortGroupMembers('EW')" title="동서 방향(경도 기준) 순서로 자동 정렬">↔ E-W</button>
                 </div>
             </div>
             <div style="display:flex; gap:6px; font-size:9px; color:#666; margin-bottom:4px; padding:0 8px;">
