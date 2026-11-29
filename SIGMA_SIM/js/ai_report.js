@@ -853,11 +853,15 @@ function renderOfflineTSDImage(gid, dayIdx, pIdx, axis = 'ew') {
         ctx.fillText(`+${Math.round(offset)}s`, cfg.padding.left - 12, y + 12);
     });
 
+    const bandEff = ((bandUp.ratio + bandDown.ratio) / 2).toFixed(1);
+
     return {
         dataUrl: canvas.toDataURL('image/png'),
         bandUp,
         bandDown,
+        bandEfficiency: bandEff,
         totalDist: total,
+        dists,
         members,
         cycle
     };
