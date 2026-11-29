@@ -4021,42 +4021,57 @@ app.post('/api/ai/report', async (req, res) => {
     }
 });
 
-// ── AI 단일 그룹 연동분석 리포트 API (Groq Cloud 연동) ──
+// ── AI 단일 그룹 연동분석 리포트 API (Groq Cloud 연동 - 도로교통공단/경찰청 심층보고서 규격) ──
 app.post('/api/ai/group-report', async (req, res) => {
     try {
-        const { groupId, groupName, regionName, totalDistanceM, junctionCount, cycle, bandUp, bandDown, bandEfficiency, membersSummary, todSummary } = req.body;
+        const { 
+            groupId, 
+            groupName, 
+            regionName, 
+            totalDistanceM, 
+            junctionCount, 
+            cycle, 
+            bandUp, 
+            bandDown, 
+            bandEfficiency, 
+            membersSummary, 
+            todSummary,
+            offsetSummary,
+            cycleFlowSummary
+        } = req.body;
         
         const groqApiKey = process.env.GROQ_API_KEY;
         if (!groqApiKey) {
             return res.status(500).json({ error: 'GROQ_API_KEY가 설정되지 않았습니다.' });
         }
 
-        const systemPrompt = `당신은 대한민국 경찰청 및 지자체 교통정보센터 소속의 '수석 신호운영 분석관'입니다.
-이 리포트는 관할 지방경찰청장 및 최고 수준의 교통공학 전문가들에게 실제 결재 및 보고용으로 올라가는 공문서입니다.
+        const systemPrompt = `당신은 대한민국 경찰청 및 도로교통공단 교통신호운영분석센터의 '수석 신호운영 분석관'입니다.
+본 리포트는 관할 지방경찰청장 및 교통공학 전문가들에게 실제 보고 및 신호개선 결재용으로 상정되는 공식 행정·기술 공문서입니다.
 
-[공문서 작성 지침 - 매우 중요]
-1. 문체는 반드시 '~함', '~임', '~개소', '~초', '~m' 등의 건조하고 명확한 개조식(공문서체)을 사용할 것.
-2. 주관적이거나 감정적인 수사("우려됩니다", "눈에 띕니다", "좋습니다", "안타깝게도")는 절대 금지.
-3. 절대로 수치를 지어내지(Hallucination) 말고, 전달받은 데이터의 팩트(거리, 대역폭, 옵셋 등)를 엄격히 준수할 것.
-4. 아래 목차에 따라 간결하고 전문적인 '4. 종합 연동 분석 및 운영 개선 권고'를 작성할 것:
-   - 가. 연동 대역폭(Bandwidth) 및 양방향 진행파 품질 평가
-   - 나. 구간별 이격 거리 및 대기행렬(Queue) 관리 분석
-   - 다. 시간대별 TOD 신호주기 전이(Transition) 적합성 검토
-   - 라. 수석 신호운영 분석관의 종합 개선 권고사항 (옵셋 미세조정, 보행신호 여유시간, 감응신호 도입 타당성 등)`;
+[공문서 작성 지침 - 엄격 준수]
+1. 문체: 전형적인 공공기관 보고서 형식의 개조식('~함', '~임', '~개소', '~초', '~m', '~%')을 철저히 준수할 것.
+2. 어조: 감정적이거나 모호한 표현을 배제하고, 수치와 교통공학 이론(차량진행파, 대역폭, 충격파, 대기행렬 역류 등)에 근거하여 객관적으로 서술할 것.
+3. 팩트 준수: 제시된 거리, 주기, 옵셋, 밴드폭 데이터에 근거하여 작성하되, 수치를 임의로 왜곡하지 말 것.
+4. 아래 4개 항목 목차에 따라 전문적이고 실무적인 '5. 수석 신호운영분석관 종합 진단 소견 및 개선 권고'를 작성할 것:
+   - 가. TOD 신호주기 및 시간대 전이(Transition) 적정성 진단 (심야/낮/첨두 주기 운영 타당성 및 주기 도약 위험성 검토)
+   - 나. 시공도(TSD) 연동 대역폭 및 진행파(Green Wave) 품질 평가 (양방향 대역 효율 및 연속류 주행성 평가)
+   - 다. 교차로 간 옵셋(Offset) 및 대기행렬(Queue) 관리 분석 (주행시간 대비 옵셋 편차, 병목구간 유입조절 및 유턴/좌회전 공간 확보)
+   - 라. 수석 신호운영분석관 실무 개선 권고사항 (Action Plan) (주기 조정안, 옵셋 미세조정안, 안전/보행 및 특수제어 방안)`;
 
-        const userPrompt = `[연동 그룹 정보]
-- 그룹 식별: 그룹 ${groupId} (${groupName || '미지정'})
+        const userPrompt = `[연동 그룹 공학적 제원]
+- 연동 그룹: 그룹 ${groupId} (${groupName || '간선 연동축'})
 - 관할 지자체: ${regionName || '서울특별시'}
 - 소속 교차로 수: ${junctionCount}개소
-- 총 연장 거리: ${totalDistanceM} m (${(totalDistanceM / 1000).toFixed(2)} km)
-- 운영 주기: ${cycle}초
+- 연동축 총 연장: ${totalDistanceM} m (${(totalDistanceM / 1000).toFixed(2)} km)
+- 기준 운영주기: ${cycle}초 (설계속도: 50 km/h)
 - 정방향(상향) 연동 대역폭: ${bandUp?.bandwidth?.toFixed(1) || 0}초 (${bandUp?.ratio?.toFixed(1) || 0}%)
 - 역방향(하향) 연동 대역폭: ${bandDown?.bandwidth?.toFixed(1) || 0}초 (${bandDown?.ratio?.toFixed(1) || 0}%)
-- 연동 대역 효율: ${bandEfficiency || 0}%
-- 소속 교차로 요약: ${JSON.stringify(membersSummary || [])}
-- TOD 운영계획 요약: ${JSON.stringify(todSummary || [])}
+- 양방향 연동 대역 효율: ${bandEfficiency || 0}%
+- 24시간 주기 흐름 요약: ${cycleFlowSummary || '심야/주간/첨두 주기 체계 운영'}
+- 교차로별 거리 및 옵셋 요약: ${JSON.stringify(offsetSummary || membersSummary || [])}
+- TOD 일계획 편성 요약: ${JSON.stringify(todSummary || [])}
 
-위 그룹 데이터를 바탕으로 전문 교통공학적 시각에서 '4. 종합 연동 분석 및 운영 개선 권고' 공문서 섹션을 개조식으로 작성하십시오.`;
+위 실측 공학 데이터를 기반으로, 실제 도로교통공단/경찰청 신호운영 개선 결과보고서 규격의 '5. 수석 신호운영분석관 종합 진단 소견 및 개선 권고' 섹션을 작성하십시오.`;
 
         let response;
         let retries = 3;

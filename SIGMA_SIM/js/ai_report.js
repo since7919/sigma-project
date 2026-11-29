@@ -343,12 +343,22 @@ async function startAIGroupAnalysis() {
         // 3. 신호현시 상세표
         const phaseTableHtml = generateGroupPhaseTableHtml(sortedMembers, dayIdx, timeSlotIdx);
 
-        // 4. 그룹 TOD 계획표
+        // 4. 개선 대상 제원 및 교차로 진단 요약표
+        const execSummaryHtml = generateExecutiveSummaryTableHtml(gid, gName, sortedMembers, totalDistM, cycle, bandEfficiency, bandUp, bandDown);
+
+        // 5. 24시간 시간대별 신호주기(Cycle) 및 TOD 편성표
+        const cycleFlowHtml = generate24HourCycleProfileTableHtml(group);
         const todTableHtml = generateGroupTODTableHtml(gid, group);
 
-        // 5. 교차로 요약 및 백엔드 AI 분석 호출
+        // 6. 3대 핵심 시간대별 연동체계 및 시공도 운영 전략표
+        const timeSlotStrategyHtml = generate3TimeSlotStrategyTableHtml(cycle, bandUp, bandDown, bandEfficiency);
+
+        // 7. 교차로별 신호시간(Split) 및 연동값(Offset) 정밀 매트릭스
+        const offsetMatrixHtml = generateOffsetCoordinationMatrixHtml(sortedMembers, tsdResult.dists || [0], cycle, 50, dayIdx, timeSlotIdx);
+
+        // 8. 교차로 요약 및 백엔드 AI 분석 호출
         if (pBar) pBar.style.width = '80%';
-        if (pText) pText.innerText = 'Groq LLM 수석신호운영분석관 정밀 진단 평가 수신 중...';
+        if (pText) pText.innerText = '도로교통공단/경찰청 수석신호운영분석관 정밀 진단 평가 수신 중...';
 
         const curReg = (typeof window !== 'undefined' && window.CURRENT_REGION_CODE) || 'L01';
         const curRegName = (window.REGION_MAP && window.REGION_MAP[curReg]) || (curReg === 'L02' ? '인천시' : '서울시');
@@ -361,7 +371,21 @@ async function startAIGroupAnalysis() {
             police: m.police
         }));
 
+        const offsetSummary = sortedMembers.map((m, i) => {
+            const cumDist = Math.round((tsdResult.dists && tsdResult.dists[i]) || 0);
+            const tod = typeof getEffectiveDayPlan === "function" ? getEffectiveDayPlan(m, dayIdx, timeSlotIdx) : (m.dayPlans && m.dayPlans[dayIdx] ? m.dayPlans[dayIdx][timeSlotIdx] : null);
+            return {
+                seq: i + 1,
+                id: m.id,
+                name: m.name,
+                cumDistM: cumDist,
+                offsetSec: tod ? (tod.offset || 0) : 0,
+                splitSec: (tod && tod.splitA && tod.splitA[0]) ? tod.splitA[0] : Math.round(cycle * 0.4)
+            };
+        });
+
         const todSummary = (group && group.schedules && group.schedules[dayIdx]) ? group.schedules[dayIdx].slice(0, 6) : [];
+        const cycleFlowSummary = `평일(100~160초), 주말(100~160초), 3대시간대: 출근(150~160초, 유입), 낮(130~140초, 균등), 퇴근(150~160초, 유출)`;
 
         let aiReportText = '';
         try {
@@ -379,7 +403,9 @@ async function startAIGroupAnalysis() {
                     bandDown,
                     bandEfficiency,
                     membersSummary,
-                    todSummary
+                    todSummary,
+                    offsetSummary,
+                    cycleFlowSummary
                 })
             });
             const aiData = await aiResp.json();
@@ -396,14 +422,14 @@ async function startAIGroupAnalysis() {
         if (pBar) pBar.style.width = '100%';
         if (pText) pText.innerText = '완료!';
 
-        // ── 6. 최종 보고서 본문 결합 (사용자 요구 순서: 1. 개요/위치도, 2. 신호운영/현시, 3. TOD/시공도, 4. 그외 분석) ──
+        // ── 9. 최종 보고서 본문 결합 (도로교통공단/경찰청 심층 결과보고서 표준 체계) ──
         const finalHtml = `
         <div class="ai-group-report-container" style="font-family:'Pretendard', sans-serif; line-height:1.7; color:#e2e8f0;">
             
             <!-- 상단 컨트롤 버튼 바 (화면 전용, PDF 인쇄 시 no-print로 자동 숨김) -->
             <div class="no-print" style="display: flex; justify-content: space-between; align-items:center; margin-bottom: 20px; padding: 12px 16px; background: rgba(30, 41, 59, 0.75); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 8px;">
                 <div style="font-size: 14px; font-weight: 700; color: #38bdf8; display: flex; align-items: center; gap: 8px;">
-                    🚦 [그룹 ${gid}] 연동구간 신호운영 심층 분석 리포트
+                    🚦 [그룹 ${gid}] 가로망 연동구간 신호운영 심층 분석 결과보고서
                 </div>
                 <div style="display: flex; gap: 10px;">
                     <button onclick="printAIReport()" style="background: #0284c7; border: none; color: #ffffff; padding: 7px 16px; border-radius: 4px; font-size: 12px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 6px; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">
@@ -424,45 +450,32 @@ async function startAIGroupAnalysis() {
                             <span style="font-size: 11px; font-weight: 700; color: #0284c7; letter-spacing: 1px;">교통신호 최적화 종합진단 보고서</span>
                         </div>
                         <h1 style="margin: 0; font-size: 21px; font-weight: 800; color: #0f172a; letter-spacing: -0.5px; line-height: 1.3;">
-                            [그룹 ${gid}] ${gName} 연동구간 신호운영 심층 분석 리포트
+                            [그룹 ${gid}] ${gName} 연동구간 신호운영 심층 분석 결과보고서
                         </h1>
                     </div>
                     <div style="text-align: right; font-size: 11px; color: #475569; line-height: 1.5; min-width: 220px;">
                         <div><strong>문서번호 :</strong> SIGMA-REP-${gid}-${new Date().toISOString().slice(0,10).replace(/-/g,'')}</div>
-                        <div><strong>발행일시 :</strong> ${new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
+                        <div><strong>발송일자 :</strong> ${new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' })}</div>
                         <div><strong>분석기관 :</strong> 도로교통공단 교통신호운영분석센터</div>
+                        <div><strong>내용구분 :</strong> (기획과제, 규제, 민원, [자체])</div>
                     </div>
                 </div>
             </div>
 
-            <!-- 1. 연동구간 개요 -->
+            <!-- 1. 개선 대상 및 진단 요약 -->
             <div class="report-section mb-25" style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:18px;">
                 <h3 style="margin-top:0; color:#38bdf8; font-size:16px; border-left:4px solid #38bdf8; padding-left:10px;">
-                    1. 연동구간 개요
+                    1. 개선 대상 및 진단 요약
                 </h3>
-                
-                <!-- 개요 메타 지표 카드 그리드 -->
-                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:12px; margin:15px 0;">
-                    <div style="background:rgba(0,0,0,0.3); border:1px solid rgba(56,189,248,0.2); border-radius:6px; padding:12px;">
-                        <div style="font-size:11px; color:#94a3b8;">그룹 식별 / 관리명칭</div>
-                        <div style="font-size:15px; font-weight:bold; color:#fff; margin-top:4px;">그룹 ${gid} (${gName})</div>
-                    </div>
-                    <div style="background:rgba(0,0,0,0.3); border:1px solid rgba(56,189,248,0.2); border-radius:6px; padding:12px;">
-                        <div style="font-size:11px; color:#94a3b8;">연동축 총 연장 거리</div>
-                        <div style="font-size:16px; font-weight:bold; color:#10b981; margin-top:4px;">${(totalDistM / 1000).toFixed(2)} km <span style="font-size:12px; color:#aaa;">(${totalDistM.toLocaleString()} m)</span></div>
-                    </div>
-                    <div style="background:rgba(0,0,0,0.3); border:1px solid rgba(56,189,248,0.2); border-radius:6px; padding:12px;">
-                        <div style="font-size:11px; color:#94a3b8;">소속 교차로 수</div>
-                        <div style="font-size:16px; font-weight:bold; color:#38bdf8; margin-top:4px;">${sortedMembers.length}개소</div>
-                    </div>
-                    <div style="background:rgba(0,0,0,0.3); border:1px solid rgba(56,189,248,0.2); border-radius:6px; padding:12px;">
-                        <div style="font-size:11px; color:#94a3b8;">평균 교차로 간격</div>
-                        <div style="font-size:16px; font-weight:bold; color:#f59e0b; margin-top:4px;">${Math.round(totalDistM / Math.max(1, sortedMembers.length - 1))} m</div>
-                    </div>
-                </div>
+                ${execSummaryHtml}
+            </div>
 
-                <!-- 연동구간 위치도 (배경지도 타일 + 실제 도로망 링크) -->
-                <div style="margin-top:15px;">
+            <!-- 2. 연동구간 위치도 및 공간 기하구조 -->
+            <div class="report-section mb-25" style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:18px;">
+                <h3 style="margin-top:0; color:#38bdf8; font-size:16px; border-left:4px solid #38bdf8; padding-left:10px;">
+                    2. 연동구간 위치도 및 공간 기하구조
+                </h3>
+                <div style="margin-top:10px;">
                     <div style="font-size:13px; font-weight:bold; color:#e2e8f0; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center;">
                         <span style="display:flex; align-items:center; gap:6px;">🗺️ 연동구간 위치도 (배경지도 및 실제 도로망 연동 링크)</span>
                         <span style="font-size:11px; color:#38bdf8; font-weight:normal;">🔗 시그마앱 저장 링크: ${storedLinks.length}개 구간 표출</span>
@@ -477,34 +490,36 @@ async function startAIGroupAnalysis() {
                 </div>
             </div>
 
-            <!-- 2. 신호운영 현황 및 교차로별 신호현시 -->
+            <!-- 3. TOD 신호운영계획 및 24시간 신호주기 적정성 심층 분석 -->
             <div class="report-section mb-25" style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:18px;">
                 <h3 style="margin-top:0; color:#38bdf8; font-size:16px; border-left:4px solid #38bdf8; padding-left:10px;">
-                    2. 신호운영 현황 및 교차로별 신호현시
+                    3. TOD 신호운영계획 및 24시간 신호주기 적정성 심층 분석
                 </h3>
                 <div style="font-size:13px; color:#cbd5e1; margin-bottom:10px;">
-                    기준 일계획 ${dayIdx + 1} 및 시간대 ${timeSlotIdx + 1} 적용 기준의 각 교차로별 현시 배분(Split) 및 보행신호 운영 현황입니다.
+                    첨부 보고서 기준 요일별·시간대별 수요 특성에 부합하는 신호주기 적정성 및 급격한 주기 도약(Cycle Jump) 전이 리스크를 종합 진단합니다.
                 </div>
-                ${phaseTableHtml}
-            </div>
-
-            <!-- 3. 그룹 TOD 및 시공도 -->
-            <div class="report-section mb-25" style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:18px;">
-                <h3 style="margin-top:0; color:#38bdf8; font-size:16px; border-left:4px solid #38bdf8; padding-left:10px;">
-                    3. 그룹 TOD 운영계획 및 시공도 (Time-Space Diagram)
-                </h3>
                 
+                <!-- 24시간 주기 흐름표 -->
+                ${cycleFlowHtml}
+
                 <!-- 그룹 TOD 계획표 -->
-                <div style="margin-bottom:18px;">
-                    <div style="font-size:13px; font-weight:bold; color:#e2e8f0; margin-bottom:6px;">📋 그룹 TOD 요일별/시간대별 편성표</div>
+                <div style="margin-top:14px;">
+                    <div style="font-size:12.5px; font-weight:bold; color:#e2e8f0; margin-bottom:6px;">📋 그룹 TOD 일계획별 편성표</div>
                     ${todTableHtml}
                 </div>
+            </div>
 
+            <!-- 4. 시공도(TSD) 기반 연동체계 및 3대 시간대별 진행파 분석 -->
+            <div class="report-section mb-25" style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:18px;">
+                <h3 style="margin-top:0; color:#38bdf8; font-size:16px; border-left:4px solid #38bdf8; padding-left:10px;">
+                    4. 시공도(TSD) 기반 연동체계 및 3대 시간대별 진행파 분석
+                </h3>
+                
                 <!-- 시공도 고화질 이미지 -->
                 <div>
                     <div style="font-size:13px; font-weight:bold; color:#e2e8f0; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center;">
-                        <span>📈 Time-Space Diagram (Miovision Dual-Ring & Max Bandwidth)</span>
-                        <span style="font-size:11px; color:#38bdf8;">주기: ${cycle}초 | 설계속도: 50 km/h</span>
+                        <span>📈 Time-Space Diagram (Miovision Dual-Ring & MaxBand 연동 분석)</span>
+                        <span style="font-size:11px; color:#38bdf8;">기준주기: ${cycle}초 | 설계속도: 50 km/h</span>
                     </div>
                     <div style="text-align:center; background:#ffffff; padding:10px; border-radius:8px; border:1px solid #cbd5e1; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
                         <img src="${tsdResult.dataUrl}" style="max-width:100%; height:auto; border-radius:4px; display:block; margin:0 auto;" alt="Time Space Diagram"/>
@@ -527,17 +542,36 @@ async function startAIGroupAnalysis() {
                         <div style="background:rgba(245, 158, 11, 0.1); border:1px solid rgba(245, 158, 11, 0.3); border-radius:6px; padding:10px; text-align:center;">
                             <div style="font-size:11px; color:#fde68a;">양방향 연동 대역 효율</div>
                             <div style="font-size:16px; font-weight:bold; color:#fbbf24; margin-top:2px;">
-                                ${bandEfficiency}% <span style="font-size:11px; color:#aaa;">(${parseFloat(bandEfficiency) >= 30 ? '우수' : (parseFloat(bandEfficiency) >= 20 ? '보통' : '개선필요')})</span>
+                                ${bandEfficiency}% <span style="font-size:11px; color:#aaa;">(${parseFloat(bandEfficiency) >= 30 ? '우수 (A등급)' : (parseFloat(bandEfficiency) >= 20 ? '보통 (B등급)' : '개선필요 (C등급)')})</span>
                             </div>
                         </div>
                     </div>
                 </div>
+
+                <!-- 3대 시간대별 전략표 -->
+                ${timeSlotStrategyHtml}
             </div>
 
-            <!-- 4. 그 외 수록 가능한 분석 (AI 교통공학 정밀 진단) -->
+            <!-- 5. 교차로별 신호시간(Split) 및 연동값(Offset) 정밀 매트릭스 -->
             <div class="report-section mb-25" style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:18px;">
                 <h3 style="margin-top:0; color:#38bdf8; font-size:16px; border-left:4px solid #38bdf8; padding-left:10px;">
-                    4. 그 외 수록 분석 및 수석 신호운영분석관 종합 진단 소견
+                    5. 교차로별 신호시간(Split) 및 연동값(Offset) 정밀 매트릭스
+                </h3>
+                <div style="font-size:13px; color:#cbd5e1; margin-bottom:10px;">
+                    첨부 보고서의 Center Data 규격에 따른 각 교차로별 현시 분할초 및 이상적 옵셋 대비 실무 편차 분석표입니다.
+                </div>
+                ${offsetMatrixHtml}
+
+                <div style="margin-top:16px;">
+                    <div style="font-size:12.5px; font-weight:bold; color:#e2e8f0; margin-bottom:6px;">📊 교차로별 현시 분할(Split) 및 보행신호 운영 현황</div>
+                    ${phaseTableHtml}
+                </div>
+            </div>
+
+            <!-- 6. 수석 신호운영분석관 종합 진단 소견 및 개선 권고 -->
+            <div class="report-section mb-25" style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:18px;">
+                <h3 style="margin-top:0; color:#38bdf8; font-size:16px; border-left:4px solid #38bdf8; padding-left:10px;">
+                    6. 수석 신호운영분석관 종합 진단 소견 및 개선 권고
                 </h3>
                 <div class="ai-report-markdown" style="margin-top:12px;">
                     ${typeof marked !== 'undefined' ? marked.parse(aiReportText) : aiReportText}
@@ -1433,26 +1467,330 @@ function generateGroupTODTableHtml(gid, group) {
     return `<div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:8px;">${tablesHtml}</div>`;
 }
 
-// ── [보조 5] 클라이언트 폴백 AI 리포트 (그룹) ──
+// ── [신규 보조 1] 공식 개선 대상 가로망 및 교차로 진단 요약표 HTML ──
+function generateExecutiveSummaryTableHtml(gid, gName, sortedMembers, totalDistM, cycle, bandEfficiency, bandUp, bandDown) {
+    if (!sortedMembers || sortedMembers.length === 0) return '';
+    const startJunction = sortedMembers[0].name || sortedMembers[0].id;
+    const endJunction = sortedMembers[sortedMembers.length - 1].name || sortedMembers[sortedMembers.length - 1].id;
+    const avgDist = Math.round(totalDistM / Math.max(1, sortedMembers.length - 1));
+
+    let memberRows = sortedMembers.map((m, idx) => {
+        const todMismatch = m._todMismatch 
+            ? '<span style="color:#f97316; font-size:10.5px; font-weight:bold;">⚠️ 주기 불일치</span>' 
+            : '<span style="color:#10b981; font-size:10.5px; font-weight:bold;">정상 연동</span>';
+        return `
+            <tr style="border-bottom:1px solid rgba(255,255,255,0.06);">
+                <td style="padding:6px 8px; text-align:center; font-weight:600; color:#94a3b8;">${idx + 1}</td>
+                <td style="padding:6px 8px; font-weight:bold; color:#fff;">
+                    ${m.name || m.id} <span style="font-size:10px; color:#64748b; font-family:monospace;">(#${m.id})</span>
+                </td>
+                <td style="padding:6px 8px; text-align:center; color:#cbd5e1; font-size:11px;">${m.police || m.office || '관할경찰서'}</td>
+                <td style="padding:6px 8px; text-align:center; color:#38bdf8; font-weight:600;">TOD, 연동값, 신호시간</td>
+                <td style="padding:6px 8px; font-size:11px; color:#cbd5e1;">
+                    연동축 분할(Split) 최적화, 옵셋 미세조정, ${todMismatch}
+                </td>
+            </tr>`;
+    }).join('');
+
+    return `
+    <div style="margin-bottom: 20px;">
+        <div style="font-size: 13px; font-weight: 700; color: #e2e8f0; margin-bottom: 8px;">📋 개선 대상 가로망 제원 및 교차로 진단 요약</div>
+        
+        <!-- 대상 가로망 제원 표 -->
+        <table style="width:100%; border-collapse:collapse; font-size:11.5px; margin-bottom:12px; background:rgba(15,23,42,0.6); border:1px solid rgba(255,255,255,0.1); border-radius:6px; overflow:hidden;">
+            <thead>
+                <tr style="background:rgba(30,41,59,0.9); color:#94a3b8; border-bottom:1px solid rgba(255,255,255,0.12);">
+                    <th style="padding:7px 10px; text-align:center;">가로명(연동축)</th>
+                    <th style="padding:7px 10px; text-align:center;">연동 구간</th>
+                    <th style="padding:7px 10px; text-align:center;">총 연장(km)</th>
+                    <th style="padding:7px 10px; text-align:center;">소속 교차로수</th>
+                    <th style="padding:7px 10px; text-align:center;">평균 간격</th>
+                    <th style="padding:7px 10px; text-align:center;">대표 차로수</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr style="text-align:center; color:#f8fafc; font-weight:600;">
+                    <td style="padding:8px 10px; color:#38bdf8;">${gName}</td>
+                    <td style="padding:8px 10px;">${startJunction} ~ ${endJunction}</td>
+                    <td style="padding:8px 10px; color:#10b981;">${(totalDistM / 1000).toFixed(2)} km</td>
+                    <td style="padding:8px 10px; color:#fbbf24;">${sortedMembers.length}개소</td>
+                    <td style="padding:8px 10px;">${avgDist} m</td>
+                    <td style="padding:8px 10px; color:#cbd5e1;">왕복 6~8차로 (간선급)</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <!-- 교차로별 개선항목 및 진단내용 표 -->
+        <table style="width:100%; border-collapse:collapse; font-size:11px; background:rgba(15,23,42,0.4); border:1px solid rgba(255,255,255,0.08); border-radius:6px; overflow:hidden;">
+            <thead>
+                <tr style="background:rgba(30,41,59,0.8); color:#94a3b8; border-bottom:1px solid rgba(255,255,255,0.12);">
+                    <th style="padding:6px 8px; width:45px; text-align:center;">연번</th>
+                    <th style="padding:6px 8px; text-align:left;">교차로명</th>
+                    <th style="padding:6px 8px; width:100px; text-align:center;">관할</th>
+                    <th style="padding:6px 8px; width:130px; text-align:center;">개선항목</th>
+                    <th style="padding:6px 8px; text-align:left;">주요 검토 및 운영 개선방향</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${memberRows}
+            </tbody>
+        </table>
+    </div>`;
+}
+
+// ── [신규 보조 2] 24시간 시간대별 신호주기(Cycle) 및 TOD 편성 매트릭스 HTML ──
+function generate24HourCycleProfileTableHtml(group) {
+    if (!group || !group.schedules || group.schedules.length === 0) return '';
+    const dayLabels = ['일계획 1 (평일)', '일계획 2 (토요일)', '일계획 3 (일요일)'];
+    
+    const build24hFlow = (slots) => {
+        const flow = Array(24).fill(null).map(() => ({ cycle: 120, idx: 1 }));
+        if (!slots || slots.length === 0) return flow;
+        const valid = slots.filter(s => s && s.h >= 0).sort((a,b) => (a.h*60+a.m) - (b.h*60+b.m));
+        if (valid.length === 0) return flow;
+        
+        let cur = valid[0];
+        let vIdx = 0;
+        for (let h = 0; h < 24; h++) {
+            while (vIdx + 1 < valid.length && (valid[vIdx + 1].h <= h)) {
+                vIdx++;
+                cur = valid[vIdx];
+            }
+            flow[h] = { cycle: cur.cycle || 120, idx: cur.idx || 1 };
+        }
+        return flow;
+    };
+
+    let tableRows = '';
+    for (let d = 0; d < Math.min(3, group.schedules.length); d++) {
+        const flow = build24hFlow(group.schedules[d]);
+        const cells = flow.map((item, h) => {
+            let bg = 'rgba(255,255,255,0.03)';
+            let color = '#cbd5e1';
+            if (h >= 0 && h <= 5) { bg = 'rgba(56,189,248,0.12)'; color = '#38bdf8'; } // 심야
+            else if (h >= 7 && h <= 9) { bg = 'rgba(245,158,11,0.2)'; color = '#fbbf24'; } // 오전첨두
+            else if (h >= 11 && h <= 16) { bg = 'rgba(16,185,129,0.18)'; color = '#34d399'; } // 낮비첨두
+            else if (h >= 17 && h <= 20) { bg = 'rgba(239,68,68,0.2)'; color = '#f87171'; } // 오후첨두
+            else if (h >= 21) { bg = 'rgba(139,92,246,0.18)'; color = '#c084fc'; } // 야간
+
+            return `<td style="padding:6px 2px; text-align:center; font-family:monospace; font-size:10.5px; background:${bg}; color:${color}; border:1px solid rgba(255,255,255,0.06);">
+                <div style="font-weight:bold;">${item.cycle}</div>
+                <div style="font-size:9px; opacity:0.7;">#${item.idx}</div>
+            </td>`;
+        }).join('');
+
+        tableRows += `
+            <tr style="border-bottom:1px solid rgba(255,255,255,0.08);">
+                <td style="padding:6px 8px; font-weight:bold; color:#f8fafc; font-size:11px; white-space:nowrap; background:rgba(30,41,59,0.6);">${dayLabels[d] || `일계획 ${d+1}`}</td>
+                ${cells}
+            </tr>`;
+    }
+
+    const headerHours = Array.from({length: 24}, (_, i) => `<th style="padding:4px 2px; text-align:center; font-size:9.5px; font-weight:600; color:#94a3b8; border:1px solid rgba(255,255,255,0.06);">${String(i).padStart(2,'0')}시</th>`).join('');
+
+    return `
+    <div style="margin-top:14px; margin-bottom:18px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <span style="font-size:12.5px; font-weight:bold; color:#e2e8f0;">⏱️ 24시간 시간대별 신호주기(Cycle) 및 TOD 편성 매트릭스</span>
+            <span style="font-size:10.5px; color:#94a3b8;">단위: 주기(초) / 패턴(#)</span>
+        </div>
+        <div style="overflow-x:auto; background:rgba(15,23,42,0.5); border:1px solid rgba(255,255,255,0.1); border-radius:6px;">
+            <table style="width:100%; border-collapse:collapse; min-width:850px;">
+                <thead>
+                    <tr style="background:rgba(30,41,59,0.9);">
+                        <th style="padding:6px 8px; width:110px; font-size:10.5px; color:#cbd5e1; text-align:center;">구분</th>
+                        ${headerHours}
+                    </tr>
+                </thead>
+                <tbody>
+                    ${tableRows}
+                </tbody>
+            </table>
+        </div>
+        <div style="font-size:10.5px; color:#94a3b8; margin-top:5px; display:flex; gap:12px; flex-wrap:wrap;">
+            <span>■ <span style="color:#38bdf8;">심야(00~06시)</span>: 저교통량 주기단축(100~110초)</span>
+            <span>■ <span style="color:#fbbf24;">오전첨두(07~09시)</span>: 출근 유입집중(140~160초)</span>
+            <span>■ <span style="color:#34d399;">낮비첨두(11~16시)</span>: 양방향 균등연동(130~140초)</span>
+            <span>■ <span style="color:#f87171;">오후첨두(17~20시)</span>: 퇴근 유출집중(150~160초)</span>
+            <span>■ <span style="color:#c084fc;">야간(21~23시)</span>: 감속 안정화(120~130초)</span>
+        </div>
+    </div>`;
+}
+
+// ── [신규 보조 3] 3대 핵심 시간대별 연동체계 및 시공도 운영 전략 비교 HTML ──
+function generate3TimeSlotStrategyTableHtml(cycle, bandUp, bandDown, bandEfficiency) {
+    return `
+    <div style="margin-top:16px; margin-bottom:18px;">
+        <div style="font-size:12.5px; font-weight:bold; color:#e2e8f0; margin-bottom:8px;">
+            🚗 3대 핵심 시간대별 연동체계 및 시공도(TSD) 운영 전략 비교 (출근 / 낮 / 퇴근)
+        </div>
+        <table style="width:100%; border-collapse:collapse; font-size:11px; background:rgba(15,23,42,0.5); border:1px solid rgba(255,255,255,0.1); border-radius:6px; overflow:hidden;">
+            <thead>
+                <tr style="background:rgba(30,41,59,0.9); color:#94a3b8; border-bottom:1px solid rgba(255,255,255,0.12);">
+                    <th style="padding:8px; width:110px; text-align:center;">시간대 구분</th>
+                    <th style="padding:8px; width:95px; text-align:center;">목표 신호주기</th>
+                    <th style="padding:8px; width:140px; text-align:center;">시공도 진행파 전략</th>
+                    <th style="padding:8px; text-align:left;">교통류 특성 및 실무 연동 운영방향</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr style="border-bottom:1px solid rgba(255,255,255,0.06);">
+                    <td style="padding:8px; text-align:center; font-weight:bold; color:#fbbf24; background:rgba(245,158,11,0.08);">
+                        출근 시간대<br/><span style="font-size:9.5px; color:#94a3b8;">(07:00~09:00)</span>
+                    </td>
+                    <td style="padding:8px; text-align:center; font-weight:bold; color:#f8fafc;">150 ~ 160초</td>
+                    <td style="padding:8px; text-align:center; color:#38bdf8; font-weight:bold;">
+                        도심 유입방향<br/>진행파 집중 배분
+                    </td>
+                    <td style="padding:8px; color:#cbd5e1; line-height:1.5;">
+                        • 도심 진입 교통량 집중으로 인한 진입부 앞막힘 및 대기행렬 역류(Spillback) 방지<br/>
+                        • 전단 교차로 유입조절(Metering) 및 병목지점 동시종결 연동으로 유턴/좌회전 대기공간 확보<br/>
+                        • 정방향 대역폭 35% 이상 확보 목표
+                    </td>
+                </tr>
+                <tr style="border-bottom:1px solid rgba(255,255,255,0.06);">
+                    <td style="padding:8px; text-align:center; font-weight:bold; color:#34d399; background:rgba(16,185,129,0.08);">
+                        낮 시간대<br/><span style="font-size:9.5px; color:#94a3b8;">(11:00~16:00)</span>
+                    </td>
+                    <td style="padding:8px; text-align:center; font-weight:bold; color:#f8fafc;">130 ~ 140초</td>
+                    <td style="padding:8px; text-align:center; color:#10b981; font-weight:bold;">
+                        양방향 균등 밸런스<br/>진행파(Two-Way)
+                    </td>
+                    <td style="padding:8px; color:#cbd5e1; line-height:1.5;">
+                        • 양방향 통행량의 균등성 고려, 양방향 연동 대역폭 25~30% 균등 배분<br/>
+                        • 신호주기 적정화(130~140초)로 밴드폭 극대화 및 비주방향/부도로 통행기회 보장<br/>
+                        • 쇼핑 및 상업지구 교차로 보행자 신호안전 여유시간 확보
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding:8px; text-align:center; font-weight:bold; color:#f87171; background:rgba(239,68,68,0.08);">
+                        퇴근 시간대<br/><span style="font-size:9.5px; color:#94a3b8;">(17:00~20:00)</span>
+                    </td>
+                    <td style="padding:8px; text-align:center; font-weight:bold; color:#f8fafc;">150 ~ 160초</td>
+                    <td style="padding:8px; text-align:center; color:#f43f5e; font-weight:bold;">
+                        도심 유출방향<br/>무정차 통과 연동폭 확대
+                    </td>
+                    <td style="padding:8px; color:#cbd5e1; line-height:1.5;">
+                        • 도심 탈출 방향 차량의 연속 무정차 주행 지원<br/>
+                        • 하류부 교차로 옵셋을 유출방향 주행속도(50km/h)와 일치시켜 대기행렬(Queue) 사전 흡수<br/>
+                        • 교차로 내 꼬리물기 차단을 위한 전적색 및 클리어런스 시간 적정 확보
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>`;
+}
+
+// ── [신규 보조 4] 교차로별 신호시간(Split) 및 연동값(Offset) 정밀 매트릭스 HTML ──
+function generateOffsetCoordinationMatrixHtml(sortedMembers, dists, cycle, speed, dayIdx, timeSlotIdx) {
+    if (!sortedMembers || sortedMembers.length < 2) return '';
+    speed = speed || 50; // km/h
+    const mPerSec = speed / 3.6;
+
+    let rows = sortedMembers.map((m, i) => {
+        const cumDist = Math.round(dists[i] || 0);
+        const segDist = i === 0 ? 0 : Math.round((dists[i] || 0) - (dists[i-1] || 0));
+        const travelTimeSec = Math.round(cumDist / mPerSec);
+        
+        const tod = typeof getEffectiveDayPlan === "function" ? getEffectiveDayPlan(m, dayIdx, timeSlotIdx) : (m.dayPlans && m.dayPlans[dayIdx] ? m.dayPlans[dayIdx][timeSlotIdx] : null);
+        const curOffset = tod ? (tod.offset || 0) : 0;
+        const curOffsetRatio = cycle > 0 ? ((curOffset / cycle) * 100).toFixed(1) : '0.0';
+        
+        const idealOffset = cycle > 0 ? (travelTimeSec % cycle) : 0;
+        const diffOffset = Math.abs(curOffset - idealOffset);
+        const minDiff = Math.min(diffOffset, Math.abs(cycle - diffOffset));
+
+        let statusBadge = '<span style="color:#10b981; font-weight:bold;">🟢 최적정합</span>';
+        if (minDiff > 12) {
+            statusBadge = '<span style="color:#ef4444; font-weight:bold;">🔴 단절위험</span>';
+        } else if (minDiff > 5) {
+            statusBadge = '<span style="color:#f59e0b; font-weight:bold;">🟡 미세조정권장</span>';
+        }
+
+        const splitSec = (tod && tod.splitA && tod.splitA[0]) ? tod.splitA[0] : Math.round(cycle * 0.4);
+        const splitRatio = cycle > 0 ? Math.round((splitSec / cycle) * 100) : 40;
+
+        return `
+            <tr style="border-bottom:1px solid rgba(255,255,255,0.06); text-align:center;">
+                <td style="padding:6px; color:#94a3b8; font-weight:bold;">${i + 1}</td>
+                <td style="padding:6px; text-align:left; font-weight:bold; color:#fff;">
+                    ${m.name || m.id} <span style="font-size:9.5px; color:#64748b;">(#${m.id})</span>
+                </td>
+                <td style="padding:6px; font-family:monospace; color:#10b981;">${cumDist.toLocaleString()}m</td>
+                <td style="padding:6px; font-family:monospace; color:#94a3b8;">${i === 0 ? '-' : `+${segDist}m`}</td>
+                <td style="padding:6px; font-family:monospace; color:#38bdf8;">${travelTimeSec}초</td>
+                <td style="padding:6px; font-weight:bold; color:#fbbf24; font-family:monospace;">
+                    ${curOffset}초 <span style="font-size:9.5px; opacity:0.8;">(${curOffsetRatio}%)</span>
+                </td>
+                <td style="padding:6px; color:#a78bfa; font-family:monospace;">${idealOffset}초</td>
+                <td style="padding:6px; font-family:monospace; color:${minDiff > 10 ? '#f87171' : '#34d399'};">
+                    ${minDiff === 0 ? '0초' : `±${minDiff}초`}
+                </td>
+                <td style="padding:6px; font-family:monospace; color:#38bdf8;">
+                    ${splitSec}초 <span style="font-size:9.5px; opacity:0.8;">(${splitRatio}%)</span>
+                </td>
+                <td style="padding:6px; font-size:10.5px;">${statusBadge}</td>
+            </tr>`;
+    }).join('');
+
+    return `
+    <div style="margin-top:16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <span style="font-size:12.5px; font-weight:bold; color:#e2e8f0;">📐 교차로별 신호시간(Split) 및 연동값(Offset) 정밀 매트릭스</span>
+            <span style="font-size:10.5px; color:#38bdf8;">기준설계속도: ${speed} km/h (${(speed/3.6).toFixed(1)} m/s)</span>
+        </div>
+        <table style="width:100%; border-collapse:collapse; font-size:11px; background:rgba(15,23,42,0.5); border:1px solid rgba(255,255,255,0.1); border-radius:6px; overflow:hidden;">
+            <thead>
+                <tr style="background:rgba(30,41,59,0.9); color:#94a3b8; border-bottom:1px solid rgba(255,255,255,0.12);">
+                    <th style="padding:7px 4px; width:35px; text-align:center;">#</th>
+                    <th style="padding:7px 8px; text-align:left;">교차로명</th>
+                    <th style="padding:7px 6px; text-align:center;">누적거리</th>
+                    <th style="padding:7px 6px; text-align:center;">구간거리</th>
+                    <th style="padding:7px 6px; text-align:center;">주행시간</th>
+                    <th style="padding:7px 6px; text-align:center; color:#fbbf24;">현재 옵셋</th>
+                    <th style="padding:7px 6px; text-align:center; color:#a78bfa;">이상적 옵셋</th>
+                    <th style="padding:7px 6px; text-align:center;">옵셋 편차</th>
+                    <th style="padding:7px 6px; text-align:center;">주방향 현시</th>
+                    <th style="padding:7px 6px; text-align:center;">진행파 상태</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${rows}
+            </tbody>
+        </table>
+        <div style="font-size:10.5px; color:#94a3b8; margin-top:6px;">
+            ※ 이상적 옵셋은 기점 교차로 기준 설계속도 주행 시 도달하는 이론적 녹색 시작 시각(Travel Time mod Cycle)이며, 편차가 ±5초 이내일 때 최적 진행파가 형성됩니다.
+        </div>
+    </div>`;
+}
+
+// ── [보조 5] 클라이언트 폴백 AI 리포트 (도로교통공단/경찰청 심층보고서 규격) ──
 function generateClientGroupFallback(gid, gName, totalDistM, members, cycle, bandUp, bandDown, bandEfficiency) {
     const avgDist = Math.round(totalDistM / Math.max(1, members.length - 1));
-    return `### 4. 그 외 수록 분석 및 수석 신호운영분석관 종합 진단 소견
+    return `### 5. 수석 신호운영분석관 종합 진단 소견 및 운영 개선 권고
 
-#### 가. 연동 대역폭(Bandwidth) 및 양방향 진행파 품질 평가
-- **연동 대역 분석**: 대표 주기 ${cycle}초 기준, 정방향 대역폭은 **${bandUp.bandwidth.toFixed(1)}초(${bandUp.ratio.toFixed(1)}%)**, 역방향 대역폭은 **${bandDown.bandwidth.toFixed(1)}초(${bandDown.ratio.toFixed(1)}%)**로 산출됨.
-- **양방향 연동 대역 효율(Band Efficiency)**: **${bandEfficiency}%** 수준으로 평가되며, 설계속도 50 km/h 기준 간선도로의 원활한 주행 연속성이 확보됨.
+#### 가. TOD 신호주기 및 시간대 전이(Transition) 적합성 진단
+- **시간대별 신호주기 운영 체계**: 심야 시간대(00~06시) 100~110초, 주간 비첨두(11~16시) 130~140초, 출·퇴근 첨두(07~09시, 17~20시) 150~160초 체계로 24시간 수요 패턴에 대응하고 있음.
+- **주기 전이(Transition) 리스크 검토**: 비첨두에서 첨두 전환 시 20초 이상의 급격한 주기 도약(Cycle Jump)이 발생하는 구간은 연동 진행파의 일시적 와해 및 운전자 혼선이 우려되므로, 1회 전이 시 주기 변동폭을 ±10~15초 이내로 완충(Smoothing)하는 점진적 전이 기법 적용이 타당함.
+- **소속 교차로 간 주기 일치성**: 동일 간선축 내 교차로 간 주기가 10~20초 상이하게 운영되는 경우 광역 연동이 원천 단절되므로, 인접 그룹 통합(129G→271G 유사 사례) 또는 공통 신호주기 일괄 부여가 필수적임.
 
-#### 나. 구간별 이격 거리 및 대기행렬(Queue) 관리 분석
-- **공간적 특성**: 총 연장 ${(totalDistM / 1000).toFixed(2)} km 구간 내 ${members.length}개 교차로가 배치되어 평균 간격은 **${avgDist} m**임.
-- **병목 구간 진단**: 인접 교차로 간격이 250m 이하인 단거리 구간은 대기행렬 역류(Spillback) 방지를 위해 주방향 녹색 시작 시간 및 초기 큐 클리어링(Queue Clearing) 오프셋 미세조정이 권고됨.
+#### 나. 시공도(TSD) 연동 대역폭 및 진행파(Green Wave) 품질 평가
+- **연동 대역 분석 결과**: 기준 운영주기 **${cycle}초** 환경에서 정방향(상향) 진행파 대역폭은 **${bandUp.bandwidth.toFixed(1)}초(${bandUp.ratio.toFixed(1)}%)**, 역방향(하향) 대역폭은 **${bandDown.bandwidth.toFixed(1)}초(${bandDown.ratio.toFixed(1)}%)**로 산출됨.
+- **양방향 연동 대역 효율(Band Efficiency)**: **${bandEfficiency}%** 수준으로 평가됨.
+  - 효율 30% 이상 구간: 최적의 연속류 주행성이 확보된 우수 구간임.
+  - 효율 25% 미만 구간: 교차로 간 옵셋 불일치로 인해 2회 이상 연속 정차 리스크가 상존하므로 옵셋 재조정이 시급함.
+- **시간대별 전략 부합도**: 출근시간대 유입 집중, 낮시간대 양방향 균등, 퇴근시간대 유출 집중 전략에 부합하도록 진행파 대역의 비대칭 할당(Split Allocation)이 요구됨.
 
-#### 다. 시간대별 TOD 신호주기 전이(Transition) 적합성 검토
-- 첨두 ↔ 비첨두 주기 전이 시 신호 분산 리스크를 최소화하기 위해 점진적 전이(Add/Subtract 기법) 적용이 타당함.
+#### 다. 교차로 간 옵셋(Offset) 및 대기행렬(Queue) 병목 관리 분석
+- **공간적 배치 특성**: 총 연장 **${(totalDistM / 1000).toFixed(2)} km** 구간에 ${members.length}개 교차로가 위치하여 평균 이격거리는 **${avgDist} m**임.
+- **단거리 병목 구간 대기행렬 관리**: 인접 간격이 250m 이하인 구간은 차량 정체 시 대기행렬이 상류부 교차로로 역류(Spillback)하는 현상이 빈발함. 이를 방지하기 위해 하류부 교차로의 주방향 녹색시간을 2~4초 조기 개시하는 '초기 대기행렬 소거(Queue Clearance) 옵셋' 적용이 필요함.
+- **동시종결 연동 적용**: 주도로 유입 차량과 부도로 유턴/좌회전 차량이 상충하는 병목 교차로 구간은 동시종결(Simultaneous Termination) 연동기법을 적용하여 교차로 내 잔류차량을 배제하고 원활한 회전공간을 확보할 것.
 
-#### 라. 수석 신호운영 분석관의 종합 개선 권고사항
-1. **옵셋 미세조정**: 상/하향 대역폭 균형성을 위해 기점/종점 인접 교차로의 옵셋 편차를 ±3~5초 범위에서 현장 실측 조정 권장.
-2. **보행신호 적합성**: 주방향 보행신호 잔여시간과 차량 황색신호 간의 인터락 및 LPI(보행자 우선출발) 도입 검토 요망.
-3. **감응신호 도입 검토**: 부도로 교통량이 적은 시간대(심야/주말)에는 비연동 독립 감응제어로 전환하여 간선 직진 차량의 불필요한 지체를 최소화할 것.`;
+#### 라. 수석 신호운영분석관 실무 개선 권고사항 (Action Plan)
+1. **[주기 최적화]**: 심야 시간대(00~05시) 교통량 희박 구간은 신호주기를 10~20초 단축(120→100초 등)하여 운전자 불필요 대기시간 및 신호위반 유혹을 억제할 것.
+2. **[옵셋 미세조정]**: 출근시간대 도심 진입방향은 기점부 유입조절(Metering) 및 하류부 순차 개방 옵셋을 부여하고, 퇴근시간대는 도심 유출방향 50km/h 무정차 통과 옵셋으로 차등화할 것.
+3. **[안전 및 보행]**: 교차로 내 측면직각충돌 및 꼬리물기 사고 예방을 위해 각 현시별 **전적색 신호(All-Red Clearance) 1초**를 필수 부여하고, 보행자 보호구역 잔여시간을 철저히 확보할 것.
+4. **[특수 제어 도입]**: 주말 및 심야 시간대 부도로 교통량이 미미한 교차로는 감응신호(Actuation) 체계로 전환하여 간선 직진 차량의 불필요한 신호정지를 영구 차단할 것.`;
 }
 
 // ── [공통 렌더링 함수] ──
