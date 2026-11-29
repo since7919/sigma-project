@@ -254,12 +254,13 @@ class TSDAnalyzer {
      */
     static getVehicleStateAtTime(traj, T_cur, getY, isUp, m = 0) {
         if (!traj || T_cur < traj.depT || T_cur > traj.arrT) return null;
+        const fnGetY = (typeof getY === 'function') ? getY : (() => 0);
 
         for (const seg of traj.segments) {
             if (T_cur >= seg.t0 && T_cur <= seg.t1) {
                 if (seg.type === 'stop') {
                     // 적신호 정차 대기 중: 교차로 정지선 뒤에 차례로 대기행렬(Queue) 형성
-                    const baseY = getY(seg.nodeIdx, seg.dist);
+                    const baseY = fnGetY(seg.nodeIdx, seg.dist);
                     // 상행: 아래에서 올라오므로 정지선보다 아래(+Y), 하행: 위에서 내려오므로 정지선보다 위(-Y)
                     const queueY = baseY + (isUp ? (m * 8 + 3) : (-m * 8 - 3));
                     return {
@@ -277,13 +278,13 @@ class TSDAnalyzer {
                     const ratio = dur > 0 ? Math.min(1, Math.max(0, (T_cur - seg.t0) / dur)) : 0;
                     const curDist = seg.fromDist + ratio * (seg.toDist - seg.fromDist);
                     const interpNode = seg.fromNode + ratio * (seg.toNode - seg.fromNode);
-                    const y = getY(interpNode, curDist);
+                    const y = fnGetY(interpNode, curDist);
 
                     // 꼬리 잔상용 이전 위치 (약 0.25초 또는 이동비율 기준)
                     const prevRatio = Math.max(0, ratio - 0.2);
                     const prevDist = seg.fromDist + prevRatio * (seg.toDist - seg.fromDist);
                     const prevInterpNode = seg.fromNode + prevRatio * (seg.toNode - seg.fromNode);
-                    const prevY = getY(prevInterpNode, prevDist);
+                    const prevY = fnGetY(prevInterpNode, prevDist);
 
                     return {
                         isStopped: false,
@@ -1432,11 +1433,15 @@ class TSDEngine {
                 this.state.simClock = 0;
             }
 
-            this.render();
+            try {
+                this.render();
 
-            // [신규] 메인 지도 상의 차량군 애니메이션 1:1 실시간 동기화
-            if (window.MapPlatoonRenderer && window.MapPlatoonRenderer.isActive) {
-                window.MapPlatoonRenderer.render(this.state.simClock, this);
+                // [신규] 메인 지도 상의 차량군 애니메이션 1:1 실시간 동기화
+                if (window.MapPlatoonRenderer && window.MapPlatoonRenderer.isActive) {
+                    window.MapPlatoonRenderer.render(this.state.simClock, this);
+                }
+            } catch (err) {
+                console.error('[PlatoonLoop Error]', err);
             }
 
             this.animFrameId = requestAnimationFrame(loop);

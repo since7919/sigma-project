@@ -114,93 +114,99 @@
                 return;
             }
 
-            const members = tsdEngine.state.members;
-            const distances = tsdEngine.state.distances;
-            const speeds = tsdEngine.state.segSpeeds;
-            const cycle = tsdEngine.state.cycle || 100;
-            const pIdx = tsdEngine.state.todIdx || 0;
-            const N = members.length;
-            if (!distances || distances.length < N) return;
+            try {
+                const members = tsdEngine.state.members;
+                const distances = tsdEngine.state.distances;
+                const speeds = tsdEngine.state.segSpeeds;
+                const cycle = tsdEngine.state.cycle || 100;
+                const pIdx = tsdEngine.state.todIdx || 0;
+                const N = members.length;
+                if (!distances || distances.length < N) return;
 
-            // 방위축 및 일계획
-            const axisEl = document.querySelector('input[name="tsd-axis"]:checked');
-            const axis = axisEl ? axisEl.value : 'ew';
-            const daySelector = document.getElementById('tsd-day-plan');
-            const dayIdx = daySelector ? parseInt(daySelector.value) : (window.STATE?.currentGroupDayTypeIdx || 0);
+                // 방위축 및 일계획
+                const axisEl = document.querySelector('input[name="tsd-axis"]:checked');
+                const axis = axisEl ? axisEl.value : 'ew';
+                const daySelector = document.getElementById('tsd-day-plan');
+                const dayIdx = daySelector ? parseInt(daySelector.value) : (window.STATE?.currentGroupDayTypeIdx || 0);
 
-            // 대역폭 데이터
-            const bandUp = tsdEngine.lastBandUp || (window.TSDAnalyzer ? window.TSDAnalyzer.calculateBandwidth('up', axis, members, distances, tsdEngine.state.totalDist, cycle, tsdEngine.state.travelTimes, dayIdx, pIdx) : null);
-            const bandDown = tsdEngine.lastBandDown || (window.TSDAnalyzer ? window.TSDAnalyzer.calculateBandwidth('down', axis, members, distances, tsdEngine.state.totalDist, cycle, tsdEngine.state.travelTimes, dayIdx, pIdx) : null);
+                // 대역폭 데이터
+                const bandUp = tsdEngine.lastBandUp || (window.TSDAnalyzer ? window.TSDAnalyzer.calculateBandwidth('up', axis, members, distances, tsdEngine.state.totalDist, cycle, tsdEngine.state.travelTimes, dayIdx, pIdx) : null);
+                const bandDown = tsdEngine.lastBandDown || (window.TSDAnalyzer ? window.TSDAnalyzer.calculateBandwidth('down', axis, members, distances, tsdEngine.state.totalDist, cycle, tsdEngine.state.travelTimes, dayIdx, pIdx) : null);
 
-            const ctx = this.ctx;
-            const dpr = window.devicePixelRatio || 1;
-            const mapContainer = this.map.getContainer();
-            const w = mapContainer.clientWidth;
-            const h = mapContainer.clientHeight;
+                const ctx = this.ctx;
+                const dpr = window.devicePixelRatio || 1;
+                const mapContainer = this.map.getContainer();
+                const w = mapContainer.clientWidth;
+                const h = mapContainer.clientHeight;
 
-            ctx.save();
-            ctx.setTransform(1, 0, 0, 1, 0, 0);
-            ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-            ctx.scale(dpr, dpr);
+                ctx.save();
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                ctx.scale(dpr, dpr);
 
-            // 1. 연동 링크 도로 광자 펄스 (Band Flow Photons) 렌더링
-            this.drawBandPhotonsOnMap(ctx, members, tsdEngine.state.travelTimes, cycle, simClock, bandUp, bandDown);
+                // 1. 연동 링크 도로 광자 펄스 (Band Flow Photons) 렌더링
+                this.drawBandPhotonsOnMap(ctx, members, tsdEngine.state.travelTimes, cycle, simClock, bandUp, bandDown);
 
-            // 2. 상행(Up) 소대 차량군 렌더링
-            const upBaseStart = (bandUp && bandUp.width > 0) ? bandUp.start : 15;
-            for (let rep = -2; rep <= 5; rep++) {
-                const platoonDepT = rep * cycle + upBaseStart;
-                for (let m = 0; m < 4; m++) {
-                    const depT = platoonDepT + m * 2.2;
-                    const traj = window.TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'up', dayIdx, pIdx, cycle, depT);
-                    const st = window.TSDAnalyzer.getVehicleStateAtTime(traj, simClock, null, true, m);
-                    if (st) {
-                        this.drawVehicle(ctx, st, true, m, members);
-                    }
-                }
+                const dummyGetY = () => 0;
 
-                // 상행 비연동 적신호 소대
-                if (bandUp && bandUp.width > 0) {
-                    const uncoordDepT = rep * cycle + ((upBaseStart + cycle * 0.5) % cycle);
-                    for (let m = 0; m < 3; m++) {
-                        const depT = uncoordDepT + m * 2.5;
+                // 2. 상행(Up) 소대 차량군 렌더링
+                const upBaseStart = (bandUp && bandUp.width > 0) ? bandUp.start : 15;
+                for (let rep = -2; rep <= 5; rep++) {
+                    const platoonDepT = rep * cycle + upBaseStart;
+                    for (let m = 0; m < 4; m++) {
+                        const depT = platoonDepT + m * 2.2;
                         const traj = window.TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'up', dayIdx, pIdx, cycle, depT);
-                        const st = window.TSDAnalyzer.getVehicleStateAtTime(traj, simClock, null, true, m);
+                        const st = window.TSDAnalyzer.getVehicleStateAtTime(traj, simClock, dummyGetY, true, m);
                         if (st) {
                             this.drawVehicle(ctx, st, true, m, members);
                         }
                     }
-                }
-            }
 
-            // 3. 하행(Down) 소대 차량군 렌더링
-            const downBaseStart = (bandDown && bandDown.width > 0) ? bandDown.start : 25;
-            for (let rep = -2; rep <= 5; rep++) {
-                const platoonDepT = rep * cycle + downBaseStart;
-                for (let m = 0; m < 4; m++) {
-                    const depT = platoonDepT + m * 2.2;
-                    const traj = window.TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'down', dayIdx, pIdx, cycle, depT);
-                    const st = window.TSDAnalyzer.getVehicleStateAtTime(traj, simClock, null, false, m);
-                    if (st) {
-                        this.drawVehicle(ctx, st, false, m, members);
+                    // 상행 비연동 적신호 소대
+                    if (bandUp && bandUp.width > 0) {
+                        const uncoordDepT = rep * cycle + ((upBaseStart + cycle * 0.5) % cycle);
+                        for (let m = 0; m < 3; m++) {
+                            const depT = uncoordDepT + m * 2.5;
+                            const traj = window.TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'up', dayIdx, pIdx, cycle, depT);
+                            const st = window.TSDAnalyzer.getVehicleStateAtTime(traj, simClock, dummyGetY, true, m);
+                            if (st) {
+                                this.drawVehicle(ctx, st, true, m, members);
+                            }
+                        }
                     }
                 }
 
-                // 하행 비연동 적신호 소대
-                if (bandDown && bandDown.width > 0) {
-                    const uncoordDepT = rep * cycle + ((downBaseStart + cycle * 0.5) % cycle);
-                    for (let m = 0; m < 3; m++) {
-                        const depT = uncoordDepT + m * 2.5;
+                // 3. 하행(Down) 소대 차량군 렌더링
+                const downBaseStart = (bandDown && bandDown.width > 0) ? bandDown.start : 25;
+                for (let rep = -2; rep <= 5; rep++) {
+                    const platoonDepT = rep * cycle + downBaseStart;
+                    for (let m = 0; m < 4; m++) {
+                        const depT = platoonDepT + m * 2.2;
                         const traj = window.TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'down', dayIdx, pIdx, cycle, depT);
-                        const st = window.TSDAnalyzer.getVehicleStateAtTime(traj, simClock, null, false, m);
+                        const st = window.TSDAnalyzer.getVehicleStateAtTime(traj, simClock, dummyGetY, false, m);
                         if (st) {
                             this.drawVehicle(ctx, st, false, m, members);
                         }
                     }
-                }
-            }
 
-            ctx.restore();
+                    // 하행 비연동 적신호 소대
+                    if (bandDown && bandDown.width > 0) {
+                        const uncoordDepT = rep * cycle + ((downBaseStart + cycle * 0.5) % cycle);
+                        for (let m = 0; m < 3; m++) {
+                            const depT = uncoordDepT + m * 2.5;
+                            const traj = window.TSDAnalyzer.buildVehicleTrajectory(members, distances, speeds, axis, 'down', dayIdx, pIdx, cycle, depT);
+                            const st = window.TSDAnalyzer.getVehicleStateAtTime(traj, simClock, dummyGetY, false, m);
+                            if (st) {
+                                this.drawVehicle(ctx, st, false, m, members);
+                            }
+                        }
+                    }
+                }
+
+                ctx.restore();
+            } catch (err) {
+                console.error('[MapPlatoon] render error:', err);
+            }
         }
 
         /**
