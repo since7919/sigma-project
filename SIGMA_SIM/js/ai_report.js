@@ -623,7 +623,7 @@ async function startAIGroupAnalysis() {
                 <div style="font-size: 15px; font-weight: bold; color: #38bdf8; margin-bottom: 6px;">[그룹 ${gid}] ${gName}</div>
                 <div style="font-size: 13px; font-weight: 600; color: #f8fafc; margin-bottom: 8px;">전일계획(1~3) 딥리서치 종합보고서 작성이 완료되었습니다!</div>
                 <div style="font-size: 11.5px; color: #94a3b8; line-height: 1.5; margin-bottom: 16px;">
-                    총 6개 장의 방대한 데이터(일계획 1~3 매트릭스, 출근·낮·퇴근 시공도 3종, 옵셋 정밀 매트릭스, 분석관 소견)가 생성되었습니다.<br/>
+                    총 6개 장의 방대한 데이터(일계획 1~3 매트릭스, 평일 전 시간대 시공도, 옵셋 정밀 매트릭스, 분석관 소견)가 생성되었습니다.<br/>
                     좁은 패널 대신 <strong>전체 화면 새 창</strong>에서 쾌적하게 열람 및 PDF 저장이 가능합니다.
                 </div>
                 <div style="display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;">
@@ -1897,7 +1897,7 @@ function generateClientGroupFallback(gid, gName, totalDistM, members, cycle, ban
 - **주기 전이(Transition) 충격 진단**: 비첨두에서 첨두로 전환되는 시간대(06~07시, 16~17시)에 20초 이상의 급격한 주기 도약(Cycle Jump)이 식별됨. 1주기 내 급격한 주기 팽창은 교차로 간 진행파 위상을 일시적으로 붕괴시키므로, 중간 완충 주기(Buffer Cycle, 예: 120초)를 1~2주기 거치는 점진적 전이(Add/Subtract) 제어 로직 적용이 필요함.
 - **소속 교차로 간 주기 일치성**: 본 연동축 내 교차로 간 주기가 완전 일치하여 광역 간선 연동의 기본 조건이 충족되어 있음.
 
-#### 나. 시공도(TSD) 3대 시간대(출근·낮·퇴근) 연동 대역폭 및 진행파(Green Wave) 품질 평가
+#### 나. 시공도(TSD) 전 시간대 연동 대역폭 및 진행파(Green Wave) 품질 평가
 - **시간대별 실측 시공도 분석 결과**:
   - **출근 시간대 (07~09시, 주기 ${tsdMorning ? tsdMorning.cycle : cycle}초)**: ${mB}. 도심 유입방향 차량군의 연속 통과를 최우선 배분한 전형적인 유입 집중형 패턴임.
   - **낮 시간대 (11~16시, 주기 ${cycle}초)**: 정방향 대역폭 **${bandUp.bandwidth.toFixed(1)}초(${bandUp.ratio.toFixed(1)}%)**, 역방향 대역폭 **${bandDown.bandwidth.toFixed(1)}초(${bandDown.ratio.toFixed(1)}%)**, 양방향 대역 효율 **${bandEfficiency}%**로 양방향 균등 밸런스가 양호하게 형성됨.
