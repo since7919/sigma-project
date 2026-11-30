@@ -45,11 +45,10 @@ function switchAIReportMode(mode) {
 }
 window.switchAIReportMode = switchAIReportMode;
 
-// ── [신규] 단일 그룹 선택 드롭다운 채우기 ──
-function populateGroupSingleSelect() {
-    const sel = document.getElementById('ai-group-single-select');
-    if (!sel) return;
+// ── [신규] 단일 그룹 선택 드롭다운 채우기 및 실시간 검색 필터 ──
+let __cachedGroupList = null;
 
+function getProcessedGroupList() {
     const groups = new Map();
     Object.values(STATE.junctions || {}).forEach(j => {
         const gid = (j.group !== undefined && j.group !== null) ? String(j.group).trim() : '';
@@ -58,9 +57,12 @@ function populateGroupSingleSelect() {
                 let gName = (STATE.groups && STATE.groups[gid] && STATE.groups[gid].name) 
                     ? STATE.groups[gid].name 
                     : `그룹 ${gid}`;
-                groups.set(gid, { gid, name: gName, count: 0 });
+                groups.set(gid, { gid, name: gName, count: 0, members: [] });
             }
-            groups.get(gid).count++;
+            const gObj = groups.get(gid);
+            gObj.count++;
+            if (j.name) gObj.members.push(String(j.name));
+            if (j.id) gObj.members.push(String(j.id));
         }
     });
 
@@ -71,19 +73,51 @@ function populateGroupSingleSelect() {
         return a.gid.localeCompare(b.gid);
     });
 
-    let html = '<option value="">분석할 연동 그룹을 선택하세요...</option>';
-    sortedGroups.forEach(g => {
-        const title = (g.name && g.name !== `그룹 ${g.gid}`) ? `그룹 ${g.gid} (${g.name})` : `그룹 ${g.gid}`;
-        html += `<option value="${g.gid}">[그룹 ${g.gid}] ${title} - ${g.count}개 교차로</option>`;
+    __cachedGroupList = sortedGroups;
+    return sortedGroups;
+}
+
+function populateGroupSingleSelect(keyword = '') {
+    const sel = document.getElementById('ai-group-single-select');
+    if (!sel) return;
+
+    const allGroups = getProcessedGroupList();
+    const query = String(keyword || '').trim().toLowerCase();
+
+    const filtered = query === '' ? allGroups : allGroups.filter(g => {
+        if (g.gid.toLowerCase().includes(query)) return true;
+        if (g.name.toLowerCase().includes(query)) return true;
+        return g.members.some(m => m.toLowerCase().includes(query));
     });
+
+    const curVal = sel.value;
+    let html = '';
+    if (filtered.length === 0) {
+        html = `<option value="">'${keyword}' 검색 결과가 없습니다</option>`;
+    } else {
+        html = `<option value="">분석할 연동 그룹을 선택하세요... (${filtered.length}개 그룹)</option>`;
+        filtered.forEach(g => {
+            const title = (g.name && g.name !== `그룹 ${g.gid}`) ? `그룹 ${g.gid} (${g.name})` : `그룹 ${g.gid}`;
+            html += `<option value="${g.gid}">[그룹 ${g.gid}] ${title} - ${g.count}개 교차로</option>`;
+        });
+    }
     sel.innerHTML = html;
 
-    // 만약 현재 전역 선택된 그룹이 있다면 자동 선택
-    if (typeof currentEditingGroup !== 'undefined' && currentEditingGroup && groups.has(String(currentEditingGroup))) {
+    // 이전 선택 유지 또는 1개만 검색 시 자동 선택
+    if (filtered.some(g => String(g.gid) === String(curVal))) {
+        sel.value = curVal;
+    } else if (query !== '' && filtered.length === 1) {
+        sel.value = filtered[0].gid;
+    } else if (query === '' && typeof currentEditingGroup !== 'undefined' && currentEditingGroup) {
         sel.value = String(currentEditingGroup);
     }
 }
 window.populateGroupSingleSelect = populateGroupSingleSelect;
+
+function filterAIGroupSelect(val) {
+    populateGroupSingleSelect(val);
+}
+window.filterAIGroupSelect = filterAIGroupSelect;
 
 function onAIGroupSelectChange() {
     // 필요 시 추가 연동 로직
@@ -1001,7 +1035,7 @@ function getGroupStoredLinks(gid, members) {
     return links;
 }
 
-// ── [보조 1-2] 배경지도 밝은 타일 + 저장된 도로링크 + 교차로 마커 렌더러 (인쇄 최적화) ──
+// ── [보조 1-2] 배경지도 밝은 타일 + 저장된 도로링크 + 교차로 마커 렌더러 (실제 지리적 스케일 1:1 정비율) ──
 async function renderGroupMapSnapshotAsync(gid, members, links) {
     if (!members || members.length === 0) return null;
 
@@ -1011,56 +1045,66 @@ async function renderGroupMapSnapshotAsync(gid, members, links) {
 
     const minLat = Math.min(...lats), maxLat = Math.max(...lats);
     const minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
+    const cLat = (minLat + maxLat) / 2;
+    const cLng = (minLng + maxLng) / 2;
 
-    const padLat = Math.max((maxLat - minLat) * 0.22, 0.0035);
-    const padLng = Math.max((maxLng - minLng) * 0.22, 0.0035);
+    // [핵심 변경] Web Mercator EPSG:3857 정비율 투영 (가로/세로 1:1 실제 지리적 스케일 유지, 왜곡 0%)
+    const lng2x = (lng, z) => ((lng + 180) / 360) * Math.pow(2, z) * 256;
+    const lat2y = (lat, z) => {
+        const latRad = lat * Math.PI / 180;
+        return (1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * Math.pow(2, z) * 256;
+    };
 
-    const bMinLat = minLat - padLat, bMaxLat = maxLat + padLat;
-    const bMinLng = minLng - padLng, bMaxLng = maxLng + padLng;
+    // 최적 줌 레벨 자동 계산 (교차로들이 캔버스 가용영역 800x340 안에 안전하게 수납되도록)
+    let zoom = 16;
+    for (let z = 16; z >= 11; z--) {
+        const xs = members.map(m => lng2x(m.lng, z));
+        const ys = members.map(m => lat2y(m.lat, z));
+        const spanX = Math.max(...xs) - Math.min(...xs);
+        const spanY = Math.max(...ys) - Math.min(...ys);
+        if (spanX <= 800 && spanY <= 340) {
+            zoom = z;
+            break;
+        }
+        zoom = z;
+    }
 
-    const canvasW = 1000, canvasH = 460;
-    const pad = 45;
+    const cx = lng2x(cLng, zoom);
+    const cy = lat2y(cLat, zoom);
 
-    const toX = (lng) => pad + ((lng - bMinLng) / (bMaxLng - bMinLng || 1)) * (canvasW - pad * 2);
-    const toY = (lat) => canvasH - pad - ((lat - bMinLat) / (bMaxLat - bMinLat || 1)) * (canvasH - pad * 2);
+    const xs = members.map(m => lng2x(m.lng, zoom));
+    const ys = members.map(m => lat2y(m.lat, zoom));
+    const spanY = Math.max(...ys) - Math.min(...ys);
+
+    const canvasW = 1000;
+    const canvasH = Math.min(Math.max(Math.round(spanY + 160), 440), 540);
+
+    // 정비율 화면 투영 (중심 cx, cy 기준)
+    const toX = (lng) => Math.round(canvasW / 2 + (lng2x(lng, zoom) - cx));
+    const toY = (lat) => Math.round(canvasH / 2 + (lat2y(lat, zoom) - cy));
 
     const canvas = document.createElement('canvas');
     canvas.width = canvasW;
     canvas.height = canvasH;
     const ctx = canvas.getContext('2d');
 
-    // [핵심 변경] 밝은 지도 베이스 배경 (#f8fafc)
+    // 밝은 지도 베이스 배경 (#f8fafc)
     ctx.fillStyle = '#f8fafc';
     ctx.fillRect(0, 0, canvasW, canvasH);
 
-    // 줌 레벨 계산
-    const latSpan = bMaxLat - bMinLat;
-    const lngSpan = bMaxLng - bMinLng;
-    let zoom = 15;
-    if (latSpan > 0.1 || lngSpan > 0.1) zoom = 12;
-    else if (latSpan > 0.05 || lngSpan > 0.05) zoom = 13;
-    else if (latSpan > 0.02 || lngSpan > 0.02) zoom = 14;
-    else if (latSpan > 0.008 || lngSpan > 0.008) zoom = 15;
-    else zoom = 16;
+    // 캔버스 가시 영역의 타일 인덱스 범위 계산
+    const canvasLeftWorldX = cx - canvasW / 2;
+    const canvasTopWorldY = cy - canvasH / 2;
+    const canvasRightWorldX = cx + canvasW / 2;
+    const canvasBottomWorldY = cy + canvasH / 2;
 
-    const latLngToTile = (lat, lng, z) => {
-        const latRad = lat * Math.PI / 180;
-        const n = Math.pow(2, z);
-        const x = (lng + 180) / 360 * n;
-        const y = (1 - Math.asinh(Math.tan(latRad)) / Math.PI) / 2 * n;
-        return { x, y, tileX: Math.floor(x), tileY: Math.floor(y) };
-    };
-
-    const tileMin = latLngToTile(bMaxLat, bMinLng, zoom);
-    const tileMax = latLngToTile(bMinLat, bMaxLng, zoom);
-
-    const startTileX = Math.min(tileMin.tileX, tileMax.tileX) - 1;
-    const endTileX = Math.max(tileMin.tileX, tileMax.tileX) + 1;
-    const startTileY = Math.min(tileMin.tileY, tileMax.tileY) - 1;
-    const endTileY = Math.max(tileMin.tileY, tileMax.tileY) + 1;
+    const startTileX = Math.floor(canvasLeftWorldX / 256);
+    const endTileX = Math.floor(canvasRightWorldX / 256);
+    const startTileY = Math.floor(canvasTopWorldY / 256);
+    const endTileY = Math.floor(canvasBottomWorldY / 256);
 
     const tilePromises = [];
-    const maxTilesToLoad = 25;
+    const maxTilesToLoad = 32;
     let loadedTileCount = 0;
 
     for (let tx = startTileX; tx <= endTileX; tx++) {
@@ -1068,16 +1112,10 @@ async function renderGroupMapSnapshotAsync(gid, members, links) {
             if (loadedTileCount >= maxTilesToLoad) break;
             loadedTileCount++;
 
-            const n = Math.pow(2, zoom);
-            const tileLng1 = tx / n * 360 - 180;
-            const tileLat1 = Math.atan(Math.sinh(Math.PI * (1 - 2 * ty / n))) * 180 / Math.PI;
-            const tileLng2 = (tx + 1) / n * 360 - 180;
-            const tileLat2 = Math.atan(Math.sinh(Math.PI * (1 - 2 * (ty + 1) / n))) * 180 / Math.PI;
+            const tileCanvasX = Math.round(tx * 256 - canvasLeftWorldX);
+            const tileCanvasY = Math.round(ty * 256 - canvasTopWorldY);
 
-            const x1 = toX(tileLng1), y1 = toY(tileLat1);
-            const x2 = toX(tileLng2), y2 = toY(tileLat2);
-
-            // [사용자 요구 반영] 연동네트워크 현황도와 동일한 국토교통부 표준 VWorld 2D 도로망 타일 적용
+            // 국토교통부 표준 VWorld 2D 도로망 타일 및 OSM 2차 폴백
             const tileUrl = `https://xdworld.vworld.kr/2d/Base/service/${zoom}/${tx}/${ty}.png`;
             const fallbackTileUrl = `https://tile.openstreetmap.org/${zoom}/${tx}/${ty}.png`;
 
@@ -1085,14 +1123,13 @@ async function renderGroupMapSnapshotAsync(gid, members, links) {
                 const img = new Image();
                 img.crossOrigin = 'anonymous';
                 img.onload = () => {
-                    resolve({ img, x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) });
+                    resolve({ img, x: tileCanvasX, y: tileCanvasY, w: 256, h: 256 });
                 };
                 img.onerror = () => {
-                    // 국토부 타일 실패 시 OSM 타일 2차 폴백
                     const fImg = new Image();
                     fImg.crossOrigin = 'anonymous';
                     fImg.onload = () => {
-                        resolve({ img: fImg, x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) });
+                        resolve({ img: fImg, x: tileCanvasX, y: tileCanvasY, w: 256, h: 256 });
                     };
                     fImg.onerror = () => resolve(null);
                     fImg.src = fallbackTileUrl;
@@ -1106,15 +1143,14 @@ async function renderGroupMapSnapshotAsync(gid, members, links) {
     try {
         const tiles = await Promise.race([
             Promise.all(tilePromises),
-            new Promise(resolve => setTimeout(() => resolve([]), 1800))
+            new Promise(resolve => setTimeout(() => resolve([]), 2000))
         ]);
 
         tiles.forEach(t => {
             if (t && t.img) {
-                // 연동네트워크 현황도의 clean 그레이톤 도로망 필터와 동일한 고대비 필터 적용
                 ctx.save();
                 ctx.filter = 'grayscale(100%) brightness(105%) contrast(85%) opacity(0.85)';
-                ctx.drawImage(t.img, t.x, t.y, t.w, t.h);
+                ctx.drawImage(t.img, t.x, t.y, 256, 256); // 256x256 원본 정사각형 정비율 렌더링
                 ctx.restore();
             }
         });
@@ -1373,6 +1409,39 @@ function generateGroupPhaseTableHtml(members, dayIdx, pIdx) {
         }
     };
 
+    // [사용자 요구 반영] 반응형 현시표와 동일한 보행자 점선 화살표 (Pedestrian Dashed Arrow) 렌더러
+    const getPedDashedArrowSvg = (pedMov, pedSec) => {
+        if (!pedMov && !pedSec) {
+            return '<div style="height:18px; display:flex; align-items:center; justify-content:center; color:#cbd5e1; font-size:11px;">-</div>';
+        }
+
+        const isVertical = (pedMov === 104 || pedMov === 108);
+        const color = '#0284c7';
+        const timeText = pedSec > 0 ? `${pedSec}s` : '';
+
+        if (isVertical) {
+            return `
+            <div style="height:18px; display:flex; align-items:center; justify-content:center; gap:3px;">
+                <svg width="10" height="16" viewBox="0 0 10 16" style="overflow:visible;">
+                    <line x1="5" y1="3" x2="5" y2="13" stroke="${color}" stroke-width="2" stroke-dasharray="3 2" />
+                    <polygon points="5,1 2,4 8,4" fill="${color}" />
+                    <polygon points="5,15 2,12 8,12" fill="${color}" />
+                </svg>
+                ${timeText ? `<span style="font-size:8px; font-weight:bold; color:${color}; line-height:1;">${timeText}</span>` : ''}
+            </div>`;
+        } else {
+            return `
+            <div style="height:18px; display:flex; flex-direction:column; align-items:center; justify-content:center;">
+                <svg width="34" height="8" viewBox="0 0 34 8" style="overflow:visible;">
+                    <line x1="4" y1="4" x2="30" y2="4" stroke="${color}" stroke-width="2" stroke-dasharray="3.5 2" />
+                    <polygon points="1,4 4.5,1.5 4.5,6.5" fill="${color}" />
+                    <polygon points="33,4 29.5,1.5 29.5,6.5" fill="${color}" />
+                </svg>
+                ${timeText ? `<span style="font-size:8px; font-weight:bold; color:${color}; line-height:1; margin-top:1px;">${timeText}</span>` : ''}
+            </div>`;
+        }
+    };
+
     members.forEach((j, idx) => {
         const sm = typeof getEffectiveSignalMap === "function" ? getEffectiveSignalMap(j, dayIdx, pIdx) : (j.signalMaps ? j.signalMaps[0] : null);
         const tod = typeof getEffectiveDayPlan === "function" ? getEffectiveDayPlan(j, dayIdx, pIdx) : (j.dayPlans && j.dayPlans[dayIdx] ? j.dayPlans[dayIdx][pIdx] : null);
@@ -1443,7 +1512,7 @@ function generateGroupPhaseTableHtml(members, dayIdx, pIdx) {
                 ringACells += `<div style="flex:1; min-width:48px; border:1px solid #cbd5e1; border-radius:4px; padding:3px 2px; text-align:center; background:#ffffff; box-shadow:0 1px 2px rgba(0,0,0,0.02);">
                     <div style="height:24px; display:flex; align-items:center; justify-content:center;">${getMovArrowSvg(movA)}</div>
                     <div style="margin:2px 0;">
-                        ${hasPedA ? `<span style="display:inline-flex; align-items:center; justify-content:center; gap:2px; font-size:8.5px; font-weight:700; color:#059669; background:#ecfdf5; border:1px solid #a7f3d0; border-radius:3px; padding:1px 3px;">🚶 ${pedSecA > 0 ? pedSecA + 's' : '보행'}</span>` : `<span style="font-size:8.5px; color:#cbd5e1;">🚶 -</span>`}
+                        ${getPedDashedArrowSvg(pedMovA, pedSecA)}
                     </div>
                     <div style="font-size:8px; color:#475569; margin-top:2px; line-height:1.2; background:#f8fafc; border-radius:3px; padding:2px 1px; border:1px solid #e2e8f0; display:flex; justify-content:space-around;">
                         <span style="color:#d97706; font-weight:700;" title="황색(Yellow)">황:${yA}</span>
@@ -1454,7 +1523,7 @@ function generateGroupPhaseTableHtml(members, dayIdx, pIdx) {
             } else {
                 ringACells += `<div style="flex:1; min-width:48px; border:1px dashed #e2e8f0; border-radius:4px; padding:3px 2px; text-align:center; background:#f8fafc; opacity:0.4;">
                     <div style="height:24px; display:flex; align-items:center; justify-content:center; color:#cbd5e1; font-size:10px;">-</div>
-                    <div style="font-size:8.5px; color:#cbd5e1; margin:2px 0;">🚶 -</div>
+                    <div style="margin:2px 0;">${getPedDashedArrowSvg(0, 0)}</div>
                     <div style="font-size:8px; color:#cbd5e1; margin-top:2px; line-height:1.2; padding:2px 0;">-</div>
                 </div>`;
             }
@@ -1464,7 +1533,7 @@ function generateGroupPhaseTableHtml(members, dayIdx, pIdx) {
                 ringBCells += `<div style="flex:1; min-width:48px; border:1px solid #cbd5e1; border-radius:4px; padding:3px 2px; text-align:center; background:#ffffff; box-shadow:0 1px 2px rgba(0,0,0,0.02);">
                     <div style="height:24px; display:flex; align-items:center; justify-content:center;">${getMovArrowSvg(movB)}</div>
                     <div style="margin:2px 0;">
-                        ${hasPedB ? `<span style="display:inline-flex; align-items:center; justify-content:center; gap:2px; font-size:8.5px; font-weight:700; color:#059669; background:#ecfdf5; border:1px solid #a7f3d0; border-radius:3px; padding:1px 3px;">🚶 ${pedSecB > 0 ? pedSecB + 's' : '보행'}</span>` : `<span style="font-size:8.5px; color:#cbd5e1;">🚶 -</span>`}
+                        ${getPedDashedArrowSvg(pedMovB, pedSecB)}
                     </div>
                     <div style="font-size:8px; color:#475569; margin-top:2px; line-height:1.2; background:#f8fafc; border-radius:3px; padding:2px 1px; border:1px solid #e2e8f0; display:flex; justify-content:space-around;">
                         <span style="color:#d97706; font-weight:700;" title="황색(Yellow)">황:${yB}</span>
@@ -1475,7 +1544,7 @@ function generateGroupPhaseTableHtml(members, dayIdx, pIdx) {
             } else {
                 ringBCells += `<div style="flex:1; min-width:48px; border:1px dashed #e2e8f0; border-radius:4px; padding:3px 2px; text-align:center; background:#f8fafc; opacity:0.4;">
                     <div style="height:24px; display:flex; align-items:center; justify-content:center; color:#cbd5e1; font-size:10px;">-</div>
-                    <div style="font-size:8.5px; color:#cbd5e1; margin:2px 0;">🚶 -</div>
+                    <div style="margin:2px 0;">${getPedDashedArrowSvg(0, 0)}</div>
                     <div style="font-size:8px; color:#cbd5e1; margin-top:2px; line-height:1.2; padding:2px 0;">-</div>
                 </div>`;
             }
@@ -1533,7 +1602,7 @@ function generateGroupPhaseTableHtml(members, dayIdx, pIdx) {
             🚦 소속 교차로별 반응형 현시표 (Interactive Phase Diagrams)
         </div>
         <div style="font-size: 11px; color: #64748b; margin-bottom: 10px;">
-            ※ 각 교차로의 A링 및 B링 이동류 방향(직진/좌회전) 화살표, 보행신호(🚶) 및 고정 안전제원(황색/전적색/보행전)을 표기합니다.
+            ※ 각 교차로의 A링 및 B링 이동류 방향(직진/좌회전) 화살표, 보행신호(점선 화살표 ⟷) 및 고정 안전제원(황색/전적색/보행전)을 표기합니다.
         </div>
         <div class="ipd-grid-container" style="display:grid; grid-template-columns: repeat(2, 1fr); gap: 8px;">
             ${ipdCardsHtml}
