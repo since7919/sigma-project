@@ -329,28 +329,71 @@ async function startAIGroupAnalysis() {
             throw new Error(`그룹 ${gid}에 속한 교차로가 ${members.length}개소입니다. 연동 분석을 위해 최소 2개소 이상의 교차로가 필요합니다.`);
         }
 
-        // 2. 일계획 1(평일) 대표 3대 시간대 슬롯 자동 감지
+        // 2. 일계획 1(평일) 등록된 모든 시간대 슬롯 추출
         const weekdaySlots = (group && group.schedules && group.schedules[0]) || [];
+        let validSlots = weekdaySlots
+            .map((s, idx) => ({ ...s, origIdx: idx }))
+            .filter(s => s && s.h >= 0);
+
+        if (validSlots.length === 0) {
+            validSlots = [{ h: 0, m: 0, cycle: 120, origIdx: 0 }];
+        }
+
         const repSlots = findRepresentativeTimeSlots(weekdaySlots);
 
-        // 3. 3대 핵심 시간대(출근/낮/퇴근) 시공도 및 밴드폭 전수 계산 (토큰 소모 없이 브라우저 즉시 산출)
+        // 3. 일계획 1(평일) 전 시간대 시공도(TSD) 및 진행파 대역폭 전수 계산
         if (pBar) pBar.style.width = '45%';
-        if (pText) pText.innerText = '출근·낮·퇴근 3대 시간대 시공도(TSD) 및 진행파 대역폭 전수 계산 중...';
+        if (pText) pText.innerText = `일계획 1(평일) 총 ${validSlots.length}개 전 시간대 시공도(TSD) 전수 산출 중...`;
 
-        const tsdDay = renderOfflineTSDImage(gid, 0, repSlots.dayIdx) || renderOfflineTSDImage(gid, 0, 0);
-        const tsdMorning = renderOfflineTSDImage(gid, 0, repSlots.morningIdx) || tsdDay;
-        const tsdEvening = renderOfflineTSDImage(gid, 0, repSlots.eveningIdx) || tsdDay;
+        const allTimeSlotTSDList = [];
+        for (let i = 0; i < validSlots.length; i++) {
+            const slot = validSlots[i];
+            const nextSlot = validSlots[(i + 1) % validSlots.length];
+            const startStr = `${String(slot.h).padStart(2, '0')}:${String(slot.m).padStart(2, '0')}`;
+            const endStr = (i === validSlots.length - 1 && nextSlot.h === 0) 
+                ? '24:00' 
+                : `${String(nextSlot.h).padStart(2, '0')}:${String(nextSlot.m).padStart(2, '0')}`;
+
+            // 시간대 성격 구분
+            let slotType = '주간 비첨두';
+            if (slot.h >= 22 || slot.h < 6) slotType = '심야 시간대';
+            else if (slot.h >= 6 && slot.h < 10) slotType = '오전 출근첨두';
+            else if (slot.h >= 10 && slot.h < 16) slotType = '낮 비첨두';
+            else if (slot.h >= 16 && slot.h < 20) slotType = '오후 퇴근첨두';
+            else if (slot.h >= 20 && slot.h < 22) slotType = '야간 비첨두';
+
+            const tsd = renderOfflineTSDImage(gid, 0, slot.origIdx);
+            if (tsd) {
+                allTimeSlotTSDList.push({
+                    slotIdx: i + 1,
+                    origIdx: slot.origIdx,
+                    startStr,
+                    endStr,
+                    timeRange: `${startStr} ~ ${endStr}`,
+                    slotType,
+                    cycle: tsd.cycle,
+                    bandUp: tsd.bandUp,
+                    bandDown: tsd.bandDown,
+                    bandEfficiency: tsd.bandEfficiency,
+                    dataUrl: tsd.dataUrl,
+                    members: tsd.members,
+                    dists: tsd.dists,
+                    totalDist: tsd.totalDist
+                });
+            }
+        }
+
+        // 대표 주간/출근/퇴근 시공도 추출 (하위 호환 및 요약 통계용)
+        const tsdDay = allTimeSlotTSDList.find(t => t.origIdx === repSlots.dayIdx) || allTimeSlotTSDList[0] || renderOfflineTSDImage(gid, 0, 0);
+        const tsdMorning = allTimeSlotTSDList.find(t => t.origIdx === repSlots.morningIdx) || tsdDay;
+        const tsdEvening = allTimeSlotTSDList.find(t => t.origIdx === repSlots.eveningIdx) || tsdDay;
 
         if (!tsdDay) {
             throw new Error('시공도 및 교차로 순서 데이터를 계산하지 못했습니다.');
         }
 
-        const tsdResult = tsdDay; // 하위 호환 및 대표 시공도 객체 바인딩
-        window.__aiTsdImages = {
-            morning: tsdMorning ? tsdMorning.dataUrl : tsdDay.dataUrl,
-            day: tsdDay.dataUrl,
-            evening: tsdEvening ? tsdEvening.dataUrl : tsdDay.dataUrl
-        };
+        const tsdResult = tsdDay;
+        window.__allTimeSlotTSDList = allTimeSlotTSDList;
 
         const sortedMembers = tsdDay.members;
         const totalDistM = Math.round(tsdDay.totalDist);
@@ -375,7 +418,7 @@ async function startAIGroupAnalysis() {
         const execSummaryHtml = generateExecutiveSummaryTableHtml(gid, gName, sortedMembers, totalDistM, cycle, bandEfficiency, bandUp, bandDown);
         const cycleFlowHtml = generate24HourCycleProfileTableHtml(group);
         const todTableHtml = generateGroupTODTableHtml(gid, group);
-        const timeSlotStrategyHtml = generate3TimeSlotStrategyTableHtml(tsdMorning, tsdDay, tsdEvening);
+        const timeSlotStrategyHtml = generateAllTimeSlotsStrategyTableHtml(allTimeSlotTSDList);
         const offsetMatrixHtml = generateOffsetCoordinationMatrixHtml(sortedMembers, tsdDay.dists || [0], cycle, 50, 0, repSlots.dayIdx);
         const phaseTableHtml = generateGroupPhaseTableHtml(sortedMembers, 0, repSlots.dayIdx);
 
@@ -444,21 +487,6 @@ async function startAIGroupAnalysis() {
         const finalHtml = `
         <div class="ai-group-report-container" style="font-family:'Pretendard', sans-serif; line-height:1.7; color:#e2e8f0;">
             
-            <!-- 상단 컨트롤 버튼 바 (화면 전용, PDF 인쇄 시 no-print로 자동 숨김) -->
-            <div class="no-print" style="display: flex; justify-content: space-between; align-items:center; margin-bottom: 20px; padding: 12px 16px; background: rgba(30, 41, 59, 0.75); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 8px;">
-                <div style="font-size: 14px; font-weight: 700; color: #38bdf8; display: flex; align-items: center; gap: 8px;">
-                    🚦 [그룹 ${gid}] 가로망 연동구간 신호운영 심층 분석 결과보고서
-                </div>
-                <div style="display: flex; gap: 10px;">
-                    <button onclick="printAIReport()" style="background: #0284c7; border: none; color: #ffffff; padding: 7px 16px; border-radius: 4px; font-size: 12px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 6px; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">
-                        🖨️ PDF 리포트 출력
-                    </button>
-                    <button onclick="generateAIReport()" style="background: rgba(255,255,255,0.08); border: 1px solid #94a3b8; color: #e2e8f0; padding: 7px 14px; border-radius: 4px; font-size: 12px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 6px;">
-                        🔄 다시 분석하기
-                    </button>
-                </div>
-            </div>
-
             <!-- [공식 규격 엔지니어링 리포트 표지 헤더 밴드 (인쇄 및 보고서 서식 전용)] -->
             <div class="report-official-header" style="border-bottom: 2.5px solid #0284c7; padding-bottom: 14px; margin-bottom: 22px;">
                 <div style="display: flex; justify-content: space-between; align-items: flex-start;">
@@ -527,64 +555,33 @@ async function startAIGroupAnalysis() {
                 </div>
             </div>
 
-            <!-- 4. 시공도(TSD) 기반 연동체계 및 3대 시간대별 진행파 분석 -->
+            <!-- 4. 시공도(TSD) 기반 연동체계 및 전 시간대별 진행파(Green Wave) 전수 분석 -->
             <div class="report-section mb-25" style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:18px;">
                 <h3 style="margin-top:0; color:#38bdf8; font-size:16px; border-left:4px solid #38bdf8; padding-left:10px;">
-                    4. 시공도(TSD) 기반 연동체계 및 3대 시간대별 진행파 분석
+                    4. 시공도(TSD) 기반 연동체계 및 전 시간대별 진행파(Green Wave) 전수 분석
                 </h3>
                 <div style="font-size:12.5px; color:#cbd5e1; margin-bottom:14px; line-height:1.5;">
-                    일계획 1(평일)의 3대 핵심 시간대(출근 첨두, 낮 비첨두, 퇴근 첨두)에 대해 실측된 시공도(TSD)와 진행파(Green Wave) 대역폭을 전수 수록합니다. 브라우저 화면 및 PDF 인쇄 시 3개 시간대의 시공도 그래프가 모두 출력됩니다.
+                    일계획 1(평일)에 편성된 총 ${allTimeSlotTSDList.length}개 전체 시간대별 실측 시공도(TSD) 및 진행대역폭을 전수 수록합니다. 브라우저 및 PDF 인쇄 시 모든 시간대의 시공도 그래프가 누락 없이 순서대로 전체 출력됩니다.
                 </div>
                 
-                <!-- (1) 출근 첨두 시간대 시공도 -->
-                <div style="margin-bottom:18px; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:12px; box-shadow:0 1px 3px rgba(0,0,0,0.05); page-break-inside:avoid;">
+                ${allTimeSlotTSDList.map((item, idx) => `
+                <div style="margin-bottom:20px; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:12px 14px; box-shadow:0 1px 3px rgba(0,0,0,0.05); page-break-inside:avoid;">
                     <div style="font-size:13px; font-weight:bold; color:#0f172a; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-                        <span>🌅 1) 출근 첨두 시간대 연동 시공도 (07:00 ~ 09:00)</span>
-                        <span style="font-size:11.5px; color:#d97706; font-weight:bold;">신호주기: ${tsdMorning ? tsdMorning.cycle : cycle}초 | 설계속도: 50 km/h</span>
+                        <span>📈 ${idx + 1}) [${item.slotType}] ${item.timeRange} 연동 시공도</span>
+                        <span style="font-size:11.5px; color:#0284c7; font-weight:bold;">신호주기: ${item.cycle}초 | 설계속도: 50 km/h</span>
                     </div>
                     <div style="display:flex; gap:14px; font-size:11.5px; color:#334155; margin-bottom:8px; padding:6px 10px; background:#f8fafc; border-radius:4px; border:1px solid #e2e8f0; flex-wrap:wrap;">
-                        <span>정방향(상향) 대역폭: <strong style="color:#059669;">${tsdMorning && tsdMorning.bandUp ? tsdMorning.bandUp.bandwidth.toFixed(1) + '초 (' + tsdMorning.bandUp.ratio.toFixed(1) + '%)' : '-'}</strong></span>
-                        <span>역방향(하향) 대역폭: <strong style="color:#0284c7;">${tsdMorning && tsdMorning.bandDown ? tsdMorning.bandDown.bandwidth.toFixed(1) + '초 (' + tsdMorning.bandDown.ratio.toFixed(1) + '%)' : '-'}</strong></span>
-                        <span>대역효율: <strong style="color:#d97706;">${tsdMorning ? tsdMorning.bandEfficiency + '%' : '-'}</strong></span>
+                        <span>정방향(상향) 대역폭: <strong style="color:#059669;">${item.bandUp ? item.bandUp.bandwidth.toFixed(1) + '초 (' + item.bandUp.ratio.toFixed(1) + '%)' : '-'}</strong></span>
+                        <span>역방향(하향) 대역폭: <strong style="color:#0284c7;">${item.bandDown ? item.bandDown.bandwidth.toFixed(1) + '초 (' + item.bandDown.ratio.toFixed(1) + '%)' : '-'}</strong></span>
+                        <span>양방향 대역효율: <strong style="color:#d97706;">${item.bandEfficiency}%</strong></span>
                     </div>
                     <div style="text-align:center;">
-                        <img src="${(tsdMorning && tsdMorning.dataUrl) ? tsdMorning.dataUrl : (tsdDay && tsdDay.dataUrl)}" style="max-width:100%; height:auto; border-radius:4px; display:block; margin:0 auto; border:1px solid #e2e8f0;" alt="출근 첨두 시공도"/>
+                        <img src="${item.dataUrl}" style="max-width:100%; height:auto; border-radius:4px; display:block; margin:0 auto; border:1px solid #e2e8f0;" alt="${item.slotType} 시공도"/>
                     </div>
                 </div>
+                `).join('')}
 
-                <!-- (2) 주간 낮 비첨두 시간대 시공도 -->
-                <div style="margin-bottom:18px; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:12px; box-shadow:0 1px 3px rgba(0,0,0,0.05); page-break-inside:avoid;">
-                    <div style="font-size:13px; font-weight:bold; color:#0f172a; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-                        <span>☀️ 2) 주간 낮 비첨두 시간대 연동 시공도 (11:00 ~ 15:00, 대표)</span>
-                        <span style="font-size:11.5px; color:#0284c7; font-weight:bold;">신호주기: ${cycle}초 | 설계속도: 50 km/h</span>
-                    </div>
-                    <div style="display:flex; gap:14px; font-size:11.5px; color:#334155; margin-bottom:8px; padding:6px 10px; background:#f8fafc; border-radius:4px; border:1px solid #e2e8f0; flex-wrap:wrap;">
-                        <span>정방향(상향) 대역폭: <strong style="color:#059669;">${bandUp.bandwidth.toFixed(1)}초 (${bandUp.ratio.toFixed(1)}%)</strong></span>
-                        <span>역방향(하향) 대역폭: <strong style="color:#0284c7;">${bandDown.bandwidth.toFixed(1)}초 (${bandDown.ratio.toFixed(1)}%)</strong></span>
-                        <span>대역효율: <strong style="color:#d97706;">${bandEfficiency}%</strong></span>
-                    </div>
-                    <div style="text-align:center;">
-                        <img src="${tsdDay.dataUrl}" style="max-width:100%; height:auto; border-radius:4px; display:block; margin:0 auto; border:1px solid #e2e8f0;" alt="주간 낮 비첨두 시공도"/>
-                    </div>
-                </div>
-
-                <!-- (3) 퇴근 첨두 시간대 시공도 -->
-                <div style="margin-bottom:18px; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:12px; box-shadow:0 1px 3px rgba(0,0,0,0.05); page-break-inside:avoid;">
-                    <div style="font-size:13px; font-weight:bold; color:#0f172a; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-                        <span>🌇 3) 퇴근 첨두 시간대 연동 시공도 (16:00 ~ 19:00)</span>
-                        <span style="font-size:11.5px; color:#e11d48; font-weight:bold;">신호주기: ${tsdEvening ? tsdEvening.cycle : cycle}초 | 설계속도: 50 km/h</span>
-                    </div>
-                    <div style="display:flex; gap:14px; font-size:11.5px; color:#334155; margin-bottom:8px; padding:6px 10px; background:#f8fafc; border-radius:4px; border:1px solid #e2e8f0; flex-wrap:wrap;">
-                        <span>정방향(상향) 대역폭: <strong style="color:#059669;">${tsdEvening && tsdEvening.bandUp ? tsdEvening.bandUp.bandwidth.toFixed(1) + '초 (' + tsdEvening.bandUp.ratio.toFixed(1) + '%)' : '-'}</strong></span>
-                        <span>역방향(하향) 대역폭: <strong style="color:#0284c7;">${tsdEvening && tsdEvening.bandDown ? tsdEvening.bandDown.bandwidth.toFixed(1) + '초 (' + tsdEvening.bandDown.ratio.toFixed(1) + '%)' : '-'}</strong></span>
-                        <span>대역효율: <strong style="color:#d97706;">${tsdEvening ? tsdEvening.bandEfficiency + '%' : '-'}</strong></span>
-                    </div>
-                    <div style="text-align:center;">
-                        <img src="${(tsdEvening && tsdEvening.dataUrl) ? tsdEvening.dataUrl : (tsdDay && tsdDay.dataUrl)}" style="max-width:100%; height:auto; border-radius:4px; display:block; margin:0 auto; border:1px solid #e2e8f0;" alt="퇴근 첨두 시공도"/>
-                    </div>
-                </div>
-
-                <!-- 3대 시간대별 전략표 -->
+                <!-- 전 시간대별 전략 종합 비교표 -->
                 ${timeSlotStrategyHtml}
             </div>
 
@@ -1409,59 +1406,77 @@ function generateGroupPhaseTableHtml(members, dayIdx, pIdx) {
             <td style="padding:8px 6px; text-align:center; font-weight:bold; color:#0284c7;">${activePhaseCount}현시</td>
         </tr>`;
 
-        // 반응형 현시표 (Interactive Phase Diagram Card)
+        // [사용자 요구 반영] 반응형 현시표 (Interactive Phase Diagrams)
+        // 1. P1~P8 라벨 제거 및 유효 현시(maxP)만 콤팩트하게 렌더링
+        // 2. 보행신호(🚶 보행 초수/동작) 표시 및 고정 안전제원(황색/전적색/보행전) 표기
+        let maxP = 4;
+        for (let p = 5; p <= 8; p++) {
+            const hasA = (sm && sm.movA && sm.movA[p - 1] > 0) || (tod && tod.splitA && tod.splitA[p - 1] > 0);
+            const hasB = (sm && sm.movB && sm.movB[p - 1] > 0) || (tod && tod.splitB && tod.splitB[p - 1] > 0);
+            const hasPed = (sm && sm.pedMovA && sm.pedMovA[p - 1] > 0) || (sm && sm.pedMovB && sm.pedMovB[p - 1] > 0) || (sm && sm.pedA && sm.pedA[p - 1] > 0);
+            if (hasA || hasB || hasPed) {
+                maxP = p;
+            }
+        }
+
         let ringACells = '';
         let ringBCells = '';
-        for (let p = 1; p <= 8; p++) {
+        for (let p = 1; p <= maxP; p++) {
             const movA = (sm && sm.movA && sm.movA[p - 1]) || 0;
             const yA = (sm && sm.yellowA && sm.yellowA[p - 1] !== undefined && sm.yellowA[p - 1] !== null) ? sm.yellowA[p - 1] : 3;
             const arA = (sm && (sm.allredA || sm.allRedA) && (sm.allredA || sm.allRedA)[p - 1] !== undefined && (sm.allredA || sm.allRedA)[p - 1] !== null) ? (sm.allredA || sm.allRedA)[p - 1] : 1;
-            const pedA = (sm && sm.pedDelayA && sm.pedDelayA[p - 1] !== undefined && sm.pedDelayA[p - 1] !== null) ? sm.pedDelayA[p - 1] : ((sm && sm.pedA && sm.pedA[p - 1]) ? sm.pedA[p - 1] : 0);
+            const pedDelayA = (sm && sm.pedDelayA && sm.pedDelayA[p - 1] !== undefined) ? sm.pedDelayA[p - 1] : ((sm && sm.pedDelay && sm.pedDelay[p - 1]) || 0);
+            const pedMovA = (sm && sm.pedMovA && sm.pedMovA[p - 1]) ? sm.pedMovA[p - 1] : 0;
+            const pedSecA = (sm && sm.pedA && sm.pedA[p - 1]) ? sm.pedA[p - 1] : ((sm && sm.pedGreenA && sm.pedGreenA[p - 1]) ? sm.pedGreenA[p - 1] : 0);
+            const hasPedA = pedMovA > 0 || pedSecA > 0 || pedDelayA > 0;
 
             const movB = (sm && sm.movB && sm.movB[p - 1]) || 0;
             const yB = (sm && sm.yellowB && sm.yellowB[p - 1] !== undefined && sm.yellowB[p - 1] !== null) ? sm.yellowB[p - 1] : 3;
             const arB = (sm && (sm.allredB || sm.allRedB) && (sm.allredB || sm.allRedB)[p - 1] !== undefined && (sm.allredB || sm.allRedB)[p - 1] !== null) ? (sm.allredB || sm.allRedB)[p - 1] : 1;
-            const pedB = (sm && sm.pedDelayB && sm.pedDelayB[p - 1] !== undefined && sm.pedDelayB[p - 1] !== null) ? sm.pedDelayB[p - 1] : ((sm && sm.pedB && sm.pedB[p - 1]) ? sm.pedB[p - 1] : 0);
+            const pedDelayB = (sm && sm.pedDelayB && sm.pedDelayB[p - 1] !== undefined) ? sm.pedDelayB[p - 1] : ((sm && sm.pedDelay && sm.pedDelay[p - 1]) || 0);
+            const pedMovB = (sm && sm.pedMovB && sm.pedMovB[p - 1]) ? sm.pedMovB[p - 1] : 0;
+            const pedSecB = (sm && sm.pedB && sm.pedB[p - 1]) ? sm.pedB[p - 1] : ((sm && sm.pedGreenB && sm.pedGreenB[p - 1]) ? sm.pedGreenB[p - 1] : 0);
+            const hasPedB = pedMovB > 0 || pedSecB > 0 || pedDelayB > 0;
 
-            // A링 셀 (신호시간 제외, 전적색/보행전/황색시간 입력)
-            if (movA > 0 || (tod && tod.splitA && tod.splitA[p - 1] > 0)) {
-                ringACells += `<div style="flex:1; border:1px solid #cbd5e1; border-radius:4px; padding:3px 2px; text-align:center; background:#ffffff;">
-                    <div style="font-size:9px; font-weight:bold; color:#0284c7;">P${p}</div>
+            // A링 셀
+            if (movA > 0 || (tod && tod.splitA && tod.splitA[p - 1] > 0) || hasPedA) {
+                ringACells += `<div style="flex:1; min-width:48px; border:1px solid #cbd5e1; border-radius:4px; padding:3px 2px; text-align:center; background:#ffffff; box-shadow:0 1px 2px rgba(0,0,0,0.02);">
                     <div style="height:24px; display:flex; align-items:center; justify-content:center;">${getMovArrowSvg(movA)}</div>
-                    <div style="font-size:8.5px; color:#334155; margin-top:2px; line-height:1.2; background:#f8fafc; border-radius:3px; padding:2px 1px; border:1px solid #e2e8f0;">
-                        <div style="color:#d97706; font-weight:700;" title="황색시간(Yellow)">황:${yA}s</div>
-                        <div style="color:#dc2626; font-weight:700;" title="전적색시간(All-Red)">전:${arA}s</div>
-                        <div style="color:#059669; font-weight:700;" title="보행전시간(Ped Delay)">보:${pedA > 0 ? pedA + 's' : '-'}</div>
+                    <div style="margin:2px 0;">
+                        ${hasPedA ? `<span style="display:inline-flex; align-items:center; justify-content:center; gap:2px; font-size:8.5px; font-weight:700; color:#059669; background:#ecfdf5; border:1px solid #a7f3d0; border-radius:3px; padding:1px 3px;">🚶 ${pedSecA > 0 ? pedSecA + 's' : '보행'}</span>` : `<span style="font-size:8.5px; color:#cbd5e1;">🚶 -</span>`}
+                    </div>
+                    <div style="font-size:8px; color:#475569; margin-top:2px; line-height:1.2; background:#f8fafc; border-radius:3px; padding:2px 1px; border:1px solid #e2e8f0; display:flex; justify-content:space-around;">
+                        <span style="color:#d97706; font-weight:700;" title="황색(Yellow)">황:${yA}</span>
+                        <span style="color:#dc2626; font-weight:700;" title="전적색(All-Red)">전:${arA}</span>
+                        <span style="color:#0284c7; font-weight:700;" title="보행전(Ped Delay)">보:${pedDelayA > 0 ? pedDelayA : '-'}</span>
                     </div>
                 </div>`;
             } else {
-                ringACells += `<div style="flex:1; border:1px dashed #e2e8f0; border-radius:4px; padding:3px 2px; text-align:center; background:#f8fafc; opacity:0.4;">
-                    <div style="font-size:9px; color:#cbd5e1;">P${p}</div>
+                ringACells += `<div style="flex:1; min-width:48px; border:1px dashed #e2e8f0; border-radius:4px; padding:3px 2px; text-align:center; background:#f8fafc; opacity:0.4;">
                     <div style="height:24px; display:flex; align-items:center; justify-content:center; color:#cbd5e1; font-size:10px;">-</div>
-                    <div style="font-size:8.5px; color:#cbd5e1; margin-top:2px; line-height:1.2; padding:2px 0;">
-                        -<br/>-<br/>-
-                    </div>
+                    <div style="font-size:8.5px; color:#cbd5e1; margin:2px 0;">🚶 -</div>
+                    <div style="font-size:8px; color:#cbd5e1; margin-top:2px; line-height:1.2; padding:2px 0;">-</div>
                 </div>`;
             }
 
-            // B링 셀 (신호시간 제외, 전적색/보행전/황색시간 입력)
-            if (movB > 0 || (tod && tod.splitB && tod.splitB[p - 1] > 0)) {
-                ringBCells += `<div style="flex:1; border:1px solid #cbd5e1; border-radius:4px; padding:3px 2px; text-align:center; background:#ffffff;">
-                    <div style="font-size:9px; font-weight:bold; color:#0284c7;">P${p}</div>
+            // B링 셀
+            if (movB > 0 || (tod && tod.splitB && tod.splitB[p - 1] > 0) || hasPedB) {
+                ringBCells += `<div style="flex:1; min-width:48px; border:1px solid #cbd5e1; border-radius:4px; padding:3px 2px; text-align:center; background:#ffffff; box-shadow:0 1px 2px rgba(0,0,0,0.02);">
                     <div style="height:24px; display:flex; align-items:center; justify-content:center;">${getMovArrowSvg(movB)}</div>
-                    <div style="font-size:8.5px; color:#334155; margin-top:2px; line-height:1.2; background:#f8fafc; border-radius:3px; padding:2px 1px; border:1px solid #e2e8f0;">
-                        <div style="color:#d97706; font-weight:700;" title="황색시간(Yellow)">황:${yB}s</div>
-                        <div style="color:#dc2626; font-weight:700;" title="전적색시간(All-Red)">전:${arB}s</div>
-                        <div style="color:#059669; font-weight:700;" title="보행전시간(Ped Delay)">보:${pedB > 0 ? pedB + 's' : '-'}</div>
+                    <div style="margin:2px 0;">
+                        ${hasPedB ? `<span style="display:inline-flex; align-items:center; justify-content:center; gap:2px; font-size:8.5px; font-weight:700; color:#059669; background:#ecfdf5; border:1px solid #a7f3d0; border-radius:3px; padding:1px 3px;">🚶 ${pedSecB > 0 ? pedSecB + 's' : '보행'}</span>` : `<span style="font-size:8.5px; color:#cbd5e1;">🚶 -</span>`}
+                    </div>
+                    <div style="font-size:8px; color:#475569; margin-top:2px; line-height:1.2; background:#f8fafc; border-radius:3px; padding:2px 1px; border:1px solid #e2e8f0; display:flex; justify-content:space-around;">
+                        <span style="color:#d97706; font-weight:700;" title="황색(Yellow)">황:${yB}</span>
+                        <span style="color:#dc2626; font-weight:700;" title="전적색(All-Red)">전:${arB}</span>
+                        <span style="color:#0284c7; font-weight:700;" title="보행전(Ped Delay)">보:${pedDelayB > 0 ? pedDelayB : '-'}</span>
                     </div>
                 </div>`;
             } else {
-                ringBCells += `<div style="flex:1; border:1px dashed #e2e8f0; border-radius:4px; padding:3px 2px; text-align:center; background:#f8fafc; opacity:0.4;">
-                    <div style="font-size:9px; color:#cbd5e1;">P${p}</div>
+                ringBCells += `<div style="flex:1; min-width:48px; border:1px dashed #e2e8f0; border-radius:4px; padding:3px 2px; text-align:center; background:#f8fafc; opacity:0.4;">
                     <div style="height:24px; display:flex; align-items:center; justify-content:center; color:#cbd5e1; font-size:10px;">-</div>
-                    <div style="font-size:8.5px; color:#cbd5e1; margin-top:2px; line-height:1.2; padding:2px 0;">
-                        -<br/>-<br/>-
-                    </div>
+                    <div style="font-size:8.5px; color:#cbd5e1; margin:2px 0;">🚶 -</div>
+                    <div style="font-size:8px; color:#cbd5e1; margin-top:2px; line-height:1.2; padding:2px 0;">-</div>
                 </div>`;
             }
         }
@@ -1474,16 +1489,16 @@ function generateGroupPhaseTableHtml(members, dayIdx, pIdx) {
                     ${j.name || j.id} <span style="font-size:10px; font-weight:normal; color:#64748b;">(${j.id})</span>
                 </span>
                 <span style="font-size:10px; color:#0284c7; font-weight:bold; white-space:nowrap;">
-                    제어기: ${j.controller || '표준형'} | 신호안전: 황색 ${yVal}s · 전적색 ${arVal}s · 보행전 ${pdVal > 0 ? pdVal + 's' : '-'}
+                    제어기: ${j.controller || '표준형'} | 운영현시: ${maxP}현시
                 </span>
             </div>
             <div style="display:flex; flex-direction:column; gap:3px;">
                 <div style="display:flex; align-items:center; gap:4px;">
-                    <span style="width:32px; font-size:9px; font-weight:bold; color:#475569; background:#f1f5f9; padding:2px 0; border-radius:2px; text-align:center;">A링</span>
+                    <span style="width:30px; font-size:9px; font-weight:bold; color:#475569; background:#f1f5f9; padding:2px 0; border-radius:2px; text-align:center;">A링</span>
                     <div style="flex:1; display:flex; gap:3px;">${ringACells}</div>
                 </div>
                 <div style="display:flex; align-items:center; gap:4px;">
-                    <span style="width:32px; font-size:9px; font-weight:bold; color:#475569; background:#f1f5f9; padding:2px 0; border-radius:2px; text-align:center;">B링</span>
+                    <span style="width:30px; font-size:9px; font-weight:bold; color:#475569; background:#f1f5f9; padding:2px 0; border-radius:2px; text-align:center;">B링</span>
                     <div style="flex:1; display:flex; gap:3px;">${ringBCells}</div>
                 </div>
             </div>
@@ -1518,7 +1533,7 @@ function generateGroupPhaseTableHtml(members, dayIdx, pIdx) {
             🚦 소속 교차로별 반응형 현시표 (Interactive Phase Diagrams)
         </div>
         <div style="font-size: 11px; color: #64748b; margin-bottom: 10px;">
-            ※ 각 교차로의 A링 및 B링 이동류 방향(직진/좌회전) 화살표와 현시별 배분 시간(초)을 표기합니다.
+            ※ 각 교차로의 A링 및 B링 이동류 방향(직진/좌회전) 화살표, 보행신호(🚶) 및 고정 안전제원(황색/전적색/보행전)을 표기합니다.
         </div>
         <div class="ipd-grid-container" style="display:grid; grid-template-columns: repeat(2, 1fr); gap: 8px;">
             ${ipdCardsHtml}
@@ -1719,85 +1734,69 @@ function generate24HourCycleProfileTableHtml(group) {
     </div>`;
 }
 
-// ── [신규 보조 3] 3대 핵심 시간대별 연동체계 및 시공도 운영 전략 비교 HTML (실측 계산치 바인딩) ──
-function generate3TimeSlotStrategyTableHtml(tsdMorning, tsdDay, tsdEvening) {
-    const cM = tsdMorning ? tsdMorning.cycle : 160;
-    const bUpM = tsdMorning && tsdMorning.bandUp ? `${tsdMorning.bandUp.bandwidth.toFixed(1)}s (${tsdMorning.bandUp.ratio.toFixed(1)}%)` : '-';
-    const bDownM = tsdMorning && tsdMorning.bandDown ? `${tsdMorning.bandDown.bandwidth.toFixed(1)}s (${tsdMorning.bandDown.ratio.toFixed(1)}%)` : '-';
-    const effM = tsdMorning ? `${tsdMorning.bandEfficiency}%` : '-';
+// ── [신규 보조 3] 일계획 1(평일) 전 시간대 연동체계 및 시공도 운영 전략 종합 비교표 ──
+function generateAllTimeSlotsStrategyTableHtml(allTimeSlotTSDList) {
+    if (!allTimeSlotTSDList || allTimeSlotTSDList.length === 0) return '';
 
-    const cD = tsdDay ? tsdDay.cycle : 140;
-    const bUpD = tsdDay && tsdDay.bandUp ? `${tsdDay.bandUp.bandwidth.toFixed(1)}s (${tsdDay.bandUp.ratio.toFixed(1)}%)` : '-';
-    const bDownD = tsdDay && tsdDay.bandDown ? `${tsdDay.bandDown.bandwidth.toFixed(1)}s (${tsdDay.bandDown.ratio.toFixed(1)}%)` : '-';
-    const effD = tsdDay ? `${tsdDay.bandEfficiency}%` : '-';
+    const rows = allTimeSlotTSDList.map((item, i) => {
+        const bUp = item.bandUp ? `${item.bandUp.bandwidth.toFixed(1)}초 (${item.bandUp.ratio.toFixed(1)}%)` : '-';
+        const bDown = item.bandDown ? `${item.bandDown.bandwidth.toFixed(1)}초 (${item.bandDown.ratio.toFixed(1)}%)` : '-';
+        const eff = item.bandEfficiency ? `${item.bandEfficiency}%` : '-';
 
-    const cE = tsdEvening ? tsdEvening.cycle : 160;
-    const bUpE = tsdEvening && tsdEvening.bandUp ? `${tsdEvening.bandUp.bandwidth.toFixed(1)}s (${tsdEvening.bandUp.ratio.toFixed(1)}%)` : '-';
-    const bDownE = tsdEvening && tsdEvening.bandDown ? `${tsdEvening.bandDown.bandwidth.toFixed(1)}s (${tsdEvening.bandDown.ratio.toFixed(1)}%)` : '-';
-    const effE = tsdEvening ? `${tsdEvening.bandEfficiency}%` : '-';
+        let desc = '양방향 균등 밸런스 연속주행성 확보 및 대역폭 균등 분할';
+        if (item.slotType.includes('심야')) desc = '저교통량 주기단축(100~110초), 운전자 대기지체 및 보행자 신호위반 억제';
+        else if (item.slotType.includes('출근')) desc = '도심 유입방향 녹색진행파 최우선 배분 및 병목지점 유턴/좌회전 공간 확보';
+        else if (item.slotType.includes('퇴근')) desc = '도심 유출방향 탈출류 연속 무정차 주행 지원 및 하류부 대기행렬 사전 흡수';
+        else if (item.slotType.includes('야간')) desc = '통행량 감소 적응형 감속 연동 안정화 및 보행자 안전시간 확보';
+
+        let tagColor = '#0284c7';
+        let bgTag = 'rgba(2, 132, 199, 0.08)';
+        if (item.slotType.includes('출근')) { tagColor = '#d97706'; bgTag = 'rgba(245, 158, 11, 0.08)'; }
+        else if (item.slotType.includes('퇴근')) { tagColor = '#dc2626'; bgTag = 'rgba(239, 68, 68, 0.08)'; }
+        else if (item.slotType.includes('심야')) { tagColor = '#475569'; bgTag = 'rgba(100, 116, 139, 0.08)'; }
+
+        return `
+            <tr style="border-bottom:1px solid #e2e8f0;">
+                <td style="padding:8px; text-align:center; font-weight:bold; color:${tagColor}; background:${bgTag};">
+                    ${i + 1}) ${item.slotType}<br/><span style="font-size:9.5px; color:#64748b;">(${item.timeRange})</span>
+                </td>
+                <td style="padding:8px; text-align:center; font-weight:bold; color:#0f172a;">${item.cycle}초</td>
+                <td style="padding:8px; text-align:center; color:#059669; font-weight:bold;">${bUp}</td>
+                <td style="padding:8px; text-align:center; color:#0284c7; font-weight:bold;">${bDown}</td>
+                <td style="padding:8px; text-align:center; font-weight:bold; color:#d97706;">${eff}</td>
+                <td style="padding:8px; color:#334155; font-size:11px; line-height:1.5;">${desc}</td>
+            </tr>
+        `;
+    }).join('');
 
     return `
     <div style="margin-top:16px; margin-bottom:18px;">
-        <div style="font-size:12.5px; font-weight:bold; color:#e2e8f0; margin-bottom:8px;">
-            🚗 일계획 1(평일) 3대 핵심 시간대별 연동체계 및 실측 시공도(TSD) 운영 전략 비교
+        <div style="font-size:12.5px; font-weight:bold; color:#0f172a; margin-bottom:8px;">
+            🚗 일계획 1(평일) 전 시간대 연동체계 및 실측 시공도(TSD) 운영 전략 종합 비교표
         </div>
-        <table style="width:100%; border-collapse:collapse; font-size:11px; background:rgba(15,23,42,0.5); border:1px solid rgba(255,255,255,0.1); border-radius:6px; overflow:hidden;">
+        <table style="width:100%; border-collapse:collapse; font-size:11px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; overflow:hidden;">
             <thead>
-                <tr style="background:rgba(30,41,59,0.9); color:#94a3b8; border-bottom:1px solid rgba(255,255,255,0.12);">
-                    <th style="padding:8px; width:100px; text-align:center;">시간대 구분</th>
-                    <th style="padding:8px; width:70px; text-align:center;">신호주기</th>
-                    <th style="padding:8px; width:110px; text-align:center;">상향 밴드폭</th>
-                    <th style="padding:8px; width:110px; text-align:center;">하향 밴드폭</th>
-                    <th style="padding:8px; width:80px; text-align:center;">대역효율</th>
+                <tr style="background:#f1f5f9; color:#475569; border-bottom:1px solid #cbd5e1;">
+                    <th style="padding:8px; width:125px; text-align:center;">시간대 구분</th>
+                    <th style="padding:8px; width:65px; text-align:center;">신호주기</th>
+                    <th style="padding:8px; width:115px; text-align:center;">상향 밴드폭</th>
+                    <th style="padding:8px; width:115px; text-align:center;">하향 밴드폭</th>
+                    <th style="padding:8px; width:75px; text-align:center;">대역효율</th>
                     <th style="padding:8px; text-align:left;">시간대별 교통류 특성 및 실무 연동 운영방향</th>
                 </tr>
             </thead>
             <tbody>
-                <tr style="border-bottom:1px solid rgba(255,255,255,0.06);">
-                    <td style="padding:8px; text-align:center; font-weight:bold; color:#fbbf24; background:rgba(245,158,11,0.08);">
-                        출근 시간대<br/><span style="font-size:9.5px; color:#94a3b8;">(07:00~09:00)</span>
-                    </td>
-                    <td style="padding:8px; text-align:center; font-weight:bold; color:#f8fafc;">${cM}초</td>
-                    <td style="padding:8px; text-align:center; color:#34d399; font-weight:bold;">${bUpM}</td>
-                    <td style="padding:8px; text-align:center; color:#38bdf8;">${bDownM}</td>
-                    <td style="padding:8px; text-align:center; font-weight:bold; color:#fbbf24;">${effM}</td>
-                    <td style="padding:8px; color:#cbd5e1; line-height:1.5;">
-                        • 도심 진입 교통량 집중으로 인한 진입부 앞막힘 및 대기행렬 역류(Spillback) 방지<br/>
-                        • 전단 교차로 유입조절(Metering) 및 병목지점 동시종결 연동으로 유턴/좌회전 대기공간 확보<br/>
-                        • 도심 유입방향 진행파 우선 연동
-                    </td>
-                </tr>
-                <tr style="border-bottom:1px solid rgba(255,255,255,0.06);">
-                    <td style="padding:8px; text-align:center; font-weight:bold; color:#34d399; background:rgba(16,185,129,0.08);">
-                        낮 시간대<br/><span style="font-size:9.5px; color:#94a3b8;">(11:00~16:00)</span>
-                    </td>
-                    <td style="padding:8px; text-align:center; font-weight:bold; color:#f8fafc;">${cD}초</td>
-                    <td style="padding:8px; text-align:center; color:#34d399; font-weight:bold;">${bUpD}</td>
-                    <td style="padding:8px; text-align:center; color:#38bdf8; font-weight:bold;">${bDownD}</td>
-                    <td style="padding:8px; text-align:center; font-weight:bold; color:#fbbf24;">${effD}</td>
-                    <td style="padding:8px; color:#cbd5e1; line-height:1.5;">
-                        • 양방향 통행량 균등성 고려, 양방향 진행파(Two-Way) 대역폭 균등 배분<br/>
-                        • 신호주기 적정화(130~140초)로 밴드폭 극대화 및 비주방향/부도로 통행기회 보장<br/>
-                        • 상업지구 교차로 보행자 신호안전 여유시간 확보
-                    </td>
-                </tr>
-                <tr>
-                    <td style="padding:8px; text-align:center; font-weight:bold; color:#f87171; background:rgba(239,68,68,0.08);">
-                        퇴근 시간대<br/><span style="font-size:9.5px; color:#94a3b8;">(17:00~20:00)</span>
-                    </td>
-                    <td style="padding:8px; text-align:center; font-weight:bold; color:#f8fafc;">${cE}초</td>
-                    <td style="padding:8px; text-align:center; color:#34d399;">${bUpE}</td>
-                    <td style="padding:8px; text-align:center; color:#f43f5e; font-weight:bold;">${bDownE}</td>
-                    <td style="padding:8px; text-align:center; font-weight:bold; color:#fbbf24;">${effE}</td>
-                    <td style="padding:8px; color:#cbd5e1; line-height:1.5;">
-                        • 도심 탈출 방향 차량의 연속 무정차 주행 지원<br/>
-                        • 하류부 교차로 옵셋을 유출방향 주행속도(50km/h)와 일치시켜 대기행렬(Queue) 사전 흡수<br/>
-                        • 교차로 내 꼬리물기 차단을 위한 전적색 및 클리어런스 시간 적정 확보
-                    </td>
-                </tr>
+                ${rows}
             </tbody>
         </table>
     </div>`;
+}
+
+function generate3TimeSlotStrategyTableHtml(tsdMorning, tsdDay, tsdEvening) {
+    if (window.__allTimeSlotTSDList && window.__allTimeSlotTSDList.length > 0) {
+        return generateAllTimeSlotsStrategyTableHtml(window.__allTimeSlotTSDList);
+    }
+    return '';
 }
 
 // ── [신규 보조 4] 교차로별 신호시간(Split) 및 연동값(Offset) 정밀 매트릭스 HTML ──
