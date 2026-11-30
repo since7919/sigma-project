@@ -550,8 +550,8 @@ async function startAIGroupAnalysis() {
                 ${execSummaryHtml}
             </div>
 
-            <!-- 2. 연동구간 위치도 및 공간 기하구조 -->
-            <div class="report-section mb-25" style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:18px;">
+            <!-- 2. 연동구간 위치도 및 공간 기하구조 (PDF 인쇄 시 새 페이지에서 시작) -->
+            <div class="report-section page-break-before mb-25" style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:18px;">
                 <h3 style="margin-top:0; color:#38bdf8; font-size:16px; border-left:4px solid #38bdf8; padding-left:10px;">
                     2. 연동구간 위치도 및 공간 기하구조
                 </h3>
@@ -570,8 +570,8 @@ async function startAIGroupAnalysis() {
                 </div>
             </div>
 
-            <!-- 3. TOD 신호운영계획 및 24시간 신호주기 적정성 심층 분석 -->
-            <div class="report-section mb-25" style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:18px;">
+            <!-- 3. TOD 신호운영계획 및 24시간 신호주기 적정성 심층 분석 (PDF 인쇄 시 새 페이지에서 시작) -->
+            <div class="report-section page-break-before mb-25" style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:18px;">
                 <h3 style="margin-top:0; color:#38bdf8; font-size:16px; border-left:4px solid #38bdf8; padding-left:10px;">
                     3. TOD 신호운영계획 및 24시간 신호주기 적정성 심층 분석
                 </h3>
@@ -589,8 +589,8 @@ async function startAIGroupAnalysis() {
                 </div>
             </div>
 
-            <!-- 4. 시공도(TSD) 기반 연동체계 및 전 시간대별 진행파(Green Wave) 전수 분석 -->
-            <div class="report-section mb-25" style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:18px;">
+            <!-- 4. 시공도(TSD) 기반 연동체계 및 전 시간대별 진행파(Green Wave) 전수 분석 (PDF 인쇄 시 새 페이지에서 시작) -->
+            <div class="report-section page-break-before mb-25" style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:18px;">
                 <h3 style="margin-top:0; color:#38bdf8; font-size:16px; border-left:4px solid #38bdf8; padding-left:10px;">
                     4. 시공도(TSD) 기반 연동체계 및 전 시간대별 진행파(Green Wave) 전수 분석
                 </h3>
@@ -599,7 +599,7 @@ async function startAIGroupAnalysis() {
                 </div>
                 
                 ${allTimeSlotTSDList.map((item, idx) => `
-                <div style="margin-bottom:20px; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:12px 14px; box-shadow:0 1px 3px rgba(0,0,0,0.05); page-break-inside:avoid;">
+                <div style="margin-bottom:20px; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:12px 14px; box-shadow:0 1px 3px rgba(0,0,0,0.05); page-break-inside:avoid; break-inside:avoid;">
                     <div style="font-size:13px; font-weight:bold; color:#0f172a; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
                         <span>📈 ${idx + 1}) [${item.slotType}] ${item.timeRange} 연동 시공도</span>
                         <span style="font-size:11.5px; color:#0284c7; font-weight:bold;">신호주기: ${item.cycle}초 | 설계속도: 50 km/h</span>
@@ -619,8 +619,8 @@ async function startAIGroupAnalysis() {
                 ${timeSlotStrategyHtml}
             </div>
 
-            <!-- 5. 교차로별 신호시간(Split) 및 연동값(Offset) 정밀 매트릭스 -->
-            <div class="report-section mb-25" style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:18px;">
+            <!-- 5. 교차로별 신호시간(Split) 및 연동값(Offset) 정밀 매트릭스 (PDF 인쇄 시 새 페이지에서 시작) -->
+            <div class="report-section page-break-before mb-25" style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:18px;">
                 <h3 style="margin-top:0; color:#38bdf8; font-size:16px; border-left:4px solid #38bdf8; padding-left:10px;">
                     5. 교차로별 신호시간(Split) 및 연동값(Offset) 정밀 매트릭스
                 </h3>
@@ -635,8 +635,8 @@ async function startAIGroupAnalysis() {
                 </div>
             </div>
 
-            <!-- 6. 수석 신호운영분석관 종합 진단 소견 및 개선 권고 -->
-            <div class="report-section mb-25" style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:18px;">
+            <!-- 6. 수석 신호운영분석관 종합 진단 소견 및 개선 권고 (PDF 인쇄 시 새 페이지에서 시작) -->
+            <div class="report-section page-break-before mb-25" style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:18px;">
                 <h3 style="margin-top:0; color:#38bdf8; font-size:16px; border-left:4px solid #38bdf8; padding-left:10px;">
                     6. 수석 신호운영분석관 종합 진단 소견 및 개선 권고
                 </h3>
@@ -2194,10 +2194,33 @@ function openAIReportWindow(autoPrint = false) {
                     border: none !important;
                     box-shadow: none !important;
                 }
+                /* [사용자 요구 반영] 큰 번호(대단원)는 PDF 인쇄 시 무조건 새 페이지에서 시작 */
+                .page-break-before {
+                    page-break-before: always !important;
+                    break-before: page !important;
+                    margin-top: 24px !important;
+                }
                 .report-section {
+                    margin-bottom: 24px !important;
+                    padding: 16px !important;
                     page-break-inside: auto !important;
-                    margin-bottom: 16px !important;
-                    padding: 14px !important;
+                    break-inside: auto !important;
+                }
+                h1, h2, h3, h4 {
+                    page-break-after: avoid !important;
+                    break-after: avoid !important;
+                }
+                table, tr {
+                    page-break-inside: avoid !important;
+                    break-inside: avoid !important;
+                }
+                .ipd-card, .ipd-grid-container {
+                    page-break-inside: avoid !important;
+                    break-inside: avoid !important;
+                }
+                img, svg {
+                    page-break-inside: avoid !important;
+                    break-inside: avoid !important;
                 }
             }
         </style>
