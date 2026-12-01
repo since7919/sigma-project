@@ -328,6 +328,50 @@ function updateStatFilters() {
     }
 }
 
+function _syncChartPendingOverlay(canvasId, isPending) {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas || !canvas.parentElement) return;
+    let overlay = canvas.parentElement.querySelector('.stat-chart-pending-overlay');
+    if (isPending) {
+        if (!overlay) {
+            overlay = document.createElement('div');
+            overlay.className = 'stat-chart-pending-overlay';
+            overlay.style.cssText = 'position:absolute; inset:0; background:rgba(15,23,42,0.78); backdrop-filter:blur(2px); display:flex; align-items:center; justify-content:center; gap:8px; color:#38bdf8; font-size:12px; font-weight:700; border-radius:8px; z-index:3;';
+            overlay.innerHTML = '<span class="sigma-stat-spinner"></span><span>TOD 운영계획 연산 중...</span>';
+            canvas.parentElement.appendChild(overlay);
+        }
+        overlay.style.display = 'flex';
+    } else if (overlay) {
+        overlay.style.display = 'none';
+    }
+}
+
+function _syncStatsLoadingBanner(loadStatus) {
+    const isComputing = !!(loadStatus && loadStatus.active);
+    const hdrBadge = document.getElementById('stat-computing-header-badge');
+    const banner = document.getElementById('stat-computing-banner');
+    const msgEl = document.getElementById('stat-computing-msg');
+    const stepsEl = document.getElementById('stat-computing-steps');
+
+    if (hdrBadge) hdrBadge.style.display = isComputing ? 'inline-flex' : 'none';
+    if (banner) banner.style.display = isComputing ? 'flex' : 'none';
+    if (!isComputing) return;
+
+    if (msgEl && loadStatus.message) {
+        msgEl.textContent = loadStatus.message;
+    }
+    if (stepsEl) {
+        const pill = (label, done) => `<span style="padding:2px 7px; border-radius:999px; font-weight:700; ${done ? 'background:rgba(16,185,129,0.18); color:#34d399; border:1px solid rgba(16,185,129,0.35);' : 'background:rgba(56,189,248,0.12); color:#38bdf8; border:1px solid rgba(56,189,248,0.3);'}">${done ? '✓' : '⋯'} ${label}</span>`;
+        stepsEl.innerHTML = [
+            pill('교차로', loadStatus.stage !== 'inter'),
+            pill('그룹', !!loadStatus.groupsLoaded),
+            pill('신호맵', !!loadStatus.mapsLoaded),
+            pill('TOD계획', !!loadStatus.plansLoaded),
+            pill('운영통계', !!loadStatus.statsLoaded)
+        ].join('');
+    }
+}
+
 /* ══════════════════════════════════════════
  *  전체 통계 렌더링
  * ══════════════════════════════════════════ */
@@ -335,12 +379,24 @@ function renderStats() {
     console.log("[Stats] renderStats called");
     try {
         if (!STATE || !STATE.junctions) return;
+        const loadStatus = window.SIGMA_LOADING_STATUS || null;
+        const isBgComputing = !!(loadStatus && loadStatus.active);
+        const isPlanMapPending = !!(isBgComputing && (!loadStatus.mapsLoaded || !loadStatus.plansLoaded));
+        const isAssetPending = !!(isBgComputing && !loadStatus.statsLoaded);
+        _syncStatsLoadingBanner(loadStatus);
+
         // [추가] 필터 업데이트 (최초 로드 시나 데이터 변경 시 대응)
         updateStatFilters();
 
         let junctions = Object.values(STATE.junctions);
         if (junctions.length === 0) {
-            if (document.getElementById("stat-no-data")) document.getElementById("stat-no-data").style.display = "block";
+            const noDataEl = document.getElementById("stat-no-data");
+            if (noDataEl) {
+                noDataEl.style.display = "block";
+                noDataEl.innerHTML = isBgComputing
+                    ? `<div style="display:inline-flex; align-items:center; gap:8px; color:#38bdf8; font-weight:700; font-size:13px;"><span class="sigma-stat-spinner"></span> 데이터를 불러와 통계를 연산 중입니다...</div>`
+                    : "데이터를 먼저 불러와주세요.";
+            }
             if (document.getElementById("stat-content")) document.getElementById("stat-content").style.display = "none";
             return;
         }
@@ -466,19 +522,26 @@ function renderStats() {
         statRows.push({ cells });
     }
 
-    SigmaUI.renderTable('stat-cycle-avg-container', {
-        tableId: 'stat-cycle-avg-table',
-        className: 'sigma-table',
-        style: 'font-size: 11px; table-layout: fixed; width: 1100px; min-width: 1100px;',
-        head: [
-            { label: '구분', style: 'width:80px; padding: 6px 4px; white-space: nowrap; text-align: center; background: rgba(30,39,46,0.8);' },
-            ...Array.from({ length: 24 }, (_, i) => ({ 
-                label: i + '시', 
-                style: 'width:42px; padding: 6px 0; white-space: nowrap; text-align: center; background: rgba(30,39,46,0.5);' 
-            }))
-        ],
-        rows: statRows
-    });
+    if (isPlanMapPending) {
+        const avgCon = document.getElementById('stat-cycle-avg-container');
+        if (avgCon) {
+            avgCon.innerHTML = `<div style="padding:24px; text-align:center; color:#38bdf8; font-size:12px; font-weight:700;"><span class="sigma-stat-spinner" style="margin-right:6px;"></span>TOD 운영계획을 수신하여 시간대별 평균 주기를 연산 중입니다...</div>`;
+        }
+    } else {
+        SigmaUI.renderTable('stat-cycle-avg-container', {
+            tableId: 'stat-cycle-avg-table',
+            className: 'sigma-table',
+            style: 'font-size: 11px; table-layout: fixed; width: 1100px; min-width: 1100px;',
+            head: [
+                { label: '구분', style: 'width:80px; padding: 6px 4px; white-space: nowrap; text-align: center; background: rgba(30,39,46,0.8);' },
+                ...Array.from({ length: 24 }, (_, i) => ({ 
+                    label: i + '시', 
+                    style: 'width:42px; padding: 6px 0; white-space: nowrap; text-align: center; background: rgba(30,39,46,0.5);' 
+                }))
+            ],
+            rows: statRows
+        });
+    }
 
     // 2. 주기 분포 계산
     const selectedHour = parseInt(document.getElementById('stat-hour-select')?.value) || 12;
@@ -525,6 +588,9 @@ function renderStats() {
         labels: Array(24).fill(0).map((_, i) => i + '시'),
         datasets: lineDatasets
     }, { yMin: 0, yStep: 10, legend: { display: selectedDayIndices.length > 1 } });
+
+    _syncChartPendingOverlay('chart-cycle-dist', isPlanMapPending);
+    _syncChartPendingOverlay('chart-hourly-avg', isPlanMapPending);
 
     // 4. 지표 계산
     let totalMovs = 0, totalPhases = 0, validIntegrityCount = 0, totalIntegrityCount = 0, offsetDev = 0;
@@ -670,19 +736,22 @@ function renderStats() {
         return token;
     };
 
-    const renderGroup = (title, items, color, prefix) => `
+    const renderGroup = (title, items, color, prefix, pending = false) => `
         <div style="margin-bottom:12px;">
             <div style="font-size:11px; color:${color}; font-weight:bold; margin-bottom:6px; border-bottom:2px solid ${color}33; padding-bottom:2px;">${title}</div>
             <div style="display:grid; grid-template-columns: 1fr 1fr; column-gap: 15px;">
                 ${items.map(item => {
                     const token = registerAssetMeta(`${prefix}:${item.label}`, item.label, color, title);
                     const cnt = counts[item.label] || 0;
+                    const valHtml = pending
+                        ? `<span style="color:#38bdf8; font-size:10px; font-weight:700; margin-left:8px; white-space:nowrap;">연산중...</span>`
+                        : `<span style="font-weight:bold; color:${cnt > 0 ? '#fff' : '#64748b'}; font-size:11px; margin-left:8px; white-space:nowrap;">${cnt}<small style="font-weight:normal; color:#666; font-size:9.5px; margin-left:2px;">개 ▸</small></span>`;
                     return `
-                    <div onclick="if(typeof showAssetListDetail==='function') showAssetListDetail('${token}')" title="클릭하여 '${item.label}' 해당 교차로 목록 보기"
-                         style="display:flex; justify-content:space-between; border-bottom:1px solid rgba(255,255,255,0.04); padding:4px 4px; align-items:center; cursor:pointer; border-radius:3px; transition:background 0.15s;"
-                         onmouseover="this.style.background='rgba(255,255,255,0.06)'" onmouseout="this.style.background='transparent'">
+                    <div ${pending ? '' : `onclick="if(typeof showAssetListDetail==='function') showAssetListDetail('${token}')"`} title="${pending ? '통계 데이터 연산 중입니다' : `클릭하여 '${item.label}' 해당 교차로 목록 보기`}"
+                         style="display:flex; justify-content:space-between; border-bottom:1px solid rgba(255,255,255,0.04); padding:4px 4px; align-items:center; cursor:${pending ? 'wait' : 'pointer'}; border-radius:3px; transition:background 0.15s;"
+                         ${pending ? '' : `onmouseover="this.style.background='rgba(255,255,255,0.06)'" onmouseout="this.style.background='transparent'"`}>
                         <span style="color:#bbb; font-size:10.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${item.label}">${item.label}</span>
-                        <span style="font-weight:bold; color:${cnt > 0 ? '#fff' : '#64748b'}; font-size:11px; margin-left:8px; white-space:nowrap;">${cnt}<small style="font-weight:normal; color:#666; font-size:9.5px; margin-left:2px;">개 ▸</small></span>
+                        ${valHtml}
                     </div>`;
                 }).join('')}
             </div>
@@ -712,8 +781,8 @@ function renderStats() {
     };
 
     document.getElementById('stat-op-summary').innerHTML = `
-        ${renderGroup('🏗️ 도로시설 (Road Facilities)', summaryData.facilities, '#00d4ff', 'fac')}
-        ${renderGroup('🚦 신호운영 (Signal Operations)', summaryData.operations, '#2ecc71', 'op')}
+        ${renderGroup('🏗️ 도로시설 (Road Facilities)', summaryData.facilities, '#00d4ff', 'fac', isAssetPending)}
+        ${renderGroup('🚦 신호운영 (Signal Operations)', summaryData.operations, '#2ecc71', 'op', isAssetPending)}
         ${renderControllerSummary(controllerCounts)}
     `;
 
@@ -1637,12 +1706,23 @@ function renderAdvancedInsights(junctions, noRender = false) {
     window.LATEST_INSIGHT_DYNAMIC.validIntegrityCount = validIntegrityCount;
     window.LATEST_INSIGHT_DYNAMIC.totalIntegrityCount = totalIntegrityCount;
 
-    const InsightBox = (id, title, mainVal, subText, desc, icon, color) => {
+    const loadStatus = window.SIGMA_LOADING_STATUS || null;
+    const isBgComputing = !!(loadStatus && loadStatus.active);
+    const isPlanMapPending = !!(isBgComputing && (!loadStatus.mapsLoaded || !loadStatus.plansLoaded));
+    const isAssetPending = !!(isBgComputing && !loadStatus.statsLoaded);
+
+    const InsightBox = (id, title, mainVal, subText, desc, icon, color, isPending = false) => {
         const randomDelay = -(Math.random() * 12).toFixed(1);
+        const displayMain = isPending
+            ? `<span style="font-size:15px; font-weight:800; color:#38bdf8; display:inline-flex; align-items:center; gap:6px;"><span class="sigma-stat-spinner"></span> 연산 중...</span>`
+            : mainVal;
+        const displaySub = isPending ? '' : subText;
+        const displayDesc = isPending ? '신호/운영 데이터를 불러와 통계를 연산 중입니다...' : desc;
+        const clickable = id && !isPending;
         return `
-        <div class="sigma-panel insight-box" ${id ? `onclick="showInsightDetail('${id}')"` : ''}
-             style="cursor: ${id ? 'pointer' : 'default'}; --box-color: ${color}; padding: 15px; margin: 0; background: rgba(0,0,0,0.3); border-left: 3px solid ${color}; border-radius: 4px; transition: background 0.2s, transform 0.15s;"
-             ${id ? `onmouseover="this.style.background='rgba(255,255,255,0.06)'" onmouseout="this.style.background='rgba(0,0,0,0.3)'"` : ''}>
+        <div class="sigma-panel insight-box" ${clickable ? `onclick="showInsightDetail('${id}')"` : ''}
+             style="cursor: ${clickable ? 'pointer' : (isPending ? 'wait' : 'default')}; --box-color: ${color}; padding: 15px; margin: 0; background: rgba(0,0,0,0.3); border-left: 3px solid ${color}; border-radius: 4px; transition: background 0.2s, transform 0.15s;"
+             ${clickable ? `onmouseover="this.style.background='rgba(255,255,255,0.06)'" onmouseout="this.style.background='rgba(0,0,0,0.3)'"` : ''}>
             
             <div class="insight-content">
                 <div class="flex-row gap-10 align-center mb-8" style="justify-content: space-between;">
@@ -1650,14 +1730,14 @@ function renderAdvancedInsights(junctions, noRender = false) {
                         <span class="insight-icon" style="font-size: 20px; animation-delay: ${randomDelay}s;">${icon}</span>
                         <span class="fs-12 fw-800 text-white">${title}</span>
                     </div>
-                    ${id ? `<span style="font-size:10px; color:#94a3b8; background:rgba(255,255,255,0.06); padding:2px 6px; border-radius:4px; white-space:nowrap;">목록 ▸</span>` : ''}
+                    ${clickable ? `<span style="font-size:10px; color:#94a3b8; background:rgba(255,255,255,0.06); padding:2px 6px; border-radius:4px; white-space:nowrap;">목록 ▸</span>` : (isPending ? `<span style="font-size:10px; color:#38bdf8; background:rgba(56,189,248,0.12); padding:2px 6px; border-radius:4px; white-space:nowrap;">연산중</span>` : '')}
                 </div>
                 <div class="flex-row gap-8 align-end mb-8">
-                    <span class="fw-900" style="font-size: 24px; color: ${color}; line-height: 1;">${mainVal}</span>
-                    <span class="fs-11 text-dim" style="line-height: 1.4;">${subText}</span>
+                    <span class="fw-900" style="font-size: 24px; color: ${color}; line-height: 1;">${displayMain}</span>
+                    <span class="fs-11 text-dim" style="line-height: 1.4;">${displaySub}</span>
                 </div>
                 <div class="fs-11 flex-row-between" style="color: #999; line-height: 1.4;">
-                    <span style="flex:1;">${desc}</span>
+                    <span style="flex:1;">${displayDesc}</span>
                 </div>
             </div>
         </div>
@@ -1675,9 +1755,9 @@ function renderAdvancedInsights(junctions, noRender = false) {
     html += InsightBox("basic_yeondeung", "연등 교차로 수", `${yeondeungCount.toLocaleString()}개소`, `(${pct(yeondeungCount)}%)`, "교차로에 제어기가 없이 다른 교차로의 제어기와 연결되어 있는 교차로를 의미해", "🔗", "#f1c40f");
     html += `</div>`;
     html += `<div class="grid-3col gap-15 mb-25">`;
-    html += InsightBox("macro_avg_cycle", "평균 신호주기", `${avgCycle}초`, "", "전체 교차로의 평균 신호주기", "⏳", "#e67e22");
-    html += InsightBox("macro_max_cycle", "최대 신호주기", `${maxCycle}초`, "", "네트워크 내 가장 긴 신호주기", "📈", "#d35400");
-    html += InsightBox("macro_cycle", "최빈 신호주기", `${baseCycle}초`, `(점유율 ${baseCycleRate}%)`, "가장 많이 사용되는 신호주기 최빈값", "⏱️", "#f39c12");
+    html += InsightBox("macro_avg_cycle", "평균 신호주기", `${avgCycle}초`, "", "전체 교차로의 평균 신호주기", "⏳", "#e67e22", isPlanMapPending);
+    html += InsightBox("macro_max_cycle", "최대 신호주기", `${maxCycle}초`, "", "네트워크 내 가장 긴 신호주기", "📈", "#d35400", isPlanMapPending);
+    html += InsightBox("macro_cycle", "최빈 신호주기", `${baseCycle}초`, `(점유율 ${baseCycleRate}%)`, "가장 많이 사용되는 신호주기 최빈값", "⏱️", "#f39c12", isPlanMapPending);
     html += `</div>`;
 
     // 3. 카테고리 2: 연동 및 현시
@@ -1690,9 +1770,9 @@ function renderAdvancedInsights(junctions, noRender = false) {
     html += InsightBox("macro_max_scale", "최대 연동축 규모", `${maxGroupScale}개`, "(단일 그룹 최대 교차로 수)", "가장 길게 끊기지 않고 연동되는 거대 간선도로의 규모", "🛣️", "#e74c3c");
     html += `</div>`;
     html += `<div class="grid-3col gap-15 mb-25">`;
-    html += InsightBox("micro_high_cycle", "과포화 운영 (고주기)", `${highCycleCount}개소`, `(네트워크 내 ${highCycleRatio}%)`, "최대 주기 180초 초과 운영 교차로", "🚨", "#e74c3c");
+    html += InsightBox("micro_high_cycle", "과포화 운영 (고주기)", `${highCycleCount}개소`, `(네트워크 내 ${highCycleRatio}%)`, "최대 주기 180초 초과 운영 교차로", "🚨", "#e74c3c", isPlanMapPending);
     html += InsightBox("micro_flash", "심야 점멸 운영", `${flashOpCount}개소`, `(네트워크 내 ${flashOpRatio}%)`, "심야 시간대 황색/적색 점멸 운영 비율", "🌙", "#f1c40f");
-    html += InsightBox("micro_balance", "A/B링 길이 무결성", `${finalBalance}%`, "듀얼 링(Dual-Ring) 분할 합계 일치율", "시간 계획 상의 물리적/구조적 오류 부재 비율", "⚖️", "#8e44ad");
+    html += InsightBox("micro_balance", "A/B링 길이 무결성", `${finalBalance}%`, "듀얼 링(Dual-Ring) 분할 합계 일치율", "시간 계획 상의 물리적/구조적 오류 부재 비율", "⚖️", "#8e44ad", isPlanMapPending);
     html += `</div>`;
     
     // 4. 신규 카테고리: 이동류 및 운영 특성
@@ -1700,14 +1780,14 @@ function renderAdvancedInsights(junctions, noRender = false) {
         <span style="color: #f39c12; font-size: 13px; font-weight: 700;">🚥 이동류 및 운영 특성 (Movements & Features)</span>
     </div>`;
     html += `<div class="grid-3col gap-15 mb-15">`;
-    html += InsightBox("move_left_prot", "보호 좌회전", `${cntLeftProt.toLocaleString()}개소`, `(${pct(cntLeftProt)}%)`, "좌회전 전용 화살표 신호 적용", "⬅️", "#2ecc71");
-    html += InsightBox("move_left_unprot", "비보호 좌회전", `${cntLeftUnprot.toLocaleString()}개소`, `(${pct(cntLeftUnprot)}%)`, "녹색(직진) 신호 시 비보호 좌회전 허용", "⚠️", "#f1c40f");
-    html += InsightBox("move_pplt", "PPLT (보호+비보호)", `${cntPplt.toLocaleString()}개소`, `(${pct(cntPplt)}%)`, "좌회전 신호와 직진 시 비보호 좌회전 동시 허용", "🔄", "#e67e22");
+    html += InsightBox("move_left_prot", "보호 좌회전", `${cntLeftProt.toLocaleString()}개소`, `(${pct(cntLeftProt)}%)`, "좌회전 전용 화살표 신호 적용", "⬅️", "#2ecc71", isPlanMapPending);
+    html += InsightBox("move_left_unprot", "비보호 좌회전", `${cntLeftUnprot.toLocaleString()}개소`, `(${pct(cntLeftUnprot)}%)`, "녹색(직진) 신호 시 비보호 좌회전 허용", "⚠️", "#f1c40f", isPlanMapPending);
+    html += InsightBox("move_pplt", "PPLT (보호+비보호)", `${cntPplt.toLocaleString()}개소`, `(${pct(cntPplt)}%)`, "좌회전 신호와 직진 시 비보호 좌회전 동시 허용", "🔄", "#e67e22", isPlanMapPending);
     html += `</div>`;
     html += `<div class="grid-3col gap-15 mb-25">`;
-    html += InsightBox("move_diagonal", "대각선 횡단보도", `${cntDiagonal.toLocaleString()}개소`, `(${pct(cntDiagonal)}%)`, "모든 차량 신호 적색 시 전 방향 동시 보행", "✖️", "#9b59b6");
-    html += InsightBox("move_right_sig", "우회전 전용신호", `${cntRightSig.toLocaleString()}개소`, `(${pct(cntRightSig)}%)`, "우회전 전용 삼색/사색 신호등 설치 운영", "➡️", "#e74c3c");
-    html += InsightBox("move_lpi", "LPI (보행조기출발)", `${cntLpi.toLocaleString()}개소`, `(${pct(cntLpi)}%)`, "보행신호를 차량신호보다 3~7초 먼저 부여", "🚶", "#3498db");
+    html += InsightBox("move_diagonal", "대각선 횡단보도", `${cntDiagonal.toLocaleString()}개소`, `(${pct(cntDiagonal)}%)`, "모든 차량 신호 적색 시 전 방향 동시 보행", "✖️", "#9b59b6", isPlanMapPending);
+    html += InsightBox("move_right_sig", "우회전 전용신호", `${cntRightSig.toLocaleString()}개소`, `(${pct(cntRightSig)}%)`, "우회전 전용 삼색/사색 신호등 설치 운영", "➡️", "#e74c3c", isPlanMapPending);
+    html += InsightBox("move_lpi", "LPI (보행조기출발)", `${cntLpi.toLocaleString()}개소`, `(${pct(cntLpi)}%)`, "보행신호를 차량신호보다 3~7초 먼저 부여", "🚶", "#3498db", isAssetPending);
     html += `</div>`;
 
     // 4. 카테고리 3: 보행, 소거시간 및 특수
@@ -1715,8 +1795,8 @@ function renderAdvancedInsights(junctions, noRender = false) {
         <span style="color: #e74c3c; font-size: 13px; font-weight: 700;">🚶 보행, 황색시간 및 특수 (Pedestrian & Clearance)</span>
     </div>`;
     html += `<div class="grid-2col gap-15 mb-25">`;
-    html += InsightBox("micro_ped", "평균 보행자 지체 (LOS)", `${avgPedWait}초 (LOS ${pedLos})`, `최악 교차로: ${maxPedWaitTime.toFixed(1)}초`, "도로용량편람(KHCM) 기준 보행자 평균 지체시간", "🚶", "#f1c40f");
-    html += InsightBox("micro_clearance", "황색시간 이상치", `${shortYellowCount}건`, `(< 3초 또는 ≥ 6초)`, "규정(3~5초)을 벗어난 비정상적 황색신호 교차로 건수", "⚠️", "#e67e22");
+    html += InsightBox("micro_ped", "평균 보행자 지체 (LOS)", `${avgPedWait}초 (LOS ${pedLos})`, `최악 교차로: ${maxPedWaitTime.toFixed(1)}초`, "도로용량편람(KHCM) 기준 보행자 평균 지체시간", "🚶", "#f1c40f", isPlanMapPending);
+    html += InsightBox("micro_clearance", "황색시간 이상치", `${shortYellowCount}건`, `(< 3초 또는 ≥ 6초)`, "규정(3~5초)을 벗어난 비정상적 황색신호 교차로 건수", "⚠️", "#e67e22", isPlanMapPending);
 
     html += `</div>`;
 

@@ -16,6 +16,18 @@ async function autoLoadFiles() {
     window.SIGMA_LOAD_SESSION_ID = (window.SIGMA_LOAD_SESSION_ID || 0) + 1;
     const currentSessionId = window.SIGMA_LOAD_SESSION_ID;
 
+    window.SIGMA_LOADING_STATUS = {
+        sessionId: currentSessionId,
+        active: true,
+        stage: 'inter',
+        message: '교차로 네트워크 데이터 수신 및 통계 연산 준비 중...',
+        groupsLoaded: false,
+        mapsLoaded: false,
+        plansLoaded: false,
+        statsLoaded: false
+    };
+    if (typeof renderStats === 'function') renderStats();
+
     // Mini-game auto-start removed
     console.log(`SIGMA - Starting Auto-load sequence (Session #${currentSessionId}, Verified Regional Path)...`);
     const t0 = performance.now();
@@ -170,6 +182,10 @@ async function autoLoadFiles() {
         }
     }
 
+    if (window.SIGMA_LOAD_SESSION_ID === currentSessionId && window.SIGMA_LOADING_STATUS) {
+        window.SIGMA_LOADING_STATUS.stage = 'background';
+        window.SIGMA_LOADING_STATUS.message = '그룹·신호맵·TOD 운영계획·접근로 통계 동기화 및 연산 중...';
+    }
     if (typeof updateCurrentRegionLabel === 'function') updateCurrentRegionLabel(regionCode);
     if (typeof refreshDBStats === 'function') refreshDBStats();
     if (typeof renderHomeDashboard === 'function') renderHomeDashboard();
@@ -195,6 +211,11 @@ async function autoLoadFiles() {
 
             // 1) 그룹 정보 및 연동선
             await fetchAndProcess(`/api/sim/data?file=db_${regionCode}_groups.csv`, 'groups', typeof processGroupCSV === 'function' ? processGroupCSV : null, '그룹정보 마스터', true);
+            if (window.SIGMA_LOAD_SESSION_ID !== currentSessionId) return;
+            if (window.SIGMA_LOADING_STATUS) {
+                window.SIGMA_LOADING_STATUS.groupsLoaded = true;
+                window.SIGMA_LOADING_STATUS.message = '신호맵 및 TOD 운영계획 데이터 수신·연산 중...';
+            }
             if (typeof renderStats === 'function') renderStats();
             
             // 2) 행정경계 & 연동구간
@@ -207,7 +228,18 @@ async function autoLoadFiles() {
             // 3) 대용량 신호맵 및 TOD 운영계획 백그라운드 스트리밍
             await fetchAndProcess(`/api/sim/data?file=db_${regionCode}_signal_maps.csv`, 'maps', typeof processSignalMapCSV === 'function' ? processSignalMapCSV : null, '신호맵데이터');
             if (window.SIGMA_LOAD_SESSION_ID !== currentSessionId) return;
+            if (window.SIGMA_LOADING_STATUS) {
+                window.SIGMA_LOADING_STATUS.mapsLoaded = true;
+                window.SIGMA_LOADING_STATUS.message = 'TOD 운영계획 주기 및 연동 통계 연산 중...';
+            }
+            if (typeof renderStats === 'function') renderStats();
+
             await fetchAndProcess(`/api/sim/data?file=db_${regionCode}_tod_plans.csv`, 'plans', typeof processTodPlanCSV === 'function' ? processTodPlanCSV : null, '운영계획');
+            if (window.SIGMA_LOAD_SESSION_ID !== currentSessionId) return;
+            if (window.SIGMA_LOADING_STATUS) {
+                window.SIGMA_LOADING_STATUS.plansLoaded = true;
+                window.SIGMA_LOADING_STATUS.message = '접근로 통계 및 시설·운영현황 연산 중...';
+            }
 
             // 전 교차로 세부 플래그 설정
             Object.values(STATE.junctions).forEach(j => {
@@ -220,15 +252,32 @@ async function autoLoadFiles() {
                 fetchAndProcess(`/api/sim/data?file=db_${regionCode}_stats.csv`, 'stats', typeof _loadStatsCsv === 'function' ? _loadStatsCsv : null, '접근로 통계'),
                 fetchAndProcess(`/api/sim/data?file=db_${regionCode}_yearbook.csv`, 'yearbook', typeof processCivilCSV === 'function' ? processCivilCSV : null, '신호운영연보')
             ]);
+            if (window.SIGMA_LOAD_SESSION_ID !== currentSessionId) return;
+            if (window.SIGMA_LOADING_STATUS) {
+                window.SIGMA_LOADING_STATUS.statsLoaded = true;
+            }
 
             const tEnd = performance.now();
             console.log(`[Perf] Phase 2: All background datasets fully synced in ${(tEnd-t0).toFixed(1)}ms`);
 
             if (typeof refreshDBStats === 'function') refreshDBStats();
-            if (typeof renderStats === 'function') renderStats();
             if (typeof renderHomeDashboard === 'function') renderHomeDashboard();
         } catch (bgErr) {
             console.warn('[Auto-load] Background streaming warning:', bgErr);
+        } finally {
+            if (window.SIGMA_LOAD_SESSION_ID === currentSessionId) {
+                window.SIGMA_LOADING_STATUS = {
+                    sessionId: currentSessionId,
+                    active: false,
+                    stage: 'done',
+                    message: '',
+                    groupsLoaded: true,
+                    mapsLoaded: true,
+                    plansLoaded: true,
+                    statsLoaded: true
+                };
+                if (typeof renderStats === 'function') renderStats();
+            }
         }
     })();
 }
