@@ -608,39 +608,83 @@ function renderStats() {
 
     const counts = {};
     const controllerCounts = {};
+    const assetLists = {};
+    const makeAssetEntry = (j, detailText) => ({
+        id: j.id,
+        name: j.name || j.id,
+        group: j.group && j.group !== 0 && j.group !== '0' ? String(j.group) : '-',
+        office: j.office || '-',
+        police: j.police || '-',
+        detail: detailText || (j.controller || '-')
+    });
+
     junctions.forEach(j => {
         const stats = j.opStats || [];
         
         if (j.controller) {
             const c = (j.controller || "").trim();
-            if (c) controllerCounts[c] = (controllerCounts[c] || 0) + 1;
+            if (c) {
+                controllerCounts[c] = (controllerCounts[c] || 0) + 1;
+                const ctrlKey = `ctrl:${c}`;
+                if (!assetLists[ctrlKey]) assetLists[ctrlKey] = [];
+                assetLists[ctrlKey].push(makeAssetEntry(j, c));
+            }
         }
 
         // 단일로 판정 (접근로 2개 활성화)
         const activeApproachCount = [...(j.movA || []), ...(j.movB || [])].filter(m => m > 0).length;
         const isSingleRoad = (activeApproachCount === 2);
 
-        [...summaryData.facilities, ...summaryData.operations].forEach(item => {
+        summaryData.facilities.forEach(item => {
             if (!counts[item.label]) counts[item.label] = 0;
-            
-            if (item.key === 'form_2') {
-                if (isSingleRoad) counts[item.label]++;
-            } else if (item.id !== undefined && stats[item.id]) {
+            const matched = item.key === 'form_2' ? isSingleRoad : (item.id !== undefined && !!stats[item.id]);
+            if (matched) {
                 counts[item.label]++;
+                const key = `fac:${item.label}`;
+                if (!assetLists[key]) assetLists[key] = [];
+                assetLists[key].push(makeAssetEntry(j, item.label));
+            }
+        });
+
+        summaryData.operations.forEach(item => {
+            if (!counts[item.label]) counts[item.label] = 0;
+            if (item.id !== undefined && stats[item.id]) {
+                counts[item.label]++;
+                const key = `op:${item.label}`;
+                if (!assetLists[key]) assetLists[key] = [];
+                assetLists[key].push(makeAssetEntry(j, item.label));
             }
         });
     });
 
-    const renderGroup = (title, items, color) => `
+    window.LATEST_ASSET_LISTS = {};
+    let assetKeyIdx = 0;
+    const registerAssetMeta = (key, title, color, categoryLabel) => {
+        const token = `asset_${assetKeyIdx++}`;
+        window.LATEST_ASSET_LISTS[token] = {
+            title,
+            category: categoryLabel,
+            color,
+            items: assetLists[key] || []
+        };
+        return token;
+    };
+
+    const renderGroup = (title, items, color, prefix) => `
         <div style="margin-bottom:12px;">
             <div style="font-size:11px; color:${color}; font-weight:bold; margin-bottom:6px; border-bottom:2px solid ${color}33; padding-bottom:2px;">${title}</div>
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:x 15px;">
-                ${items.map(item => `
-                    <div style="display:flex; justify-content:space-between; border-bottom:1px solid rgba(255,255,255,0.03); padding:3px 0; align-items:center;">
+            <div style="display:grid; grid-template-columns: 1fr 1fr; column-gap: 15px;">
+                ${items.map(item => {
+                    const token = registerAssetMeta(`${prefix}:${item.label}`, item.label, color, title);
+                    const cnt = counts[item.label] || 0;
+                    return `
+                    <div onclick="if(typeof showAssetListDetail==='function') showAssetListDetail('${token}')" title="클릭하여 '${item.label}' 해당 교차로 목록 보기"
+                         style="display:flex; justify-content:space-between; border-bottom:1px solid rgba(255,255,255,0.04); padding:4px 4px; align-items:center; cursor:pointer; border-radius:3px; transition:background 0.15s;"
+                         onmouseover="this.style.background='rgba(255,255,255,0.06)'" onmouseout="this.style.background='transparent'">
                         <span style="color:#bbb; font-size:10.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${item.label}">${item.label}</span>
-                        <span style="font-weight:bold; color:#fff; font-size:11px; margin-left:8px;">${counts[item.label] || 0}<small style="font-weight:normal; color:#666; font-size:9.5px; margin-left:2px;">개</small></span>
-                    </div>
-                `).join('')}
+                        <span style="font-weight:bold; color:${cnt > 0 ? '#fff' : '#64748b'}; font-size:11px; margin-left:8px; white-space:nowrap;">${cnt}<small style="font-weight:normal; color:#666; font-size:9.5px; margin-left:2px;">개 ▸</small></span>
+                    </div>`;
+                }).join('')}
             </div>
         </div>
     `;
@@ -651,21 +695,25 @@ function renderStats() {
         return `
             <div style="margin-bottom:10px;">
                 <div style="font-size:11px; color:#3498db; font-weight:bold; margin-bottom:6px; border-bottom:2px solid rgba(52,152,219,0.2); padding-bottom:2px;">🤖 제어기 현황 (Controllers)</div>
-                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:x 15px;">
-                    ${items.map(([label, count]) => `
-                        <div style="display:flex; justify-content:space-between; border-bottom:1px solid rgba(255,255,255,0.03); padding:3px 0;">
+                <div style="display:grid; grid-template-columns: 1fr 1fr; column-gap: 15px;">
+                    ${items.map(([label, count]) => {
+                        const token = registerAssetMeta(`ctrl:${label}`, `제어기: ${label}`, '#3498db', '🤖 제어기 현황 (Controllers)');
+                        return `
+                        <div onclick="if(typeof showAssetListDetail==='function') showAssetListDetail('${token}')" title="클릭하여 '${label}' 제어기 교차로 목록 보기"
+                             style="display:flex; justify-content:space-between; border-bottom:1px solid rgba(255,255,255,0.04); padding:4px 4px; cursor:pointer; border-radius:3px; transition:background 0.15s;"
+                             onmouseover="this.style.background='rgba(255,255,255,0.06)'" onmouseout="this.style.background='transparent'">
                             <span style="color:#bbb; font-size:10.5px;">${label}</span>
-                            <span style="font-weight:bold; color:#fff; font-size:11px;">${count}<small style="font-weight:normal; color:#666; font-size:9.5px; margin-left:2px;">개</small></span>
-                        </div>
-                    `).join('')}
+                            <span style="font-weight:bold; color:#fff; font-size:11px; white-space:nowrap;">${count}<small style="font-weight:normal; color:#666; font-size:9.5px; margin-left:2px;">개 ▸</small></span>
+                        </div>`;
+                    }).join('')}
                 </div>
             </div>
         `;
     };
 
     document.getElementById('stat-op-summary').innerHTML = `
-        ${renderGroup('🏗️ 도로시설 (Road Facilities)', summaryData.facilities, '#00d4ff')}
-        ${renderGroup('🚦 신호운영 (Signal Operations)', summaryData.operations, '#2ecc71')}
+        ${renderGroup('🏗️ 도로시설 (Road Facilities)', summaryData.facilities, '#00d4ff', 'fac')}
+        ${renderGroup('🚦 신호운영 (Signal Operations)', summaryData.operations, '#2ecc71', 'op')}
         ${renderControllerSummary(controllerCounts)}
     `;
 
@@ -1104,15 +1152,54 @@ function renderAdvancedInsights(junctions, noRender = false) {
     // 거시 지표
     let coordinatedJunctions = 0;
     const groupCounts = {};
+    const groupMembersMap = {};
     const cycleCounts = {};
     const junctionMaxCycles = [];
+
+    // [신규] 통계별 해당 교차로/그룹 전체 목록 수집기 (!noRender일 때만 대시보드 전역에 반영)
+    const makeListItem = (j, detail, sortVal = 0) => ({
+        id: j.id,
+        name: j.name || j.id,
+        group: j.group && j.group !== 0 && j.group !== '0' ? String(j.group) : '-',
+        office: j.office || '-',
+        police: j.police || '-',
+        detail: detail || '-',
+        sortVal
+    });
+    const insightLists = !noRender ? {
+        basic_total: [],
+        basic_yeondeung: [],
+        macro_avg_cycle: [],
+        macro_max_cycle: [],
+        macro_cycle: [],
+        macro_coord: [],
+        macro_scale: [],
+        macro_max_scale: [],
+        micro_high_cycle: [],
+        micro_flash: [],
+        micro_balance: [],
+        micro_balance_intact: [],
+        move_left_prot: [],
+        move_left_unprot: [],
+        move_pplt: [],
+        move_diagonal: [],
+        move_right_sig: [],
+        move_lpi: [],
+        micro_ped: [],
+        micro_clearance: []
+    } : null;
+    const junctionCycleTracks = !noRender ? [] : null;
 
     // 기본 지표 (이전의 stat-summary-grid 대체용)
     let activePlansCount = 0, yeondeungCount = 0;
     let validIntegrityCount = 0, totalIntegrityCount = 0;
 
     junctions.forEach(j => {
-        if (j.name && j.name.includes("연등")) yeondeungCount++;
+        if (insightLists) insightLists.basic_total.push(makeListItem(j, j.controller || '표준형'));
+        if (j.name && j.name.includes("연등")) {
+            yeondeungCount++;
+            if (insightLists) insightLists.basic_yeondeung.push(makeListItem(j, j.group && j.group !== 0 && j.group !== '0' ? `그룹 ${j.group}` : '단독 연등'));
+        }
         let hasValidPlan = false;
         if (j.dayPlans && j.dayPlans[0]) {
             hasValidPlan = j.dayPlans[0].some(dp => dp && dp.splitA && dp.splitA.some(v => v > 0));
@@ -1126,6 +1213,8 @@ function renderAdvancedInsights(junctions, noRender = false) {
 
         if (j.group && j.group !== 0 && j.group !== '0') {
             groupCounts[j.group] = (groupCounts[j.group] || 0) + 1;
+            if (!groupMembersMap[j.group]) groupMembersMap[j.group] = [];
+            groupMembersMap[j.group].push(j);
         }
 
         const sm = j.signalMaps && j.signalMaps[0] ? j.signalMaps[0] : null;
@@ -1140,6 +1229,7 @@ function renderAdvancedInsights(junctions, noRender = false) {
         let aStr = [];
         let hasAnomaly = false;
         let sumAWorst = 0, sumBWorst = 0;
+        const jCycleSet = !noRender ? new Set() : null;
 
         if (sched && hasValidPlan && sm) {
             for (let h of window.STAT_VALID_HOURS) {
@@ -1148,6 +1238,7 @@ function renderAdvancedInsights(junctions, noRender = false) {
                 const activeSched = sched[activeIdx];
                 if (activeSched && activeSched.cycle > 0) {
                     cycleCounts[activeSched.cycle] = (cycleCounts[activeSched.cycle] || 0) + 1;
+                    if (jCycleSet) jCycleSet.add(Number(activeSched.cycle));
                     if (Number(activeSched.cycle) > maxCycleForJ) maxCycleForJ = Number(activeSched.cycle);
                     
                     const tpIdx = activeSched.sIdx !== undefined ? activeSched.sIdx : ((activeSched.idx || 1) - 1);
@@ -1224,20 +1315,28 @@ function renderAdvancedInsights(junctions, noRender = false) {
             }
         }
         
-        if (maxCycleForJ > 0) junctionMaxCycles.push({ name: j.name || j.id, cycle: maxCycleForJ });
+        if (maxCycleForJ > 0) {
+            junctionMaxCycles.push({ name: j.name || j.id, cycle: maxCycleForJ });
+            if (insightLists) insightLists.macro_max_cycle.push(makeListItem(j, `최대 ${maxCycleForJ}초`, maxCycleForJ));
+            if (junctionCycleTracks) junctionCycleTracks.push({ j, cycleSet: jCycleSet, maxCycle: maxCycleForJ });
+        }
         
         if (jMainPhaseCount > 0) {
+            const avgJCycle = jCycleSum / jMainPhaseCount;
             totalMainSplit += (jMainSplit / jMainPhaseCount);
-            totalCycle += (jCycleSum / jMainPhaseCount);
+            totalCycle += avgJCycle;
             mainPhaseCount++;
+            if (insightLists) insightLists.macro_avg_cycle.push(makeListItem(j, `평균 ${avgJCycle.toFixed(1)}초 (최대 ${maxCycleForJ}초)`, avgJCycle));
         }
         
         if (jTotalIntegrity > 0) {
             totalIntegrityCount++;
             if (jValidIntegrity === jTotalIntegrity) {
                 validIntegrityCount++;
+                if (insightLists) insightLists.micro_balance_intact.push(makeListItem(j, 'A/B링 합계 일치'));
             } else {
                 window.LATEST_INSIGHT_DYNAMIC.balanceWorst.push({ name: j.name || j.id, sumA: sumAWorst, sumB: sumBWorst });
+                if (insightLists) insightLists.micro_balance.push(makeListItem(j, `A링 ${sumAWorst}초 ≠ B링 ${sumBWorst}초`, Math.abs(sumAWorst - sumBWorst)));
             }
         }
 
@@ -1254,15 +1353,32 @@ function renderAdvancedInsights(junctions, noRender = false) {
             maxPedWaitTime = Math.max(maxPedWaitTime, avgDp);
             pedWaitJunctionCount++;
             window.LATEST_INSIGHT_DYNAMIC.worstPedJunctions.push({ name: j.name || j.id, val: avgDp });
+            if (insightLists) {
+                let jLos = 'A';
+                if (avgDp > 90) jLos = 'F';
+                else if (avgDp > 60) jLos = 'E';
+                else if (avgDp > 45) jLos = 'D';
+                else if (avgDp > 30) jLos = 'C';
+                else if (avgDp >= 15) jLos = 'B';
+                insightLists.micro_ped.push(makeListItem(j, `${avgDp.toFixed(1)}초 (LOS ${jLos})`, avgDp));
+            }
         }
 
         if (hasAnomaly) {
             shortYellowCount++;
-            window.LATEST_INSIGHT_DYNAMIC.clearanceAnomalies.push(`${j.name || j.id} (${[...new Set(aStr)].join(', ')})`);
+            const reasonStr = [...new Set(aStr)].join(', ');
+            window.LATEST_INSIGHT_DYNAMIC.clearanceAnomalies.push(`${j.name || j.id} (${reasonStr})`);
+            if (insightLists) insightLists.micro_clearance.push(makeListItem(j, reasonStr));
         }
         // [사용자 요구] 과포화 운영(고주기): 주기 180초 초과 기준
-        if (maxCycleForJ > 180) highCycleCount++;
-        if (j.flashEnable) flashOpCount++;
+        if (maxCycleForJ > 180) {
+            highCycleCount++;
+            if (insightLists) insightLists.micro_high_cycle.push(makeListItem(j, `최대 ${maxCycleForJ}초`, maxCycleForJ));
+        }
+        if (j.flashEnable) {
+            flashOpCount++;
+            if (insightLists) insightLists.micro_flash.push(makeListItem(j, '심야 점멸 활성'));
+        }
     });
 
     // [사용자 요구] 전체 망 연동화율: 그룹에 교차로가 1개인 경우 제외 (연동은 2개소 이상일 때 성립)
@@ -1272,6 +1388,13 @@ function renderAdvancedInsights(junctions, noRender = false) {
         if (cnt >= 2) {
             validCoordinatedJunctions += cnt;
             validGroupCount++;
+            if (insightLists) {
+                const mems = groupMembersMap[gid] || [];
+                const gName = (STATE.groups && STATE.groups[gid] && STATE.groups[gid].name) ? STATE.groups[gid].name : `그룹 ${gid}`;
+                const preview = mems.slice(0, 4).map(m => m.name || m.id).join(', ') + (mems.length > 4 ? ` 외 ${mems.length - 4}개소` : '');
+                insightLists.macro_scale.push({ itemType: 'group', id: gid, name: gName, count: cnt, detail: `${cnt}개소 · ${preview}`, sortVal: cnt });
+                mems.forEach(m => insightLists.macro_coord.push(makeListItem(m, `${gName} (${cnt}개소)`)));
+            }
         }
     });
     coordinatedJunctions = validCoordinatedJunctions;
@@ -1321,6 +1444,29 @@ function renderAdvancedInsights(junctions, noRender = false) {
     window.LATEST_INSIGHT_DYNAMIC.maxGroupNodes = maxGroupScale;
     window.LATEST_INSIGHT_DYNAMIC.maxGroupName = maxGroupName;
     window.LATEST_INSIGHT_DYNAMIC.top5Groups = top5Groups;
+
+    if (insightLists) {
+        const baseCycleNum = Number(baseCycle);
+        if (baseCycleNum > 0 && junctionCycleTracks) {
+            junctionCycleTracks.forEach(t => {
+                if (t.cycleSet.has(baseCycleNum)) {
+                    insightLists.macro_cycle.push(makeListItem(t.j, `최빈 ${baseCycleNum}초 운영 (최대 ${t.maxCycle}초)`, t.maxCycle));
+                }
+            });
+        }
+        sortedGroups.forEach(([gid, cnt]) => {
+            const mems = groupMembersMap[gid] || [];
+            const gName = (STATE.groups && STATE.groups[gid] && STATE.groups[gid].name) ? STATE.groups[gid].name : `그룹 ${gid}`;
+            const preview = mems.slice(0, 4).map(m => m.name || m.id).join(', ') + (mems.length > 4 ? ` 외 ${mems.length - 4}개소` : '');
+            insightLists.macro_max_scale.push({ itemType: 'group', id: gid, name: gName, count: cnt, detail: `${cnt}개소 · ${preview}`, sortVal: cnt });
+        });
+        insightLists.macro_avg_cycle.sort((a, b) => b.sortVal - a.sortVal);
+        insightLists.macro_max_cycle.sort((a, b) => b.sortVal - a.sortVal);
+        insightLists.micro_high_cycle.sort((a, b) => b.sortVal - a.sortVal);
+        insightLists.micro_balance.sort((a, b) => b.sortVal - a.sortVal);
+        insightLists.micro_ped.sort((a, b) => b.sortVal - a.sortVal);
+        insightLists.macro_scale.sort((a, b) => b.sortVal - a.sortVal);
+    }
 
     // --- 심층 지표 계산 ---
     const mainRatio = (totalCycle > 0) ? ((totalMainSplit / totalCycle) * 100).toFixed(1) : 0;
@@ -1386,6 +1532,10 @@ function renderAdvancedInsights(junctions, noRender = false) {
         let hasLeftProt = false, hasLeftUnprot = false, hasPplt = false;
         let hasRightSig = false, hasDiagonal = false, hasLpi = false;
         let hasChildren = false, hasElderly = false, hasPedEarly = false;
+        const protDirs = insightLists ? new Set() : null;
+        const unprotDirs = insightLists ? new Set() : null;
+        const ppltDirs = insightLists ? new Set() : null;
+        const rightDirs = insightLists ? new Set() : null;
         
         if (j.optimizerState) {
             Object.values(j.optimizerState).forEach(opt => {
@@ -1409,26 +1559,55 @@ function renderAdvancedInsights(junctions, noRender = false) {
                         if (a === 'PED-NWSE' || a === 'PED-NESW') hasDiagonal = true;
                         else if (a.endsWith('L')) protLefts.add(a.replace('L', ''));
                         else if (a.endsWith('L-P')) unprotLefts.add(a.replace('L-P', ''));
-                        else if (a.endsWith('R')) hasRightSig = true;
+                        else if (a.endsWith('R')) {
+                            hasRightSig = true;
+                            if (rightDirs) rightDirs.add(a);
+                        }
                     });
                     
                     protLefts.forEach(dir => {
-                        if (unprotLefts.has(dir)) hasPplt = true;
-                        else hasLeftProt = true;
+                        if (unprotLefts.has(dir)) {
+                            hasPplt = true;
+                            if (ppltDirs) ppltDirs.add(dir + 'L');
+                        } else {
+                            hasLeftProt = true;
+                            if (protDirs) protDirs.add(dir + 'L');
+                        }
                     });
                     unprotLefts.forEach(dir => {
-                        if (!protLefts.has(dir)) hasLeftUnprot = true;
+                        if (!protLefts.has(dir)) {
+                            hasLeftUnprot = true;
+                            if (unprotDirs) unprotDirs.add(dir + 'L-P');
+                        }
                     });
                 }
             });
         }
 
-        if (hasLeftProt) cntLeftProt++;
-        if (hasLeftUnprot) cntLeftUnprot++;
-        if (hasPplt) cntPplt++;
-        if (hasRightSig) cntRightSig++;
-        if (hasDiagonal) cntDiagonal++;
-        if (hasLpi) cntLpi++;
+        if (hasLeftProt) {
+            cntLeftProt++;
+            if (insightLists) insightLists.move_left_prot.push(makeListItem(j, [...protDirs].join(', ') || '보호 좌회전'));
+        }
+        if (hasLeftUnprot) {
+            cntLeftUnprot++;
+            if (insightLists) insightLists.move_left_unprot.push(makeListItem(j, [...unprotDirs].join(', ') || '비보호 좌회전'));
+        }
+        if (hasPplt) {
+            cntPplt++;
+            if (insightLists) insightLists.move_pplt.push(makeListItem(j, [...ppltDirs].join(', ') || 'PPLT'));
+        }
+        if (hasRightSig) {
+            cntRightSig++;
+            if (insightLists) insightLists.move_right_sig.push(makeListItem(j, [...rightDirs].join(', ') || '우회전 전용'));
+        }
+        if (hasDiagonal) {
+            cntDiagonal++;
+            if (insightLists) insightLists.move_diagonal.push(makeListItem(j, '대각선 횡단보도'));
+        }
+        if (hasLpi) {
+            cntLpi++;
+            if (insightLists) insightLists.move_lpi.push(makeListItem(j, '보행조기출발(LPI)'));
+        }
         if (hasChildren) cntChildren++;
         if (hasElderly) cntElderly++;
         if (hasPedEarly) cntPedEarly++;
@@ -1452,15 +1631,26 @@ function renderAdvancedInsights(junctions, noRender = false) {
             avgPedWait, pedLos, maxPedWaitTime, shortYellowCount
         };
     }
+
+    window.LATEST_INSIGHT_LISTS = insightLists;
+    window.LATEST_INSIGHT_DYNAMIC.baseCycle = baseCycle;
+    window.LATEST_INSIGHT_DYNAMIC.validIntegrityCount = validIntegrityCount;
+    window.LATEST_INSIGHT_DYNAMIC.totalIntegrityCount = totalIntegrityCount;
+
     const InsightBox = (id, title, mainVal, subText, desc, icon, color) => {
         const randomDelay = -(Math.random() * 12).toFixed(1);
         return `
-        <div class="sigma-panel insight-box" ${id ? `onclick="showInsightDetail('${id}')" style="cursor: pointer;"` : 'style="cursor: default;"'} style="--box-color: ${color}; padding: 15px; margin: 0; background: rgba(0,0,0,0.3); border-left: 3px solid ${color}; border-radius: 4px; transition: background 0.2s;">
+        <div class="sigma-panel insight-box" ${id ? `onclick="showInsightDetail('${id}')"` : ''}
+             style="cursor: ${id ? 'pointer' : 'default'}; --box-color: ${color}; padding: 15px; margin: 0; background: rgba(0,0,0,0.3); border-left: 3px solid ${color}; border-radius: 4px; transition: background 0.2s, transform 0.15s;"
+             ${id ? `onmouseover="this.style.background='rgba(255,255,255,0.06)'" onmouseout="this.style.background='rgba(0,0,0,0.3)'"` : ''}>
             
             <div class="insight-content">
-                <div class="flex-row gap-10 align-center mb-8">
-                    <span class="insight-icon" style="font-size: 20px; animation-delay: ${randomDelay}s;">${icon}</span>
-                    <span class="fs-12 fw-800 text-white">${title}</span>
+                <div class="flex-row gap-10 align-center mb-8" style="justify-content: space-between;">
+                    <div class="flex-row gap-8 align-center">
+                        <span class="insight-icon" style="font-size: 20px; animation-delay: ${randomDelay}s;">${icon}</span>
+                        <span class="fs-12 fw-800 text-white">${title}</span>
+                    </div>
+                    ${id ? `<span style="font-size:10px; color:#94a3b8; background:rgba(255,255,255,0.06); padding:2px 6px; border-radius:4px; white-space:nowrap;">목록 ▸</span>` : ''}
                 </div>
                 <div class="flex-row gap-8 align-end mb-8">
                     <span class="fw-900" style="font-size: 24px; color: ${color}; line-height: 1;">${mainVal}</span>
@@ -1481,8 +1671,8 @@ function renderAdvancedInsights(junctions, noRender = false) {
         <span style="color: #1abc9c; font-size: 13px; font-weight: 700;">⏱️ 기본 통계 및 주기 (Basic & Cycle)</span>
     </div>`;
     html += `<div class="grid-2col gap-15 mb-15">`;
-    html += InsightBox(null, "총 교차로 수", `${totalJunctions.toLocaleString()}`, "개소", "데이터베이스 내 교차로 총합", "📊", "var(--accent)");
-    html += InsightBox(null, "연등 교차로 수", `${yeondeungCount.toLocaleString()}개소`, `(${pct(yeondeungCount)}%)`, "교차로에 제어기가 없이 다른 교차로의 제어기와 연결되어 있는 교차로를 의미해", "🔗", "#f1c40f");
+    html += InsightBox("basic_total", "총 교차로 수", `${totalJunctions.toLocaleString()}`, "개소", "데이터베이스 내 교차로 총합", "📊", "var(--accent)");
+    html += InsightBox("basic_yeondeung", "연등 교차로 수", `${yeondeungCount.toLocaleString()}개소`, `(${pct(yeondeungCount)}%)`, "교차로에 제어기가 없이 다른 교차로의 제어기와 연결되어 있는 교차로를 의미해", "🔗", "#f1c40f");
     html += `</div>`;
     html += `<div class="grid-3col gap-15 mb-25">`;
     html += InsightBox("macro_avg_cycle", "평균 신호주기", `${avgCycle}초`, "", "전체 교차로의 평균 신호주기", "⏳", "#e67e22");
