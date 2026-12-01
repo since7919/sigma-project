@@ -102,44 +102,62 @@ class RoadNetworkManager {
     }
 
     /**
-     * STATE.junctions와 this.nodes 간의 정합성 유지 (새로 추가된 데이터 반영)
+     * STATE.junctions와 this.nodes 간의 정합성 유지 (인덱스·엣지·선택노드 안전 재구축)
      */
     _syncNodesInternal() {
         const junctions = Object.values(STATE.junctions || {});
         if (junctions.length === 0) return;
 
-        // 기존 노드들의 ID 맵핑 (업데이트 및 중복 방지)
-        const existingNodeMap = new Map(this.nodes.map(n => [String(n.id), n]));
+        // 기존 엣지를 노드 ID 쌍으로 백업 (인덱스 이동 시 엣지 어긋남 방지)
+        const edgeIdPairs = (this.edges || [])
+            .map(([ui, vi]) => {
+                const u = this.nodes[ui];
+                const v = this.nodes[vi];
+                return (u && v) ? [String(u.id), String(v.id)] : null;
+            })
+            .filter(Boolean);
+        const prevSelectedId = this.selectedNode ? String(this.selectedNode.id) : null;
 
-        // 새로운 노드 리스트 생성 (기존 노드는 유지, 새 노드는 추가)
+        const existingNodeMap = new Map((this.nodes || []).map(n => [String(n.id), n]));
         const newNodes = junctions.map((j, i) => {
             const idStr = String(j.id);
-            if (existingNodeMap.has(idStr)) {
-                const node = existingNodeMap.get(idStr);
-                // 주소지/좌표/그룹 등 속성 최신화 (인덱스는 유지)
-                node.lat = j.lat;
-                node.lng = j.lng;
-                node.x = j.lng;
-                node.y = j.lat;
-                node.group = String(j.group || 'default');
-                node.name = j.name;
-                return node;
-            } else {
-                // 완전히 새로운 노드
-                return {
-                    ...j,
-                    index: i, // 임시 인덱스는 .map이 끝난 후 다시 부여
-                    group: String(j.group || 'default'),
-                    x: j.lng,
-                    y: j.lat,
-                    adj: new Set()
-                };
+            const existing = existingNodeMap.get(idStr);
+            if (existing) {
+                existing.lat = j.lat;
+                existing.lng = j.lng;
+                existing.x = j.lng;
+                existing.y = j.lat;
+                existing.group = String(j.group || 'default');
+                existing.name = j.name;
+                existing.index = i;
+                existing.adj = new Set();
+                return existing;
             }
+            return {
+                ...j,
+                index: i,
+                group: String(j.group || 'default'),
+                x: j.lng,
+                y: j.lat,
+                adj: new Set()
+            };
         });
 
-        // 인덱스 재부여 (동기화)
-        newNodes.forEach((n, idx) => n.index = idx);
         this.nodes = newNodes;
+        const nodeById = new Map(newNodes.map(n => [String(n.id), n]));
+
+        // 백업된 ID 쌍 기반으로 edges, edgeSet, adj 일관 재구축
+        this.edges = [];
+        this.edgeSet.clear();
+        edgeIdPairs.forEach(([uId, vId]) => {
+            const u = nodeById.get(uId);
+            const v = nodeById.get(vId);
+            if (u && v) this._addEdgeRaw(u, v);
+        });
+
+        if (prevSelectedId) {
+            this.selectedNode = nodeById.get(prevSelectedId) || null;
+        }
     }
 
     /**
@@ -627,6 +645,10 @@ class RoadNetworkManager {
     }
 
     _setupGlobalHandlers() {
+        // clear() 이후에도 previewLayer가 유실되지 않도록 항상 복원 보장
+        if (!this.previewLayer && typeof map !== 'undefined' && map) {
+            this.previewLayer = L.layerGroup().addTo(map);
+        }
         if (this._handlersSetup) return;
         this._handlersSetup = true; // [중요 버그 수정] 이벤트 리스너 누적 방지 플래그 세팅
 
@@ -712,7 +734,11 @@ class RoadNetworkManager {
                 if (nearest && nearest.dist < 20) {
                     console.log("[RoadNetwork] Precise Edge Removal:", nearest.pair);
                     this.removeEdge(nearest.pair);
-                    previewLayer.clearLayers();
+                    if (this.previewLayer) {
+                        this.previewLayer.clearLayers();
+                    }
+                    isPreviewLayerEmpty = true;
+                    lastNearest = null;
                 }
             }
         });
@@ -871,45 +897,6 @@ class RoadNetworkManager {
             if (nodeU.group === gid && this._doIntersect(u, v, nodeU, nodeV)) return true;
         }
         return false;
-    }
-
-    /**
-     * 편집 모드 진입 전 STATE.junctions와 this.nodes 간의 데이터 동기화
-     */
-    _syncNodesInternal() {
-        const junctions = Object.values(STATE.junctions || {});
-        if (junctions.length === 0) return;
-
-        // 기존 인접 리스트(adj) 정보 백업 (ID 기준)
-        const adjBackup = new Map();
-        if (this.nodes) {
-            this.nodes.forEach(n => {
-                if (n.adj) adjBackup.set(String(n.id), Array.from(n.adj).map(v => String(v.id)));
-            });
-        }
-
-        // 최신 교차로 정보로 노드 리스트 재생성
-        this.nodes = junctions.map((j, i) => ({
-            ...j,
-            index: i,
-            group: String(j.group || 'default'),
-            x: j.lng,
-            y: j.lat,
-            adj: new Set()
-        }));
-
-        // 인접 정보 복구
-        const nodeById = new Map(this.nodes.map(n => [String(n.id), n]));
-        adjBackup.forEach((neighbors, uId) => {
-            const u = nodeById.get(uId);
-            if (!u) return;
-            neighbors.forEach(vId => {
-                const v = nodeById.get(vId);
-                if (v) u.adj.add(v);
-            });
-        });
-
-        console.log("[RoadNetwork] Internal Nodes Synchronized with STATE.");
     }
 
     importJSON(data) {
@@ -1246,28 +1233,31 @@ function toggleNetworkEditMode() {
     console.log(`[RoadNetwork] toggleNetworkEditMode triggered. Mode: ${STATE.appMode}, Edges: ${edgeCount}`);
 
     if (STATE.appMode !== CONFIG.APP_MODE.NETWORK_EDIT) {
-        // [중요 수정] 자동 분석(Analyze) 로직 완전 제거. 
-        // 데이터가 있든 없든 현재 로드된 상태 그대로 편집 모드에 진입함으로써, 
-        // 외부에서 불러온 지오제이슨 데이터가 덮어씌워지는 현상을 근본적으로 차단함.
+        // [중요 수정] 빈 네트워크(edgeCount === 0)에서도 노드/라벨이 정상 표출되도록 isActive 활성화 보장
+        mgr.isActive = true;
         if (edgeCount === 0) {
             console.log("[RoadNetwork] No edges loaded. Entering blank edit mode.");
         } else {
             console.log(`[RoadNetwork] Preserving ${edgeCount} loaded links for editing.`);
-            mgr.isActive = true;
-            mgr.render();
         }
 
-        // 레이어 가시화 여부 확인
-        if (typeof map !== 'undefined' && !map.hasLayer(mgr.layerGroup)) {
-            mgr.toggleVisibility();
-        }
-
-        // 노드 동기화 (기존 Adj 보존 시도)
+        // 노드 동기화를 렌더링 이전에 먼저 수행하여 클릭 바인딩 정합성 보장
         if (typeof mgr._syncNodesInternal === 'function') {
             mgr._syncNodesInternal();
         }
 
+        // 편집 모드 진입 (내부에서 isEditMode = true 설정 및 render() 호출)
         AppStateMachine.setMode(CONFIG.APP_MODE.NETWORK_EDIT);
+
+        // 레이어 가시성 및 상단 '연동' 토글 버튼 동기화
+        if (typeof map !== 'undefined' && map) {
+            if (mgr.layerGroup && !map.hasLayer(mgr.layerGroup)) map.addLayer(mgr.layerGroup);
+            if (mgr.nodeLayer && !map.hasLayer(mgr.nodeLayer)) map.addLayer(mgr.nodeLayer);
+            if (mgr.labelLayer && !map.hasLayer(mgr.labelLayer)) map.addLayer(mgr.labelLayer);
+        }
+        const btnVisibility = document.getElementById('btn-road-network-toggle');
+        if (btnVisibility) btnVisibility.classList.add('active');
+
         alert(`✏️ 편집 모드가 활성화되었습니다.\n(현재 로드된 피쳐: ${edgeCount}개)`);
     } else {
         AppStateMachine.setMode(CONFIG.APP_MODE.SELECT);

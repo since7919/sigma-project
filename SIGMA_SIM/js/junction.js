@@ -49,7 +49,7 @@ window.isNetworkEditScreen = function() {
         if (typeof STATE !== 'undefined' && STATE.appMode === (window.CONFIG?.APP_MODE?.NETWORK_EDIT || 'NETWORK_EDIT')) {
             return true;
         }
-        if (typeof window !== 'undefined' && window.RoadManager && window.RoadManager.isEditing) {
+        if (typeof window !== 'undefined' && window.RoadManager && window.RoadManager.isEditMode) {
             return true;
         }
         if (typeof document !== 'undefined') {

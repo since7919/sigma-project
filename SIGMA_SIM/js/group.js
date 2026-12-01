@@ -42,7 +42,10 @@ window.clearGroupSelection = function() {
     }
 
     // 3. 연동 네트워크 매니저(RoadManager) 그룹 하이라이트 해제
-    if (typeof window.RoadManager !== 'undefined' && window.RoadManager) {
+    // (단, NETWORK_EDIT 수동 편집 모드에서는 선택 노드/연동그룹 하이라이트를 유지해야 노드 간 선 연결이 동작함)
+    const isNetworkEditing = (typeof STATE !== 'undefined' && STATE.appMode === (window.CONFIG?.APP_MODE?.NETWORK_EDIT || 'NETWORK_EDIT'))
+        || (typeof window.RoadManager !== 'undefined' && window.RoadManager && window.RoadManager.isEditMode);
+    if (!isNetworkEditing && typeof window.RoadManager !== 'undefined' && window.RoadManager) {
         if (window.RoadManager.highlightGroupId !== null || window.RoadManager.selectedNode !== null) {
             window.RoadManager.highlightGroupId = null;
             window.RoadManager.selectedNode = null;
