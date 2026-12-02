@@ -423,9 +423,9 @@ function viewJunctionTODInGroup(jid) {
     renderGroupTODTable();
     renderGroupCycleChart();
     
-    // 6. 교차로 선택 처리 (맵 이동/줌 생략하여 그룹 화면 유지)
+    // 6. 교차로 선택 처리 (맵 이동/줌 및 팝업 생략하여 그룹 화면 유지)
     if (typeof selectJunction === 'function') {
-        selectJunction(jid);
+        selectJunction(jid, false, true);
     }
     
     // 7. 목록 내 선택 항목 하이라이트 처리

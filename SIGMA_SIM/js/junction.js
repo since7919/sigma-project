@@ -38,25 +38,25 @@ let _arrowRefreshTask = null; // [성능 최적화] 화살표 렌더링 테스�
 
 
 /**
- * [사용자 요구 반영] 연동 네트워크 편집 화면 감지 헬퍼
- * - Node/Link 탭 (연동 네트워크 제어 및 수동 편집 화면)
- * - Group TOD 탭 (연동 그룹 및 소속 교차로/시공도 편집 화면)
+ * 연동 네트워크 / 지도 편집 모드 감지 헬퍼
  * - NETWORK_EDIT 모드 (노드간 링크 연결/삭제 수동 편집)
- * - RoadManager 편집 모드
+ * - RoadManager.isEditMode 활성화 상태
+ * - MAP_EDIT / ADD_NODE 등 지도 편집 중일 때만 상세보기 팝업 억제
+ * (주의: NODE/LINK(#tab-info)나 GROUP/TSD(#tab-group) 탭이 단순히 열려있는 것만으로는
+ *  편집모드 종료 후 교차로 클릭 시 상세보기 팝업이 정상 표시되어야 하므로 차단하지 않음)
  */
 window.isNetworkEditScreen = function() {
     try {
-        if (typeof STATE !== 'undefined' && STATE.appMode === (window.CONFIG?.APP_MODE?.NETWORK_EDIT || 'NETWORK_EDIT')) {
-            return true;
+        if (typeof STATE !== 'undefined') {
+            if (STATE.appMode === (window.CONFIG?.APP_MODE?.NETWORK_EDIT || 'NETWORK_EDIT')) {
+                return true;
+            }
+            if (STATE.isMapEditMode || STATE.isAddMode) {
+                return true;
+            }
         }
         if (typeof window !== 'undefined' && window.RoadManager && window.RoadManager.isEditMode) {
             return true;
-        }
-        if (typeof document !== 'undefined') {
-            const tabInfo = document.getElementById('tab-info');
-            if (tabInfo && tabInfo.classList.contains('active')) return true;
-            const tabGroup = document.getElementById('tab-group');
-            if (tabGroup && tabGroup.classList.contains('active')) return true;
         }
     } catch (e) {
         console.warn('isNetworkEditScreen check error:', e);
@@ -67,7 +67,7 @@ window.isNetworkEditScreen = function() {
 /* ══════════════════════════════════════════
  *  교차로 선택
  * ══════════════════════════════════════════ */
-function selectJunction(jid, isMulti = false) {
+function selectJunction(jid, isMulti = false, suppressPopupArg = false) {
     if (!jid || !STATE.junctions[jid]) {
         deselectJunction();
         return;
@@ -79,7 +79,7 @@ function selectJunction(jid, isMulti = false) {
         fetchJunctionDetail(jid).then(() => {
             document.body.style.cursor = 'default';
             // 재귀 호출하여 이후 로직(사이드바 렌더링 등)을 수행합니다.
-            selectJunction(jid, isMulti);
+            selectJunction(jid, isMulti, suppressPopupArg);
         });
         return; // 데이터가 로드된 후 다시 실행되므로 여기서 일시 중지
     }
@@ -273,7 +273,7 @@ function selectJunction(jid, isMulti = false) {
     }
     
     if (j.marker) {
-        const suppressPopup = (typeof window.isNetworkEditScreen === 'function') ? window.isNetworkEditScreen() : false;
+        const suppressPopup = !!suppressPopupArg || ((typeof window.isNetworkEditScreen === 'function') ? window.isNetworkEditScreen() : false);
         if (suppressPopup) {
             // [사용자 요구] 연동 네트워크 편집화면에서는 교차로를 선택해도 상세보기 팝업이 나타나지 않도록 억제
             if (typeof map !== 'undefined' && map && typeof map.closePopup === 'function') {
