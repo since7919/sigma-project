@@ -742,8 +742,13 @@ async function updateActiveJunctionToDB() {
             throw new Error(errData.error || "서버 통신 실패");
         }
 
+        const resData = await response.json().catch(() => ({}));
         hideLoading();
-        alert(`교차로 [${jName}]의 설정이 DB에 반영되었습니다.`);
+        if (Array.isArray(resData.warnings) && resData.warnings.length > 0) {
+            alert(`교차로 [${jName}]의 기본·현시 설정이 DB에 반영되었습니다.\n\n[주의]\n${resData.warnings.join('\n')}`);
+        } else {
+            alert(`교차로 [${jName}]의 설정이 DB에 반영되었습니다.`);
+        }
         refreshDBStats();
     } catch (e) {
         hideLoading();

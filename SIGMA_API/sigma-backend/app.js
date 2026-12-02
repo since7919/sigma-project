@@ -2160,6 +2160,8 @@ app.post('/api/sim/update-junction', async (req, res) => {
         }
       }
 
+      const warnings = [];
+
       // 4) intersection_stats 운영통계 데이터 업데이트
       if (statsCsvLines !== undefined && statsCsvLines.trim()) {
         const payload = [];
@@ -2187,7 +2189,16 @@ app.post('/api/sim/update-junction', async (req, res) => {
             const conflictKey = headers.includes('id') ? 'id' : (headers.includes('int_no') ? 'int_no' : null);
             const upsertOpts = conflictKey ? { onConflict: conflictKey } : {};
             const { error: sErr } = await supabase.from('intersection_stats').upsert(payload, upsertOpts);
-            if (sErr) throw new Error(`intersection_stats RDB 업서트 오류: ${sErr.message}`);
+            if (sErr) {
+              const isRlsErr = sErr.code === '42501' || /row-level security/i.test(sErr.message || '');
+              if (isRlsErr) {
+                const warnMsg = 'intersection_stats RDB RLS 정책 미적용으로 운영통계 RDB 업서트는 건너뛰었습니다(apply_rls_policies.sql 적용 필요). 교차로·현시맵·TOD 및 서버 캐시는 정상 저장되었습니다.';
+                console.warn(`[update-junction] ${warnMsg}`, sErr.message);
+                warnings.push(warnMsg);
+              } else {
+                throw new Error(`intersection_stats RDB 업서트 오류: ${sErr.message}`);
+              }
+            }
           }
         }
       }
@@ -2221,7 +2232,7 @@ app.post('/api/sim/update-junction', async (req, res) => {
           global.SIGMA_DB_VERSION = null;
       }
 
-      return { success: true };
+      return warnings.length > 0 ? { success: true, warnings } : { success: true };
     });
 
     res.json(result);

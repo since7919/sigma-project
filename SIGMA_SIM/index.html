@@ -1111,9 +1111,9 @@
             </div>
             
             <script>
-                // Initialize after a small delay to ensure DOM is ready
+                // Initialize only if not already auto-initialized
                 setTimeout(() => {
-                    if(window.InteractivePhaseDiagram) {
+                    if(window.InteractivePhaseDiagram && !window.ipdInstance) {
                         window.ipdInstance = new window.InteractivePhaseDiagram('interactive-phase-container');
                     }
                 }, 1000);
@@ -2682,8 +2682,8 @@
     <script src="js/junction_map.js?v=1795564000000"></script>
     <script src="js/junction.js?v=1796220000000"></script>
     <script src="js/data_parser.js?v=1795500000000"></script>
-    <script src="js/data.js?v=1795390000000"></script>
-    <script src="js/phase.js?v=1793531639789"></script>
+    <script src="js/data.js?v=1796248000000"></script>
+    <script src="js/phase.js?v=1796248000000"></script>
     <script src="js/sigmap_tab.js?v=1792716000000"></script>
     <script src="js/group_parser.js?v=1791726500000"></script>
     <script src="js/group_map.js?v=1795750000000"></script>
@@ -2702,7 +2702,7 @@
     <script src="js/rng_road_network.js?v=1796165000000"></script>
     <script src="js/network_print.js?v=1795810000000"></script>
     <script src="js/table_logic.js?v=1792716000000"></script>
-    <script src="js/phase_diagram_interactive.js?v=1791726500000"></script>
+    <script src="js/phase_diagram_interactive.js?v=1796248000000"></script>
     <script src="js/init.js?v=1795104000000"></script>
     <script src="js/idb_manager.js?v=1794120000000"></script>
     <script src="js/auto_load.js?v=1796145000000"></script>

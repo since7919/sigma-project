@@ -16,18 +16,36 @@ class InteractivePhaseDiagram {
         this.attachCellEvents();
         
         setTimeout(() => {
+            if (window.STATE && window.STATE.junctions && window.STATE.activeJid) {
+                const j = window.STATE.junctions[window.STATE.activeJid];
+                if (j && j.signalMaps) {
+                    this.loadFromSignalMap(j.signalMaps[window.STATE.currentSignalMapIdx || 0]);
+                    return;
+                }
+            }
             for (let i = 1; i <= 8; i++) {
                 this.renderCell('P' + i + '-A');
                 this.renderCell('P' + i + '-B');
             }
+            this.updateMapSelectorUI(window.STATE ? (window.STATE.currentSignalMapIdx || 0) : 0);
         }, 100);
     }
 
+    updateMapSelectorUI(activeIdx = 0) {
+        const bar = document.getElementById(this.containerId + '-map-bar');
+        if (!bar) return;
+        bar.querySelectorAll('.ipd-map-btn').forEach(btn => {
+            const idx = parseInt(btn.getAttribute('data-map-idx'), 10);
+            btn.classList.toggle('active', idx === activeIdx);
+        });
+    }
+
     loadFromSignalMap(sm) {
+        this.updateMapSelectorUI(window.STATE ? (window.STATE.currentSignalMapIdx || 0) : 0);
         if (!sm) return;
         this.activeMovements = {};
 
-        if (sm.ipdCustomArrows) {
+        if (sm.ipdCustomArrows && Object.keys(sm.ipdCustomArrows).length > 0) {
             this.activeMovements = JSON.parse(JSON.stringify(sm.ipdCustomArrows));
             for (let i = 1; i <= 8; i++) {
                 this.renderCell('P' + i + '-A');
@@ -55,10 +73,11 @@ class InteractivePhaseDiagram {
                 39: ['NEL-P'], 41: ['SEL-P'], 43: ['SWL-P'], 45: ['NWL-P'],
                 
                 // Pedestrians
-                102: ['PED-S'], 104: ['PED-W'], 106: ['PED-N'], 108: ['PED-E'],
-                
-                
-                
+                101: ['PED-NWSE'], 103: ['PED-NESW'],
+                102: ['PED-S'], 122: ['PED-S2'],
+                104: ['PED-W'], 124: ['PED-W2'],
+                106: ['PED-N'], 126: ['PED-N2'],
+                108: ['PED-E'], 128: ['PED-E2']
             };
             return MAP[m] || [];
         };
@@ -227,7 +246,10 @@ class InteractivePhaseDiagram {
         `;
 
         if (!filter) {
-            html += getEWPeds(prefix) + getNSPeds(prefix) + getNESWPeds(prefix) + getNWSEPeds(prefix);
+            html += getEWPeds(prefix) + getNSPeds(prefix) + getNESWPeds(prefix) + getNWSEPeds(prefix) + `
+            <path class="ipd-arrow ipd-ped ipd-dashed" id="${prefix}-PED-NWSE" data-mov="PED-NWSE" d="M 20,20 L 80,80" />
+            <path class="ipd-arrow ipd-ped ipd-dashed" id="${prefix}-PED-NESW" data-mov="PED-NESW" d="M 80,20 L 20,80" />
+            `;
         } else if (filter === 'EW' || filter === 'MULTI_LEG_EW') {
             html += getEWPeds(prefix);
         } else if (filter === 'NS' || filter === 'MULTI_LEG_NS') {
@@ -468,11 +490,28 @@ class InteractivePhaseDiagram {
                 .ipd-modal-svg .ipd-arrow.ipd-active { stroke: #0ea5e9; }
                 .ipd-modal-svg .ipd-arrow.ipd-active:hover { stroke: #0284c7; }
                 
+                .ipd-map-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding: 6px 10px; background: #252526; border-bottom: 1px solid #3e3e42; }
+                .ipd-map-label { font-size: 11px; color: #9ca3af; font-weight: bold; }
+                .ipd-map-btns { display: flex; flex-wrap: wrap; gap: 4px; }
+                .ipd-map-btn { background: #1e1e1e; color: #bbb; border: 1px solid #3e3e42; border-radius: 4px; padding: 3px 9px; font-size: 11px; font-weight: bold; cursor: pointer; transition: all 0.15s; }
+                .ipd-map-btn:hover { background: #2d2d30; color: #fff; border-color: #555; }
+                .ipd-map-btn.active { background: #0ea5e9; color: #fff; border-color: #0ea5e9; }
+
                 .ipd-legend { display: flex; flex-direction: row; flex-wrap: wrap; gap: 16px; padding: 10px 15px; background: #252526; border-top: 1px solid #3e3e42; font-size: 11px; color: #aaa; font-weight: bold;}
                 .ipd-legend-item { display: flex; align-items: center; gap: 6px; }
             </style>
 
             ${this.getSVGDefs()}
+
+            <div class="ipd-map-bar" id="${this.containerId}-map-bar">
+                <span class="ipd-map-label">현시계획(Map)</span>
+                <div class="ipd-map-btns">
+                    ${['일반', '시차1', '시차2', '시차3', '시차4', '시차5'].map((label, idx) => {
+                        const activeIdx = window.STATE ? (window.STATE.currentSignalMapIdx || 0) : 0;
+                        return `<button type="button" class="ipd-map-btn${activeIdx === idx ? ' active' : ''}" data-map-idx="${idx}">${label}</button>`;
+                    }).join('')}
+                </div>
+            </div>
 
             <div class="ipd-grid">
                 ${gridHtml}
@@ -615,6 +654,24 @@ class InteractivePhaseDiagram {
             });
         });
 
+        const mapBtns = container.querySelectorAll('.ipd-map-btn');
+        mapBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const idx = parseInt(btn.getAttribute('data-map-idx'), 10);
+                if (isNaN(idx)) return;
+                this.updateMapSelectorUI(idx);
+                if (typeof window.changeSignalMap === 'function') {
+                    window.changeSignalMap(idx);
+                } else if (window.STATE && window.STATE.junctions && window.STATE.activeJid) {
+                    window.STATE.currentSignalMapIdx = idx;
+                    const j = window.STATE.junctions[window.STATE.activeJid];
+                    if (j && j.signalMaps && j.signalMaps[idx]) {
+                        this.loadFromSignalMap(j.signalMaps[idx]);
+                    }
+                }
+            });
+        });
+
         const clearBtn = document.getElementById(this.containerId + '-modal-clear');
         if(clearBtn) {
             clearBtn.addEventListener('click', () => {
@@ -644,8 +701,32 @@ class InteractivePhaseDiagram {
 
                 if (window.STATE && window.STATE.junctions && window.STATE.activeJid) {
                     const j = window.STATE.junctions[window.STATE.activeJid];
-                    if (j && j.signalMaps) {
-                        const sm = j.signalMaps[window.STATE.currentSignalMapIdx || 0];
+                    if (j) {
+                        if (typeof window.ensureSignalMaps === 'function') {
+                            window.ensureSignalMaps(j);
+                        } else if (!Array.isArray(j.signalMaps)) {
+                            j.signalMaps = [];
+                        }
+                        const smIdx = window.STATE.currentSignalMapIdx || 0;
+                        while (j.signalMaps.length <= smIdx) {
+                            const tpl = j.signalMaps[0] || {};
+                            j.signalMaps.push({
+                                movA: [0, 0, 0, 0, 0, 0, 0, 0],
+                                movB: [0, 0, 0, 0, 0, 0, 0, 0],
+                                pedMovA: [0, 0, 0, 0, 0, 0, 0, 0],
+                                pedMovB: [0, 0, 0, 0, 0, 0, 0, 0],
+                                yellowA: [...(tpl.yellowA || [3, 3, 3, 3, 0, 0, 0, 0])],
+                                yellowB: [...(tpl.yellowB || [3, 3, 3, 3, 0, 0, 0, 0])],
+                                allredA: [...(tpl.allredA || [2, 2, 2, 2, 0, 0, 0, 0])],
+                                allredB: [...(tpl.allredB || [2, 2, 2, 2, 0, 0, 0, 0])],
+                                pedA: [...(tpl.pedA || [0, 15, 0, 15, 0, 0, 0, 0])],
+                                pedB: [...(tpl.pedB || [0, 15, 0, 15, 0, 0, 0, 0])],
+                                pedDelayA: [...(tpl.pedDelayA || [0, 2, 0, 2, 0, 0, 0, 0])],
+                                pedDelayB: [...(tpl.pedDelayB || [0, 2, 0, 2, 0, 0, 0, 0])],
+                                mainMovements: ['A0', 'B0']
+                            });
+                        }
+                        const sm = j.signalMaps[smIdx];
                         this.saveToSignalMap(sm, j);
                         if (typeof window.renderRingTables === 'function') {
                             window.renderRingTables();
@@ -699,7 +780,7 @@ class InteractivePhaseDiagram {
         if(btnScrambleAll) {
             btnScrambleAll.addEventListener('click', () => {
                 const modalContainer = document.getElementById(this.containerId + '-modal');
-                const peds = ['PED-NWSE', 'PED-NESW', 'PED-N', 'PED-S', 'PED-E', 'PED-W'];
+                const peds = ['PED-NWSE', 'PED-NESW', 'PED-N', 'PED-N2', 'PED-S', 'PED-S2', 'PED-E', 'PED-E2', 'PED-W', 'PED-W2'];
                 
                 // Check if ALL are active
                 let allActive = true;

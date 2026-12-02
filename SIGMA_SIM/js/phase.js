@@ -6,6 +6,42 @@
  * 의존: config.js, utils.js, ui.js
  */
 
+/** 교차로 signalMaps를 6슬롯(일반, 시차1~5)으로 안전 초기화/보정 */
+function ensureSignalMaps(j) {
+    if (!j || !j.id) return [];
+    const refP = (j.dayPlans && j.dayPlans[0]) ? j.dayPlans[0][0] : DEFAULT_PLAN_CACHE.dayPlans[0][0];
+    const makeEmptyMap = (base) => ({
+        movA: [0, 0, 0, 0, 0, 0, 0, 0],
+        movB: [0, 0, 0, 0, 0, 0, 0, 0],
+        pedMovA: [0, 0, 0, 0, 0, 0, 0, 0],
+        pedMovB: [0, 0, 0, 0, 0, 0, 0, 0],
+        yellowA: [...((base && base.yellowA) || refP.yellowA || [3, 3, 3, 3, 0, 0, 0, 0])],
+        yellowB: [...((base && base.yellowB) || refP.yellowB || [3, 3, 3, 3, 0, 0, 0, 0])],
+        allredA: [...((base && base.allredA) || refP.allredA || [2, 2, 2, 2, 0, 0, 0, 0])],
+        allredB: [...((base && base.allredB) || refP.allredB || [2, 2, 2, 2, 0, 0, 0, 0])],
+        pedA: [...((base && base.pedA) || refP.pedA || [0, 15, 0, 15, 0, 0, 0, 0])],
+        pedB: [...((base && base.pedB) || refP.pedB || [0, 15, 0, 15, 0, 0, 0, 0])],
+        pedDelayA: [...((base && base.pedDelayA) || refP.pedDelayA || [0, 2, 0, 2, 0, 0, 0, 0])],
+        pedDelayB: [...((base && base.pedDelayB) || refP.pedDelayB || [0, 2, 0, 2, 0, 0, 0, 0])],
+        mainMovements: ['A0', 'B0']
+    });
+
+    if (!Array.isArray(j.signalMaps) || j.signalMaps.length === 0) {
+        j.signalMaps = Array.from({ length: 6 }, () => makeEmptyMap(null));
+        j.signalMaps[0].movA = [...(j.movA || [0, 0, 0, 0, 0, 0, 0, 0])];
+        j.signalMaps[0].movB = [...(j.movB || [0, 0, 0, 0, 0, 0, 0, 0])];
+        j.signalMaps[0].pedMovA = [...(j.pedMovA || [0, 0, 0, 0, 0, 0, 0, 0])];
+        j.signalMaps[0].pedMovB = [...(j.pedMovB || [0, 0, 0, 0, 0, 0, 0, 0])];
+        j.signalMaps[0].mainMovements = [...(j.mainMovements || ['A0', 'B0'])];
+    } else {
+        while (j.signalMaps.length < 6) {
+            j.signalMaps.push(makeEmptyMap(j.signalMaps[0]));
+        }
+    }
+    return j.signalMaps;
+}
+window.ensureSignalMaps = ensureSignalMaps;
+
 /* ══════════════════════════════════════════
  *  듀얼링 테이블 렌더링
  * ══════════════════════════════════════════ */
@@ -61,32 +97,9 @@ function renderRingTables() {
     UI.todInpCycle.value = s.cycle || 100;
     UI.todInpOffset.value = p.offset;
 
-    // ── [Migration] signalMaps가 없으면 생성 ──
-    if (j.id && !j.signalMaps) {
-        // 기존 Plan 데이터에서 전적색, 황색 등 초기값 추출 (첫날 첫플랜 기준)
-        const refP = (j.dayPlans && j.dayPlans[0]) ? j.dayPlans[0][0] : DEFAULT_PLAN_CACHE.dayPlans[0][0];
-
-        j.signalMaps = Array.from({ length: 6 }, () => ({
-            movA: [0, 0, 0, 0, 0, 0, 0, 0],
-            movB: [0, 0, 0, 0, 0, 0, 0, 0],
-            pedMovA: [0, 0, 0, 0, 0, 0, 0, 0],
-            pedMovB: [0, 0, 0, 0, 0, 0, 0, 0],
-            yellowA: [...(refP.yellowA || [3, 3, 3, 3, 0, 0, 0, 0])],
-            yellowB: [...(refP.yellowB || [3, 3, 3, 3, 0, 0, 0, 0])],
-            allredA: [...(refP.allredA || [2, 2, 2, 2, 0, 0, 0, 0])],
-            allredB: [...(refP.allredB || [2, 2, 2, 2, 0, 0, 0, 0])],
-            pedA: [...(refP.pedA || [0, 15, 0, 15, 0, 0, 0, 0])],
-            pedB: [...(refP.pedB || [0, 15, 0, 15, 0, 0, 0, 0])],
-            pedDelayA: [...(refP.pedDelayA || [0, 2, 0, 2, 0, 0, 0, 0])],
-            pedDelayB: [...(refP.pedDelayB || [0, 2, 0, 2, 0, 0, 0, 0])],
-            mainMovements: ['A0', 'B0']
-        }));
-        // 기존 0번 맵에 데이터 복사
-        j.signalMaps[0].movA = [...(j.movA || [0, 0, 0, 0, 0, 0, 0, 0])];
-        j.signalMaps[0].movB = [...(j.movB || [0, 0, 0, 0, 0, 0, 0, 0])];
-        j.signalMaps[0].pedMovA = [...(j.pedMovA || [0, 0, 0, 0, 0, 0, 0, 0])];
-        j.signalMaps[0].pedMovB = [...(j.pedMovB || [0, 0, 0, 0, 0, 0, 0, 0])];
-        j.signalMaps[0].mainMovements = [...(j.mainMovements || ['A0', 'B0'])];
+    // ── [Migration] signalMaps가 없거나 6개 미만이면 보정 생성 ──
+    if (j.id) {
+        ensureSignalMaps(j);
     }
 
     const smIdx = STATE.currentSignalMapIdx || 0;
@@ -105,6 +118,8 @@ function renderRingTables() {
     // 동적 현시표 업데이트 연동
     if (window.ipdInstance && sm) {
         window.ipdInstance.loadFromSignalMap(sm);
+    } else if (window.ipdInstance && typeof window.ipdInstance.updateMapSelectorUI === 'function') {
+        window.ipdInstance.updateMapSelectorUI(smIdx);
     }
 
 
@@ -355,6 +370,9 @@ function renderSignalMapButtons() {
             </div>`;
     });
     html += '</div></div>';
+    if (window.ipdInstance && typeof window.ipdInstance.updateMapSelectorUI === 'function') {
+        window.ipdInstance.updateMapSelectorUI(STATE.currentSignalMapIdx || 0);
+    }
     if (!document.getElementById('tod-dnd-css')) {
         const style = document.createElement('style');
         style.id = 'tod-dnd-css';
