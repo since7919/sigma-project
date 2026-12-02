@@ -85,6 +85,11 @@ function selectJunction(jid, isMulti = false, suppressPopupArg = false) {
     }
 
 
+    if (window._selectJunctionSyncTimer) {
+        clearTimeout(window._selectJunctionSyncTimer);
+        window._selectJunctionSyncTimer = null;
+    }
+
     // [추가] 새로운 교차로 선택 시 기존의 민원 강조(지도 상의 원형 표시)를 제거하여 가독성 확보
     if (typeof clearCivilHighlight === 'function') clearCivilHighlight();
     const oldJids = [...STATE.selectedJids];
@@ -245,13 +250,17 @@ function selectJunction(jid, isMulti = false, suppressPopupArg = false) {
 
     SigmaUI.renderArrowCountGrid('arrow-count-grid', j);
 
-    // [공지] Group TOD탭 활성화 시 연동 그룹ID 자동 입력 및 조회
+    // [공지] Group TOD탭 활성화 시 연동 그룹ID 자동 입력 및 조회 (이미 같은 그룹이 선택된 경우 리렌더링 방지)
     const groupTabEl = document.getElementById('tab-group');
-    if (groupTabEl && groupTabEl.classList.contains('active')) {
-        if (j.group && j.group !== "0" && j.group !== 0) {
-            if (typeof currentEditingGroup !== 'undefined' && String(currentEditingGroup) !== String(j.group)) {
-                if (typeof loadGroupInfo === 'function') loadGroupInfo(true, j.group);
-            }
+    const isGroupTabActive = !!(groupTabEl && groupTabEl.classList.contains('active'));
+    const hasValidGroup = !!(j.group && j.group !== "0" && j.group !== 0);
+    const isSameEditingGroup = hasValidGroup && typeof currentEditingGroup !== 'undefined' && currentEditingGroup !== null && String(currentEditingGroup) === String(j.group);
+
+    if (isGroupTabActive && hasValidGroup) {
+        if (!isSameEditingGroup) {
+            if (typeof loadGroupInfo === 'function') loadGroupInfo(true, j.group);
+        } else if (typeof window.syncGroupMemberHighlight === 'function') {
+            window.syncGroupMemberHighlight(jid);
         }
     }
 
@@ -300,8 +309,10 @@ function selectJunction(jid, isMulti = false, suppressPopupArg = false) {
         }
     }
     
-    // [Fix] UI 갱신을 100ms 지연 실행하여 데이터 로드 및 DOM 안정성 확보
-    setTimeout(() => {
+    // [Fix] UI 갱신을 100ms 지연 실행하여 데이터 로드 및 DOM 안정성 확보 (중복 타이머 취소로 떨림 방지)
+    window._selectJunctionSyncTimer = setTimeout(() => {
+        window._selectJunctionSyncTimer = null;
+        if (String(STATE.activeJid) !== String(jid)) return;
         console.log(`[selectJunction] Executing Delayed Robust Sync for JID: ${jid}`);
         
         // 1. 현재 시간 기준 컨텍스트 감지
@@ -312,10 +323,15 @@ function selectJunction(jid, isMulti = false, suppressPopupArg = false) {
 
         const tasks = [
             { name: 'Group Info', fn: () => {
-                const groupTabEl = document.getElementById('tab-group');
-                if (groupTabEl && groupTabEl.classList.contains('active')) {
+                const gTabEl = document.getElementById('tab-group');
+                if (gTabEl && gTabEl.classList.contains('active')) {
                     if (j.group && j.group !== "0" && j.group !== 0) {
-                        if (typeof loadGroupInfo === 'function') loadGroupInfo(true, j.group);
+                        const sameGroup = typeof currentEditingGroup !== 'undefined' && currentEditingGroup !== null && String(currentEditingGroup) === String(j.group);
+                        if (!sameGroup) {
+                            if (typeof loadGroupInfo === 'function') loadGroupInfo(true, j.group);
+                        } else if (typeof window.syncGroupMemberHighlight === 'function') {
+                            window.syncGroupMemberHighlight(jid);
+                        }
                     }
                 }
             }},
@@ -371,12 +387,12 @@ function selectJunction(jid, isMulti = false, suppressPopupArg = false) {
             window.highlightTsdJunction(jid);
         }
 
-        // [추가] 현재 활성화된 탭이 있으면 해당 탭의 렌더링 함수를 한번 더 호출 (강제 리프레시)
+        // [추가] 현재 활성화된 탭이 있으면 해당 탭의 렌더링 함수를 한번 더 호출 (tab-group은 위에서 비파괴 동기화 완료)
         const activeTabBtn = document.querySelector('.tabs .tab.active, .menu-item.active');
         if (activeTabBtn) {
             const onclickStr = activeTabBtn.getAttribute('onclick') || "";
             const match = onclickStr.match(/openTab\([^,]+,\s*'([^']+)'\)/);
-            if (match && match[1]) {
+            if (match && match[1] && match[1] !== 'tab-group') {
                 const tabName = match[1];
                 console.log(`[selectJunction] Forcing final refresh for active tab: ${tabName}`);
                 if (typeof openTab === 'function') openTab(null, tabName);

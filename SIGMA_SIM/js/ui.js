@@ -122,12 +122,17 @@ function openTab(evt, tabName) {
     if (tabName === 'tab-group') { 
         if (typeof STATE !== 'undefined' && STATE.activeJid && STATE.junctions[STATE.activeJid]) {
             const jGroup = parseInt(STATE.junctions[STATE.activeJid].group);
-            if (!isNaN(jGroup)) {
-                loadGroupInfo(true, jGroup);
-            } else {
+            if (!isNaN(jGroup) && jGroup > 0) {
+                const alreadySame = typeof currentEditingGroup !== 'undefined' && currentEditingGroup !== null && String(currentEditingGroup) === String(jGroup);
+                if (!alreadySame) {
+                    loadGroupInfo(true, jGroup);
+                } else if (typeof window.syncGroupMemberHighlight === 'function') {
+                    window.syncGroupMemberHighlight(STATE.activeJid);
+                }
+            } else if (typeof currentEditingGroup === 'undefined' || !currentEditingGroup) {
                 loadGroupInfo();
             }
-        } else {
+        } else if (typeof currentEditingGroup === 'undefined' || !currentEditingGroup) {
             loadGroupInfo(); 
         }
     }

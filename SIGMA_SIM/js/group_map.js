@@ -1,6 +1,7 @@
 /* SIGMA_SIM Group Map Rendering Functions */
 
-function highlightGroupMembers(members) {
+function highlightGroupMembers(members, options = {}) {
+    const { skipFly = false } = options;
     groupHighlightMarkers.forEach(m => map.removeLayer(m));
     groupHighlightMarkers = [];
     if (!members || members.length === 0) return;
@@ -50,7 +51,7 @@ function highlightGroupMembers(members) {
         latlngs.push([j.lat, j.lng]);
     });
 
-    if (latlngs.length > 0) {
+    if (!skipFly && latlngs.length > 0) {
         const bounds = L.latLngBounds(latlngs);
         // [사용자 요청] 이동 속도 단축 (duration: 0.8)
         map.flyToBounds(bounds, { padding: [100, 100], maxZoom: 16, duration: 0.8 });

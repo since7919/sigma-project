@@ -57,6 +57,7 @@ window.clearGroupSelection = function() {
 
     // 4. 현재 편집 그룹 컨텍스트 해제
     currentEditingGroup = null;
+    window._lastLoadedGroupId = null;
 
     // 5. 그룹 편집 UI 입력란 및 소속 교차로 목록 비우기
     const inpEdit = document.getElementById('inp-edit-group-id');
@@ -168,16 +169,31 @@ function initGroupTabResizer() {
 
 
 
+function syncGroupMemberHighlight(jid) {
+    const items = document.querySelectorAll('#group-member-list .group-member-item');
+    items.forEach(el => {
+        const isSelected = jid !== null && jid !== undefined && (el.dataset.jid ? String(el.dataset.jid) === String(jid) : el.innerText.includes(`#${jid}`));
+        const hasMismatch = el.dataset.mismatch === '1';
+        el.style.borderColor = isSelected ? 'var(--accent)' : (hasMismatch ? 'rgba(230, 126, 34, 0.4)' : 'rgba(255,255,255,0.05)');
+        el.style.background = isSelected ? 'rgba(241, 196, 15, 0.12)' : 'rgba(255,255,255,0.03)';
+    });
+}
+window.syncGroupMemberHighlight = syncGroupMemberHighlight;
+
 /**
  * 그룹 정보 로드
  * @param {boolean} refreshChart - 차트 재렌더링 여부 (기본 true)
+ * @param {string|number|null} targetGid - 대상 그룹 ID
+ * @param {boolean} forceFly - 동일 그룹 재조회 시에도 지도 카메라 이동 여부
  */
-function loadGroupInfo(refreshChart = true, targetGid = null) {
+function loadGroupInfo(refreshChart = true, targetGid = null, forceFly = false) {
     const gidValue = targetGid !== null ? targetGid : document.getElementById('inp-edit-group-id').value;
     const gid = parseInt(gidValue);
     
     if (!gid || isNaN(gid)) return;
+    const isGroupChanged = String(window._lastLoadedGroupId || '') !== String(gid);
     currentEditingGroup = gid;
+    window._lastLoadedGroupId = String(gid);
     
     // UI ID 동기화
     const inpEdit = document.getElementById('inp-edit-group-id');
@@ -310,9 +326,10 @@ function loadGroupInfo(refreshChart = true, targetGid = null) {
         }
     }
 
-    highlightGroupMembers(members);
+    highlightGroupMembers(members, { skipFly: !isGroupChanged && !forceFly });
 
     const listContainer = document.getElementById('group-member-list');
+    const prevMemberScroll = listContainer ? listContainer.scrollTop : 0;
     if (members.length === 0) {
         listContainer.innerHTML = `<div style="font-size: 10px; color: #555; text-align: center; padding: 10px;">소속 교차로 없음</div>`;
     } else {
@@ -339,6 +356,7 @@ function loadGroupInfo(refreshChart = true, targetGid = null) {
             
             return `
                 <div class="group-member-item" draggable="true"
+                     data-jid="${j.id}" data-mismatch="${j._todMismatch ? '1' : '0'}"
                      ondragstart="handleJunctionDragStart(event, '${j.id}')"
                      ondragover="handleJunctionDragOver(event)"
                      ondrop="handleJunctionDrop(event, '${j.id}')"
@@ -369,6 +387,8 @@ function loadGroupInfo(refreshChart = true, targetGid = null) {
                 </div>`;
         }).join('')}
         `;
+        if (!isGroupChanged && listContainer) listContainer.scrollTop = prevMemberScroll;
+        if (typeof STATE !== 'undefined' && STATE.activeJid) syncGroupMemberHighlight(STATE.activeJid);
     }
 
     renderGroupList();
@@ -381,11 +401,13 @@ function loadGroupInfo(refreshChart = true, targetGid = null) {
         renderTimeSpaceDiagram();
     }
 
-    setTimeout(() => {
-        const listDiv = document.getElementById('group-list-container');
-        const targetRow = listDiv.querySelector(`tr[data-gid="${gid}"]`);
-        if (targetRow) targetRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }, 100);
+    if (isGroupChanged) {
+        setTimeout(() => {
+            const listDiv = document.getElementById('group-list-container');
+            const targetRow = listDiv ? listDiv.querySelector(`tr[data-gid="${gid}"]`) : null;
+            if (targetRow) targetRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }, 100);
+    }
 
     if (refreshChart) {
         renderGroupCycleChart();
@@ -429,18 +451,7 @@ function viewJunctionTODInGroup(jid) {
     }
     
     // 7. 목록 내 선택 항목 하이라이트 처리
-    document.querySelectorAll('.group-member-item').forEach(el => {
-        el.style.borderColor = 'rgba(255,255,255,0.05)';
-        el.style.background = 'rgba(255,255,255,0.03)';
-    });
-    const items = document.querySelectorAll('.group-member-item');
-    for (let item of items) {
-        if (item.innerText.includes(`#${jid}`)) {
-            item.style.borderColor = 'var(--accent)';
-            item.style.background = 'rgba(241, 196, 15, 0.1)';
-            break;
-        }
-    }
+    syncGroupMemberHighlight(jid);
     console.log(`[GroupView] Editor switched to Junction ${jid}'s TOD plan. Ready for batch apply.`);
 }
 
@@ -806,7 +817,19 @@ function renderGroupCycleChart() {
         };
     });
 
-    const ctx = document.getElementById('group-cycle-chart').getContext('2d');
+    const canvas = document.getElementById('group-cycle-chart');
+    if (!canvas) return;
+    if (groupCycleChart && groupCycleChart.canvas === canvas) {
+        groupCycleChart.data.labels = labels;
+        groupCycleChart.data.datasets = datasets;
+        if (groupCycleChart.options?.plugins?.legend) {
+            groupCycleChart.options.plugins.legend.display = selectedGroupDays.length > 1;
+        }
+        groupCycleChart.update('none');
+        return;
+    }
+
+    const ctx = canvas.getContext('2d');
     if (groupCycleChart) groupCycleChart.destroy();
 
     groupCycleChart = new Chart(ctx, {
@@ -814,6 +837,7 @@ function renderGroupCycleChart() {
         data: { labels: labels, datasets: datasets },
         options: {
             responsive: true, maintainAspectRatio: false,
+            animation: false,
             scales: {
                 y: { min: 0, grid: { color: '#222' }, ticks: { color: '#666', font: { size: 10 }, stepSize: 50 } },
                 x: {
@@ -919,7 +943,9 @@ function renderGroupList() {
     });
 
     html += `</tbody></table>`;
+    const prevScrollTop = listDiv.scrollTop;
     listDiv.innerHTML = html;
+    listDiv.scrollTop = prevScrollTop;
 }
 
 function setEditingGroup(gid) {
