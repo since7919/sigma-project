@@ -48,7 +48,9 @@
                 ],
                 uTurnPocketLength: 0,     // (유·좌 공용차로) 유턴가능구간 길이 (m)
                 channelization: {
+                    uTurnAuxEnabled: false,  // 유턴 부가차로 설치 여부
                     uTurnAuxLength: 0,       // 유턴 부가차로 길이 (m)
+                    rightTurnAuxEnabled: false, // 우회전 부가차로 설치 여부
                     rightTurnAuxLanes: 0,    // 우회전 부가차로 차로수
                     rightTurnAuxLength: 0,   // 우회전 부가차로 길이 (m)
                     hasIsland: false,        // 교통섬
@@ -87,29 +89,87 @@
                     noRightTurn: false,      // 우회전 금지
                     noRightOnRed: false      // 적신호시 우회전금지
                 },
-                // 신호시간 파라미터 (교차로에서 동기화 가능)
+                // 신호시간 및 현시순서 파라미터 (교차로에서 동기화 가능)
                 cycle: 100,               // 주기 C (초)
-                greenTime: { u: 20, l: 25, t: 35, r: 35 }, // 이동류별 유효녹색시간 (초)
+                phaseSeq: isEastOrWest ? 'lead' : 'simultaneous', // 'lead' | 'lag' | 'overlap_lead' | 'overlap_lag' | 'simultaneous'
+                timing: {
+                    G: isEastOrWest ? 27 : 22,    // 직진 녹색신호시간 (초)
+                    G_LT: isEastOrWest ? 17 : 22, // 좌회전 녹색신호시간 (초)
+                    Y: 3,                         // 황색시간 (초)
+                    allRed: 0,                    // 전적색시간 (초)
+                    G_ped: 20,                    // 상충 보행녹색시간 (초)
+                    R1: 0,                        // 보행전 적색시간 (초)
+                    R2: 0,                        // 보행후 적색시간 (초)
+                    G_RT: 0                       // 우회전 전용신호시간 (초)
+                },
+                greenTime: { u: 20, l: 25, t: 35, r: 35 },
                 yellowTime: 3,
-                allRedTime: 2
+                allRedTime: 0
             }
         };
     };
 
+    KHCM.createDefaultMeta = function () {
+        return {
+            analysisPeriod: 0.25, // 분석기간 T (시간, 기본 15분)
+            cycle: 100,           // 교차로 신호주기 C (초)
+            upstreamSat: 0,       // 상류 교차로 유입포화도 Xu (0: 독립교차로 I=1.0)
+            activePreset: '',     // 로드된 예제 ID
+            phases: [
+                { id: 1, active: true, label: '1현시', green: 17, yellow: 3, allRed: 0, pedGreen: 0, movs: [5, 1], pedMovs: [] },
+                { id: 2, active: true, label: '2현시', green: 27, yellow: 3, allRed: 0, pedGreen: 20, movs: [2, 6], pedMovs: [102, 106] },
+                { id: 3, active: true, label: '3현시', green: 22, yellow: 3, allRed: 0, pedGreen: 20, movs: [3, 8], pedMovs: [108] },
+                { id: 4, active: true, label: '4현시', green: 22, yellow: 3, allRed: 0, pedGreen: 20, movs: [7, 4], pedMovs: [104] }
+            ]
+        };
+    };
+
+    /** 하위 호환 스키마 보정 */
+    function ensureDataSchema(jData) {
+        if (!jData) return jData;
+        if (!jData._meta) jData._meta = KHCM.createDefaultMeta();
+        if (jData._meta.analysisPeriod === undefined) jData._meta.analysisPeriod = 0.25;
+        if (jData._meta.cycle === undefined) jData._meta.cycle = 100;
+        if (jData._meta.upstreamSat === undefined) jData._meta.upstreamSat = 0;
+
+        KHCM.APPROACHES.forEach(app => {
+            if (!jData[app.id]) jData[app.id] = KHCM.createDefaultApproachData(app.id);
+            const d = jData[app.id];
+            const def = KHCM.createDefaultApproachData(app.id);
+            d.geom = Object.assign({}, def.geom, d.geom);
+            d.geom.channelization = Object.assign({}, def.geom.channelization, d.geom.channelization);
+            if (d.geom.channelization.uTurnAuxLength > 0 && d.geom.channelization.uTurnAuxEnabled === undefined) {
+                d.geom.channelization.uTurnAuxEnabled = true;
+            }
+            if ((d.geom.channelization.rightTurnAuxLanes > 0 || d.geom.channelization.rightTurnAuxLength > 0) && d.geom.channelization.rightTurnAuxEnabled === undefined) {
+                d.geom.channelization.rightTurnAuxEnabled = true;
+            }
+            d.geom.opposing = Object.assign({}, def.geom.opposing, d.geom.opposing);
+            d.traffic = Object.assign({}, def.traffic, d.traffic);
+            d.signal = Object.assign({}, def.signal, d.signal);
+            d.signal.timing = Object.assign({}, def.signal.timing, d.signal.timing);
+            if (!d.signal.phaseSeq) d.signal.phaseSeq = def.signal.phaseSeq;
+            // greenTime <-> timing 동기 유지
+            if (d.signal.timing.G === undefined && d.signal.greenTime) d.signal.timing.G = d.signal.greenTime.t || 25;
+            if (d.signal.timing.G_LT === undefined && d.signal.greenTime) d.signal.timing.G_LT = d.signal.greenTime.l || 20;
+        });
+        return jData;
+    }
+
     // 상태 저장소
-    KHCM.dataStore = {}; // { [jid]: { NB: {...}, EB: {...}, SB: {...}, WB: {...} } }
+    KHCM.dataStore = {}; // { [jid]: { _meta: {...}, NB: {...}, EB: {...}, SB: {...}, WB: {...} } }
     KHCM.currentJid = null;
 
     /**
-     * 교차로 데이터 가져오기 (메모리 -> 로컬스토리지 -> 기본값)
+     * 교차로 데이터 가져오기 (메모리 -> STATE -> 로컬스토리지 -> 기본값)
      */
     KHCM.getJunctionData = function (jid) {
         if (!jid) return null;
-        if (KHCM.dataStore[jid]) return KHCM.dataStore[jid];
+        if (KHCM.dataStore[jid]) return ensureDataSchema(KHCM.dataStore[jid]);
 
         // 1. STATE.junctions 확인
         if (typeof STATE !== 'undefined' && STATE.junctions && STATE.junctions[jid] && STATE.junctions[jid].khcm) {
-            KHCM.dataStore[jid] = JSON.parse(JSON.stringify(STATE.junctions[jid].khcm));
+            KHCM.dataStore[jid] = ensureDataSchema(JSON.parse(JSON.stringify(STATE.junctions[jid].khcm)));
             return KHCM.dataStore[jid];
         }
 
@@ -117,7 +177,7 @@
         try {
             const saved = localStorage.getItem(`sigma_khcm_${jid}`);
             if (saved) {
-                KHCM.dataStore[jid] = JSON.parse(saved);
+                KHCM.dataStore[jid] = ensureDataSchema(JSON.parse(saved));
                 return KHCM.dataStore[jid];
             }
         } catch (e) {
@@ -125,50 +185,451 @@
         }
 
         // 3. 기본값 생성 (북, 동, 남, 서 4개 접근로)
-        const initial = {};
+        const initial = { _meta: KHCM.createDefaultMeta() };
         KHCM.APPROACHES.forEach(app => {
             initial[app.id] = KHCM.createDefaultApproachData(app.id);
         });
 
-        // 현재 교차로의 신호정보가 있으면 자동 반영
+        // 현재 교차로의 신호/기하 정보가 있으면 자동 반영
         KHCM.autoFillFromJunctionState(jid, initial);
 
-        KHCM.dataStore[jid] = initial;
-        return initial;
+        KHCM.dataStore[jid] = ensureDataSchema(initial);
+        return KHCM.dataStore[jid];
     };
 
     /**
-     * 교차로 신호/차로 상태로부터 KHCM 파라미터 자동 추출
+     * 교차로 신호/차로 상태(STATE.junctions[jid])로부터 KHCM 파라미터 정밀 추출
+     * - SIGMA OPT_DIRS(교차로 위치 방위: N/E/S/W) <-> 편람 접근로 진행방향(SB/WB/NB/EB) 반전 매핑 적용
+     * - signalMaps + dayPlans + schedules 기반 현시별 G, G_LT, Y, allRed, G_ped, R1, R2 산출
      */
     KHCM.autoFillFromJunctionState = function (jid, targetData) {
-        if (typeof STATE === 'undefined' || !STATE.junctions || !STATE.junctions[jid]) return;
+        if (typeof STATE === 'undefined' || !STATE.junctions || !STATE.junctions[jid]) return false;
         const j = STATE.junctions[jid];
-        const data = targetData || KHCM.getJunctionData(jid);
-        if (!data) return;
+        const data = ensureDataSchema(targetData || KHCM.getJunctionData(jid));
+        if (!data) return false;
 
-        // 주기 추출
-        let cycle = 100;
-        if (j.cycle && Number(j.cycle) > 0) {
-            cycle = Number(j.cycle);
-        } else if (j.offset && Array.isArray(j.offset) && j.offset[0] && j.offset[0].cycle) {
+        const dayIdx = (typeof STATE.currentGroupDayTypeIdx === 'number') ? STATE.currentGroupDayTypeIdx : 0;
+        const planIdx = (typeof STATE.selectedTodPlanIdx === 'number') ? STATE.selectedTodPlanIdx : 0;
+
+        // 1. 주기 및 TOD 분할시간(splitA/B) 추출
+        const dayPlans = (j.dayPlans && j.dayPlans[dayIdx]) ? j.dayPlans[dayIdx] : (j.dayPlans && j.dayPlans[0]) || [];
+        const todPlan = dayPlans[planIdx] || dayPlans[0] || {};
+        const schList = (j.schedules && j.schedules[dayIdx]) ? j.schedules[dayIdx] : (j.schedules && j.schedules[0]) || [];
+        const sch = schList[planIdx] || schList[0] || {};
+
+        let cycle = Number(todPlan.cycle || sch.cycle || j.cycle || 0);
+        if (!cycle && Array.isArray(j.offset) && j.offset[0] && j.offset[0].cycle) {
             cycle = Number(j.offset[0].cycle);
         }
 
-        // 각 접근로에 주기 및 신호시간 배분
+        // 2. SignalMap 추출
+        const smIdx = (j.dayPlanMapIds && j.dayPlanMapIds[dayIdx] !== undefined) ? j.dayPlanMapIds[dayIdx] : 0;
+        const sm = (j.signalMaps && (j.signalMaps[smIdx] || j.signalMaps[0])) || null;
+
+        // 3. 활성 현시(Phase) 구성 추출
+        const parsedPhases = [];
+        if (sm) {
+            const splitA = Array.isArray(todPlan.splitA) ? todPlan.splitA : [];
+            const splitB = Array.isArray(todPlan.splitB) ? todPlan.splitB : [];
+            for (let p = 0; p < 8; p++) {
+                const mA = Number((sm.movA && sm.movA[p]) || 0);
+                const mB = Number((sm.movB && sm.movB[p]) || 0);
+                const pA = Number((sm.pedMovA && sm.pedMovA[p]) || 0);
+                const pB = Number((sm.pedMovB && sm.pedMovB[p]) || 0);
+                const spA = Number(splitA[p] || 0);
+                const spB = Number(splitB[p] || 0);
+                const yA = Number((sm.yellowA && sm.yellowA[p]) || 0);
+                const arA = Number((sm.allredA && sm.allredA[p]) || 0);
+                const pedSec = Number((sm.pedA && sm.pedA[p]) || (sm.pedB && sm.pedB[p]) || 0);
+                const phaseDur = Math.max(spA, spB);
+                if (phaseDur > 0 || mA > 0 || mB > 0) {
+                    const y = yA > 0 ? yA : 3;
+                    const ar = arA > 0 ? arA : 0;
+                    const gSec = Math.max(0, phaseDur > 0 ? (phaseDur - y - ar) : 0);
+                    const movs = [];
+                    if (mA > 0) movs.push(mA);
+                    if (mB > 0 && mB !== mA) movs.push(mB);
+                    const pedMovs = [];
+                    if (pA > 0) pedMovs.push(pA);
+                    if (pB > 0 && pB !== pA) pedMovs.push(pB);
+                    parsedPhases.push({
+                        id: p + 1,
+                        active: true,
+                        label: `${p + 1}현시`,
+                        green: gSec,
+                        yellow: y,
+                        allRed: ar,
+                        pedGreen: pedSec,
+                        total: phaseDur,
+                        movs,
+                        pedMovs
+                    });
+                }
+            }
+        }
+
+        const sumPhaseDur = parsedPhases.reduce((acc, ph) => acc + (ph.total || (ph.green + ph.yellow + ph.allRed)), 0);
+        if (sumPhaseDur > 0) {
+            cycle = sumPhaseDur;
+            data._meta.phases = parsedPhases;
+        }
+        if (!cycle || cycle < 20) cycle = 100;
+        data._meta.cycle = cycle;
+
+        // 4. 접근로별 이동류 코드 매핑 (한국 표준 현시코드 기준)
+        const APP_SIG_MAP = {
+            EB: { th: 2, lt: 5, ltP: 35, rt: 22, ped: 104, optLeg: 'W' }, // 서측(W)에서 동쪽(EB) 진입
+            WB: { th: 6, lt: 1, ltP: 31, rt: 26, ped: 108, optLeg: 'E' }, // 동측(E)에서 서쪽(WB) 진입
+            SB: { th: 4, lt: 7, ltP: 37, rt: 24, ped: 106, optLeg: 'N' }, // 북측(N)에서 남쪽(SB) 진입
+            NB: { th: 8, lt: 3, ltP: 33, rt: 28, ped: 102, optLeg: 'S' }  // 남측(S)에서 북쪽(NB) 진입
+        };
+
+        // 5. 접근로별 신호시간(G, G_LT, Y, allRed, G_ped, R1, R2, phaseSeq) 및 optimizerState 기하구조 반영
+        const phases = (parsedPhases.length > 0) ? parsedPhases : (data._meta.phases || []);
+        const opt = j.optimizerState || {};
+
         KHCM.APPROACHES.forEach(app => {
-            if (data[app.id] && data[app.id].signal) {
-                data[app.id].signal.cycle = cycle;
-                const tGreen = Math.max(10, Math.round(cycle * 0.35));
-                const lGreen = Math.max(8, Math.round(cycle * 0.25));
-                data[app.id].signal.greenTime = {
-                    u: lGreen,
-                    l: lGreen,
-                    t: tGreen,
-                    r: tGreen
+            const appData = data[app.id];
+            const spec = APP_SIG_MAP[app.id];
+
+            // 5-1. 신호계획 -> 접근로 유효신호 원천 추출
+            let G = 0, G_LT = 0, Y = 3, allRed = 0, G_ped = 0, R1 = 0, R2 = 0;
+            let thIdxs = [], ltIdxs = [], pedIdxs = [], hasPermissiveCode = false;
+
+            phases.forEach((ph, idx) => {
+                const dur = ph.total || (ph.green + ph.yellow + ph.allRed);
+                const hasTh = ph.movs.includes(spec.th);
+                const hasLt = ph.movs.includes(spec.lt);
+                const hasLtP = ph.movs.includes(spec.ltP);
+                const hasPed = ph.pedMovs.includes(spec.ped);
+
+                if (hasTh) {
+                    G += ph.green;
+                    Y = ph.yellow;
+                    allRed = ph.allRed;
+                    thIdxs.push(idx);
+                }
+                if (hasLt) {
+                    G_LT += ph.green;
+                    ltIdxs.push(idx);
+                }
+                if (hasLtP) hasPermissiveCode = true;
+                if (hasPed) {
+                    G_ped += (ph.pedGreen > 0 ? ph.pedGreen : ph.green);
+                    pedIdxs.push(idx);
+                }
+            });
+
+            if (G > 0 && phases.length > 0) {
+                // 현시순서 판정
+                let phaseSeq = 'lead';
+                const overlap = thIdxs.some(i => ltIdxs.includes(i));
+                if (ltIdxs.length === 0) {
+                    phaseSeq = 'lead';
+                } else if (overlap && thIdxs.length === ltIdxs.length) {
+                    phaseSeq = 'simultaneous';
+                } else if (overlap) {
+                    const firstLt = ltIdxs[0], firstTh = thIdxs[0];
+                    phaseSeq = (firstLt <= firstTh) ? 'overlap_lead' : 'overlap_lag';
+                } else {
+                    const firstLt = ltIdxs[0], firstTh = thIdxs[0];
+                    phaseSeq = (firstLt < firstTh) ? 'lead' : 'lag';
+                }
+
+                // R1, R2 (마지막 직진 황색 직후부터 보행 시작 전까지 = R1, 보행 종료 후 다음 직진 시작까지 = R2)
+                if (thIdxs.length > 0 && pedIdxs.length > 0) {
+                    const lastThEndIdx = thIdxs[thIdxs.length - 1];
+                    const firstThStartIdx = thIdxs[0];
+                    const pedIdx = pedIdxs[0];
+                    const n = phases.length;
+
+                    let cur = (lastThEndIdx + 1) % n;
+                    while (cur !== pedIdx) {
+                        R1 += (phases[cur].total || (phases[cur].green + phases[cur].yellow + phases[cur].allRed));
+                        cur = (cur + 1) % n;
+                    }
+                    // 보행 현시 내 보행녹색 이후 잔여시간 + 보행종료 후 다음 직진현시 전까지
+                    const pedPh = phases[pedIdx];
+                    const pedDur = pedPh.total || (pedPh.green + pedPh.yellow + pedPh.allRed);
+                    const pedAfterInSamePhase = Math.max(0, pedDur - G_ped);
+                    let r2Sum = pedAfterInSamePhase;
+                    let cur2 = (pedIdx + 1) % n;
+                    while (cur2 !== firstThStartIdx) {
+                        r2Sum += (phases[cur2].total || (phases[cur2].green + phases[cur2].yellow + phases[cur2].allRed));
+                        cur2 = (cur2 + 1) % n;
+                    }
+                    R2 = r2Sum;
+                }
+
+                appData.signal.cycle = cycle;
+                appData.signal.phaseSeq = phaseSeq;
+                appData.signal.timing = {
+                    G: G,
+                    G_LT: G_LT > 0 ? G_LT : G,
+                    Y: Y,
+                    allRed: allRed,
+                    G_ped: G_ped,
+                    R1: R1,
+                    R2: R2,
+                    G_RT: 0
                 };
-                data[app.id].traffic.pGreen = Number((tGreen / cycle).toFixed(2));
+                appData.signal.greenTime = { u: G_LT || G, l: G_LT || G, t: G, r: G };
+                appData.signal.yellowTime = Y;
+                appData.signal.allRedTime = allRed;
+                if (hasPermissiveCode) appData.signal.safetySigns.unprotectedLeft = true;
+                appData.traffic.pGreen = Number((G / cycle).toFixed(2));
+            } else {
+                appData.signal.cycle = cycle;
+            }
+
+            // 5-2. optimizerState(운영통계 기하구조/플래그) -> 접근로 차로구성·신호플래그 반영
+            const legOpt = opt[spec.optLeg];
+            if (legOpt && legOpt.active) {
+                const A = legOpt.A || {};
+                const B = legOpt.B || {};
+                const laneDefs = [];
+                const pushLanes = (cnt, def) => {
+                    for (let k = 0; k < (Number(cnt) || 0); k++) {
+                        if (laneDefs.length < 7) laneDefs.push(def);
+                    }
+                };
+                // 좌측(안쪽) -> 우측(바깥쪽) 순 배치: U, LU, L, LT, T, TR, R, R_D
+                pushLanes((A.U || 0) + (B.U || 0), { u: true, l: false, t: false, r: false });
+                pushLanes((A.LU || 0) + (B.LU || 0), { u: true, l: true, t: false, r: false });
+                pushLanes((A.L || 0) + (B.L || 0), { u: false, l: true, t: false, r: false });
+                pushLanes((A.LT || 0) + (B.LT || 0), { u: false, l: true, t: true, r: false });
+                pushLanes((A.T || 0) + (B.T || 0), { u: false, l: false, t: true, r: false });
+                pushLanes((A.TR || 0) + (B.TR || 0), { u: false, l: false, t: true, r: true });
+                pushLanes((A.R || 0) + (B.R || 0), { u: false, l: false, t: false, r: true });
+                const rAuxCount = (Number(A.R_D || 0) + Number(B.R_D || 0));
+                pushLanes(rAuxCount, { u: false, l: false, t: false, r: true });
+
+                if (laneDefs.length > 0) {
+                    appData.geom.lanes = laneDefs.length;
+                    for (let i = 0; i < 7; i++) {
+                        appData.geom.movements[i] = laneDefs[i] || { u: false, l: false, t: false, r: false };
+                    }
+                }
+                if (rAuxCount > 0) {
+                    appData.geom.channelization.rightTurnAuxEnabled = true;
+                    appData.geom.channelization.rightTurnAuxLanes = rAuxCount;
+                }
+                if (legOpt.trafficIsland) appData.geom.channelization.hasIsland = true;
+                if ((A.CW || 0) + (B.CW || 0) > 0) appData.geom.crosswalk = true;
+
+                const lop = legOpt.op || {};
+                if (lop.leftUnprot || lop.leftPplt) appData.signal.safetySigns.unprotectedLeft = true;
+                if (lop.rightSig) appData.signal.rightSignal = true;
+                if (lop.uTurnSig) appData.signal.uTurnAllowed = true;
             }
         });
+
+        // 대향 직진 차로수 자동 추정 (NB<->SB, EB<->WB)
+        const countThruLanes = (d) => d.geom.movements.slice(0, d.geom.lanes).filter(m => m && (m.t || m.l)).length || 1;
+        data.NB.geom.opposing.opposingLanes = countThruLanes(data.SB);
+        data.SB.geom.opposing.opposingLanes = countThruLanes(data.NB);
+        data.EB.geom.opposing.opposingLanes = countThruLanes(data.WB);
+        data.WB.geom.opposing.opposingLanes = countThruLanes(data.EB);
+
+        return true;
+    };
+
+    /**
+     * 중첩 경로 값 설정 헬퍼
+     */
+    function setByPath(obj, path, value) {
+        const parts = path.split('.');
+        let cur = obj;
+        for (let i = 0; i < parts.length - 1; i++) {
+            if (!cur[parts[i]] || typeof cur[parts[i]] !== 'object') cur[parts[i]] = {};
+            cur = cur[parts[i]];
+        }
+        cur[parts[parts.length - 1]] = value;
+    }
+
+    /**
+     * 현재 활성 탭 재렌더링 (스크롤 위치 보존)
+     */
+    function rerenderActiveKhcmTab() {
+        const jid = KHCM.currentJid;
+        if (!jid) return;
+        const activeTabEl = document.querySelector('.detail-tab-content.active');
+        let tabName = 'khcm-signal';
+        if (activeTabEl && activeTabEl.id && activeTabEl.id.startsWith('overlay-tab-khcm-')) {
+            tabName = activeTabEl.id.replace('overlay-tab-', '');
+        }
+        const scrollTop = activeTabEl ? activeTabEl.scrollTop : 0;
+        KHCM.renderTab(tabName, jid);
+        if (activeTabEl) activeTabEl.scrollTop = scrollTop;
+    }
+
+    /**
+     * 입력 필드 변경 핸들러
+     */
+    KHCM.updateField = function (dirId, path, value, shouldRerender) {
+        const jid = KHCM.currentJid;
+        if (!jid) return;
+        const data = KHCM.getJunctionData(jid);
+        if (!data || !data[dirId]) return;
+
+        if (typeof value === 'number' && Number.isNaN(value)) value = 0;
+        if (path === 'geom.lanes') {
+            value = Math.max(1, Math.min(7, parseInt(value, 10) || 1));
+            shouldRerender = true;
+        }
+        if (path === 'geom.channelization.uTurnAuxEnabled' && !value) {
+            data[dirId].geom.channelization.uTurnAuxLength = 0;
+            shouldRerender = true;
+        }
+        if (path === 'geom.channelization.rightTurnAuxEnabled' && !value) {
+            data[dirId].geom.channelization.rightTurnAuxLanes = 0;
+            data[dirId].geom.channelization.rightTurnAuxLength = 0;
+            shouldRerender = true;
+        }
+        if (path === 'signal.uTurnAllowed' && !value) {
+            data[dirId].signal.uTurnCondition.onLeftTurn = false;
+            data[dirId].signal.uTurnCondition.onPedSignal = false;
+            shouldRerender = true;
+        }
+        if (path === 'signal.signalHeadType' || path === 'signal.rightSignal') shouldRerender = true;
+
+        setByPath(data[dirId], path, value);
+
+        // timing <-> greenTime 동기
+        if (path === 'signal.timing.G') data[dirId].signal.greenTime.t = value;
+        if (path === 'signal.timing.G_LT') data[dirId].signal.greenTime.l = value;
+
+        KHCM.saveJunctionData(jid);
+        if (shouldRerender) {
+            rerenderActiveKhcmTab();
+        } else {
+            KHCM.refreshReportOnly(jid);
+        }
+    };
+
+    KHCM.updateArrayField = function (dirId, path, idx, value) {
+        const jid = KHCM.currentJid;
+        if (!jid) return;
+        const data = KHCM.getJunctionData(jid);
+        if (!data || !data[dirId]) return;
+
+        const parts = path.split('.');
+        let arr = data[dirId];
+        for (const p of parts) arr = arr && arr[p];
+        if (Array.isArray(arr)) {
+            arr[idx] = (typeof value === 'number' && Number.isNaN(value)) ? 0 : value;
+        }
+        KHCM.saveJunctionData(jid);
+        KHCM.refreshReportOnly(jid);
+    };
+
+    KHCM.updateMovementMatrix = function (dirId, laneIdx, movKey, checked) {
+        const jid = KHCM.currentJid;
+        if (!jid) return;
+        const data = KHCM.getJunctionData(jid);
+        if (!data || !data[dirId] || !data[dirId].geom.movements[laneIdx]) return;
+
+        data[dirId].geom.movements[laneIdx][movKey] = !!checked;
+        KHCM.saveJunctionData(jid);
+        KHCM.refreshReportOnly(jid);
+    };
+
+    KHCM.updateMetaField = function (path, value, shouldRerender) {
+        const jid = KHCM.currentJid;
+        if (!jid) return;
+        const data = KHCM.getJunctionData(jid);
+        if (!data || !data._meta) return;
+
+        if (typeof value === 'number' && Number.isNaN(value)) value = 0;
+        setByPath(data._meta, path, value);
+
+        if (path === 'cycle' && value >= 20) {
+            KHCM.APPROACHES.forEach(a => {
+                if (data[a.id] && data[a.id].signal) data[a.id].signal.cycle = value;
+            });
+        }
+
+        KHCM.saveJunctionData(jid);
+        if (shouldRerender) {
+            rerenderActiveKhcmTab();
+        } else {
+            KHCM.refreshReportOnly(jid);
+        }
+    };
+
+    /**
+     * 결과 리포트 영역만 부분 갱신
+     */
+    KHCM.refreshReportOnly = function (jid) {
+        if (!jid) jid = KHCM.currentJid;
+        const reportBox = document.getElementById('khcm-signal-report-container');
+        if (!reportBox) return;
+        const analysis = KHCM.calculate(jid);
+        const body = reportBox.querySelector('.foldable-content');
+        if (body && analysis) {
+            body.innerHTML = KHCM.renderAnalysisReportHtml(analysis);
+        }
+    };
+
+    /**
+     * 교차로 신호정보 강제 재동기화 버튼 핸들러
+     */
+    KHCM.syncFromJunction = function (jid) {
+        jid = jid || KHCM.currentJid;
+        if (!jid) return;
+        const data = KHCM.getJunctionData(jid);
+        const ok = KHCM.autoFillFromJunctionState(jid, data);
+        if (!ok) {
+            alert('동기화할 교차로 상태 데이터를 찾지 못했습니다.');
+            return;
+        }
+        data._meta.activePreset = '';
+        KHCM.saveJunctionData(jid);
+        rerenderActiveKhcmTab();
+        if (typeof showToast === 'function') showToast('교차로 신호계획 및 기하구조를 동기화했습니다.', 'success');
+    };
+
+    /**
+     * 실시간 분석 버튼 핸들러
+     */
+    KHCM.runCalculation = function () {
+        const jid = KHCM.currentJid || (typeof STATE !== 'undefined' ? STATE.activeJid : null);
+        if (!jid) return;
+        KHCM.saveJunctionData(jid);
+        const signalContainer = document.getElementById('overlay-tab-khcm-signal');
+        if (signalContainer) {
+            KHCM.renderTab('khcm-signal', jid);
+        }
+        if (typeof switchOverlayTab === 'function') {
+            switchOverlayTab('khcm-signal');
+            setTimeout(() => {
+                const reportEl = document.getElementById('khcm-signal-report-container');
+                if (reportEl) reportEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }, 60);
+        }
+    };
+
+    /**
+     * 편람 예제(1~3) 프리셋 로드 핸들러
+     */
+    KHCM.loadPreset = function (presetId, jid) {
+        jid = jid || KHCM.currentJid;
+        if (!jid || !presetId) return;
+        if (typeof window.KHCM_PRESETS === 'undefined' || !window.KHCM_PRESETS[presetId]) {
+            alert('편람 예제 프리셋을 찾을 수 없습니다.');
+            return;
+        }
+        const preset = window.KHCM_PRESETS[presetId];
+        const nextData = {
+            _meta: Object.assign(KHCM.createDefaultMeta(), JSON.parse(JSON.stringify(preset.meta)), { activePreset: presetId })
+        };
+        KHCM.APPROACHES.forEach(app => {
+            nextData[app.id] = JSON.parse(JSON.stringify(preset.approaches[app.id]));
+        });
+        KHCM.dataStore[jid] = ensureDataSchema(nextData);
+        KHCM.saveJunctionData(jid);
+        rerenderActiveKhcmTab();
+        if (typeof showToast === 'function') showToast(`[${preset.name}] 입력값을 불러왔습니다.`, 'info');
     };
 
     /**
@@ -185,7 +646,6 @@
             if (typeof STATE !== 'undefined' && STATE.junctions && STATE.junctions[jid]) {
                 STATE.junctions[jid].khcm = JSON.parse(jsonStr);
             }
-            console.log(`[KHCM] Saved data for junction ${jid}`);
         } catch (e) {
             console.error('[KHCM] Save error:', e);
         }
@@ -193,200 +653,38 @@
 
     /**
      * =========================================================================
-     * 2026 KHCM 신호교차로 용량 및 서비스수준(LOS) 계산 엔진
+     * 2026 KHCM 신호교차로 용량 및 서비스수준(LOS) 계산 엔진 위임 (khcm_engine.js)
      * =========================================================================
      */
     KHCM.calculate = function (jid) {
         if (!jid) jid = KHCM.currentJid;
         const jData = KHCM.getJunctionData(jid);
         if (!jData) return null;
-
-        const results = {
-            approaches: {},
-            intersection: {
-                totalVolume: 0,
-                totalCapacity: 0,
-                weightedDelay: 0,
-                maxVC: 0,
-                los: 'A'
-            }
-        };
-
-        let sumVolDelay = 0;
-        let sumTotalVol = 0;
-        let maxVCAll = 0;
-
-        // 북 -> 동 -> 남 -> 서 순서로 계산
-        KHCM.APPROACHES.forEach(app => {
-            const appData = jData[app.id];
-            const appRes = KHCM.calculateApproach(appData);
-            results.approaches[app.id] = appRes;
-
-            if (appRes && appRes.totalVolume > 0) {
-                sumVolDelay += (appRes.averageDelay * appRes.totalVolume);
-                sumTotalVol += appRes.totalVolume;
-                if (appRes.maxVC > maxVCAll) maxVCAll = appRes.maxVC;
-            }
-        });
-
-        const intDelay = sumTotalVol > 0 ? (sumVolDelay / sumTotalVol) : 0;
-        results.intersection.totalVolume = sumTotalVol;
-        results.intersection.weightedDelay = Number(intDelay.toFixed(1));
-        results.intersection.maxVC = Number(maxVCAll.toFixed(2));
-        results.intersection.los = KHCM.getLOS(intDelay, maxVCAll);
-
-        return results;
-    };
-
-    /**
-     * 단일 접근로 용량 및 지체도 계산
-     */
-    KHCM.calculateApproach = function (appData) {
-        if (!appData) return null;
-
-        const geom = appData.geom;
-        const traffic = appData.traffic;
-        const signal = appData.signal;
-
-        const cycle = Math.max(30, signal.cycle || 100);
-        const phf = Math.max(0.5, Math.min(1.0, traffic.phf || 1.0));
-        const grade = geom.grade || 0.0;
-        const pGreen = traffic.pGreen || 0.3;
-
-        // 중차량 승용차 환산계수 E_T (평지 1.5, 구배 보정)
-        const Et = grade > 0 ? (1.5 + grade * 0.1) : (grade < 0 ? (1.5 + grade * 0.05) : 1.5);
-
-        // 차로폭 보정계수 fw (3.0m 기준)
-        const avgLaneWidth = geom.laneWidths.slice(0, geom.lanes).reduce((a, b) => a + b, 0) / Math.max(1, geom.lanes);
-        const fw = 1.0 + (avgLaneWidth - 3.0) / 30.0;
-
-        // 구배 보정계수 fg
-        const fg = 1.0 - (grade * 0.01);
-
-        // 이동류별 분석 (좌회전, 직진, 우회전, 유턴)
-        const movements = [
-            { id: 'l', name: '좌회전', volCar: traffic.volumes.car.l || 0, volHvy: traffic.volumes.heavy.l || 0, g: signal.greenTime.l || 25, isTurn: 'left' },
-            { id: 't', name: '직진',   volCar: traffic.volumes.car.t || 0, volHvy: traffic.volumes.heavy.t || 0, g: signal.greenTime.t || 35, isTurn: 'thru' },
-            { id: 'r', name: '우회전', volCar: traffic.volumes.car.r || 0, volHvy: traffic.volumes.heavy.r || 0, g: signal.greenTime.r || 35, isTurn: 'right' },
-            { id: 'u', name: '유턴',   volCar: traffic.volumes.car.u || 0, volHvy: traffic.volumes.heavy.u || 0, g: signal.greenTime.u || 20, isTurn: 'uturn' }
-        ];
-
-        // 차로수 배분 계산
-        let leftLanes = 0, thruLanes = 0, rightLanes = 0, uTurnLanes = 0;
-        for (let i = 0; i < geom.lanes; i++) {
-            const m = geom.movements[i] || { u: false, l: false, t: false, r: false };
-            let count = (m.u ? 1 : 0) + (m.l ? 1 : 0) + (m.t ? 1 : 0) + (m.r ? 1 : 0);
-            if (count === 0) count = 1; // 기본 직진
-            if (m.u) uTurnLanes += (1 / count);
-            if (m.l) leftLanes += (1 / count);
-            if (m.t) thruLanes += (1 / count);
-            if (m.r) rightLanes += (1 / count);
+        if (typeof window.KHCM_ENGINE === 'object' && typeof window.KHCM_ENGINE.calculateIntersection === 'function') {
+            return window.KHCM_ENGINE.calculateIntersection(jData);
         }
-        if (thruLanes === 0 && geom.lanes > 0) thruLanes = Math.max(1, geom.lanes - leftLanes - rightLanes);
-
-        const laneCounts = { l: Math.max(0.5, leftLanes), t: Math.max(1.0, thruLanes), r: Math.max(0.5, rightLanes), u: Math.max(0.5, uTurnLanes) };
-
-        const groups = [];
-        let totalApproachVol = 0;
-        let sumVolDelay = 0;
-        let maxVC = 0;
-
-        movements.forEach(m => {
-            const totalVol = m.volCar + m.volHvy;
-            if (totalVol <= 0 && m.id === 'u') return;
-
-            totalApproachVol += totalVol;
-
-            const Pt = totalVol > 0 ? (m.volHvy / totalVol) : 0;
-            const fHV = 1.0 / (1.0 + Pt * (Et - 1.0));
-            const v = Math.round(totalVol / (phf * fHV));
-
-            let fTurn = 1.0;
-            if (m.isTurn === 'left') {
-                fTurn = signal.safetySigns.unprotectedLeft ? 0.80 : 0.95;
-            } else if (m.isTurn === 'right') {
-                fTurn = geom.channelization.hasIsland ? 0.95 : 0.85;
-            }
-
-            const s0 = 2200;
-            const N = laneCounts[m.id] || 1.0;
-            const s = Math.round(s0 * N * fw * fg * fHV * fTurn);
-
-            const g = Math.max(5, m.g);
-            const gC = g / cycle;
-            const c = Math.max(1, Math.round(s * gC));
-
-            const X = Number((v / c).toFixed(2));
-            if (X > maxVC) maxVC = X;
-
-            const num1 = 0.5 * cycle * Math.pow(1.0 - gC, 2);
-            const den1 = 1.0 - (Math.min(1.0, X) * gC);
-            const d1 = num1 / Math.max(0.01, den1);
-
-            const PF = Math.max(0.4, Math.min(1.5, (1.0 - pGreen) / Math.max(0.05, 1.0 - gC)));
-
-            const T = 0.25;
-            const k = 0.5;
-            const I = 1.0;
-            const termA = X - 1.0;
-            const termB = Math.sqrt(Math.max(0, Math.pow(X - 1.0, 2) + (8.0 * k * I * X) / (c * T)));
-            const d2 = 900.0 * T * (termA + termB);
-
-            const initialQ = (traffic.initialQueue || []).reduce((a, b) => a + b, 0);
-            const d3 = (initialQ * 3600.0) / Math.max(10, c);
-
-            const d = Number((d1 * PF + d2 + d3).toFixed(1));
-            const los = KHCM.getLOS(d, X);
-
-            sumVolDelay += (d * totalVol);
-
-            groups.push({
-                id: m.id,
-                name: m.name,
-                volumeTotal: totalVol,
-                volumeCar: m.volCar,
-                volumeHeavy: m.volHvy,
-                v: v,
-                N: Number(N.toFixed(1)),
-                s: s,
-                g: g,
-                gC: Number(gC.toFixed(2)),
-                c: c,
-                vc: X,
-                d1: Number(d1.toFixed(1)),
-                d2: Number(d2.toFixed(1)),
-                d3: Number(d3.toFixed(1)),
-                d: d,
-                los: los
-            });
-        });
-
-        const avgAppDelay = totalApproachVol > 0 ? (sumVolDelay / totalApproachVol) : 0;
-        const appLOS = KHCM.getLOS(avgAppDelay, maxVC);
-
-        return {
-            totalVolume: totalApproachVol,
-            averageDelay: Number(avgAppDelay.toFixed(1)),
-            maxVC: Number(maxVC.toFixed(2)),
-            los: appLOS,
-            laneGroups: groups,
-            params: {
-                fw: Number(fw.toFixed(3)),
-                fg: Number(fg.toFixed(3)),
-                Et: Number(Et.toFixed(2)),
-                cycle: cycle
-            }
-        };
+        return null;
     };
 
-    KHCM.getLOS = function (delay, vc) {
-        if (vc && vc > 1.0) return 'F';
+    KHCM.calculateApproach = function (appData, oppData, meta) {
+        if (!appData) return null;
+        if (typeof window.KHCM_ENGINE === 'object' && typeof window.KHCM_ENGINE.analyzeApproach === 'function') {
+            return window.KHCM_ENGINE.analyzeApproach(appData, oppData || null, meta || { analysisPeriod: 0.25, cycle: 100, upstreamSat: 'auto' });
+        }
+        return null;
+    };
+
+    KHCM.getLOS = function (delay) {
+        if (typeof window.KHCM_ENGINE === 'object' && typeof window.KHCM_ENGINE.getLOS === 'function') {
+            return window.KHCM_ENGINE.getLOS(delay);
+        }
         if (delay <= 15.0) return 'A';
         if (delay <= 30.0) return 'B';
         if (delay <= 50.0) return 'C';
         if (delay <= 70.0) return 'D';
         if (delay <= 100.0) return 'E';
-        return 'F';
+        if (delay <= 220.0) return 'F';
+        return 'FF';
     };
 
     KHCM.getLOSColor = function (los) {
@@ -397,6 +695,7 @@
             case 'D': return '#f59e0b';
             case 'E': return '#f97316';
             case 'F': return '#ef4444';
+            case 'FF': return '#991b1b';
             default: return '#94a3b8';
         }
     };
@@ -520,12 +819,24 @@
      * 운영통계 공통 상단 액션 바 렌더러
      */
     KHCM.renderCommonActionBar = function (jid) {
+        const data = KHCM.getJunctionData(jid);
+        const activePreset = (data && data._meta && data._meta.activePreset) ? data._meta.activePreset : '';
+        const presets = (typeof window.KHCM_PRESETS === 'object') ? Object.values(window.KHCM_PRESETS) : [];
+        const presetOptions = presets.map(p =>
+            `<option value="${p.id}" ${activePreset === p.id ? 'selected' : ''}>${p.name}</option>`
+        ).join('');
+
         return `
-            <div style="margin-bottom:15px; display:flex; justify-content:space-between; align-items:center;">
-                <div style="display:flex; gap:8px;">
+            <div style="margin-bottom:15px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                     <button class="khcm-btn-compact" style="color:#38bdf8; border-color:rgba(56,189,248,0.4);" onclick="KHCM.syncFromJunction('${jid}')">
                         🔄 신호정보 동기화
                     </button>
+                    <select class="khcm-unified-input" style="max-width:260px; width:auto; height:28px; text-align:left; padding:0 8px; border-color:rgba(168,85,247,0.45); color:#e9d5ff;"
+                        onchange="if(this.value) KHCM.loadPreset(this.value, '${jid}')">
+                        <option value="">📚 편람 예제 불러오기...</option>
+                        ${presetOptions}
+                    </select>
                     <button class="khcm-btn-compact" style="color:#34d399; border-color:rgba(52,211,153,0.4);" onclick="KHCM.runCalculation()">
                         ⚡ 실시간 분석
                     </button>
@@ -722,26 +1033,34 @@
         `;
         dirIds.forEach(dirId => {
             const ch = data[dirId].geom.channelization;
+            const uOn = !!(ch.uTurnAuxEnabled || ch.uTurnAuxLength > 0);
+            const rOn = !!(ch.rightTurnAuxEnabled || ch.rightTurnAuxLanes > 0 || ch.rightTurnAuxLength > 0);
             html += `
                 <td style="text-align:left; padding:4px 8px; font-size:10.5px;">
-                    <div style="margin-bottom:2px;">
-                        유턴부가: 
-                        <input type="number" class="khcm-unified-input" style="width:45px;" value="${ch.uTurnAuxLength || ''}" placeholder="0"
+                    <div style="margin-bottom:2px; display:flex; align-items:center; gap:4px;">
+                        <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer;">
+                            <input type="checkbox" style="accent-color:#38bdf8;" ${uOn ? 'checked' : ''}
+                                onchange="KHCM.updateField('${dirId}', 'geom.channelization.uTurnAuxEnabled', this.checked)"> 유턴부가
+                        </label>
+                        <input type="number" class="khcm-unified-input" style="width:42px;" value="${ch.uTurnAuxLength || ''}" placeholder="0"
                             onchange="KHCM.updateField('${dirId}', 'geom.channelization.uTurnAuxLength', parseFloat(this.value) || 0)"> m
                     </div>
-                    <div style="margin-bottom:2px;">
-                        우회전부가: 
-                        <input type="number" class="khcm-unified-input" style="width:34px;" value="${ch.rightTurnAuxLanes || ''}" placeholder="0"
-                            onchange="KHCM.updateField('${dirId}', 'geom.channelization.rightTurnAuxLanes', parseInt(this.value, 10) || 0)"> 차로 / 
-                        <input type="number" class="khcm-unified-input" style="width:45px;" value="${ch.rightTurnAuxLength || ''}" placeholder="0"
+                    <div style="margin-bottom:2px; display:flex; align-items:center; gap:3px; flex-wrap:wrap;">
+                        <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer;">
+                            <input type="checkbox" style="accent-color:#38bdf8;" ${rOn ? 'checked' : ''}
+                                onchange="KHCM.updateField('${dirId}', 'geom.channelization.rightTurnAuxEnabled', this.checked)"> 우회전부가
+                        </label>
+                        <input type="number" min="0" max="3" class="khcm-unified-input" style="width:30px;" value="${ch.rightTurnAuxLanes || ''}" placeholder="0"
+                            onchange="KHCM.updateField('${dirId}', 'geom.channelization.rightTurnAuxLanes', parseInt(this.value, 10) || 0)"> 차로 /
+                        <input type="number" min="0" class="khcm-unified-input" style="width:42px;" value="${ch.rightTurnAuxLength || ''}" placeholder="0"
                             onchange="KHCM.updateField('${dirId}', 'geom.channelization.rightTurnAuxLength', parseFloat(this.value) || 0)"> m
                     </div>
-                    <div>
+                    <div style="display:flex; align-items:center; gap:3px;">
                         <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer;">
                             <input type="checkbox" style="accent-color:#38bdf8;" ${ch.hasIsland ? 'checked' : ''}
                                 onchange="KHCM.updateField('${dirId}', 'geom.channelization.hasIsland', this.checked)"> 교통섬
                         </label>
-                        (대기: <input type="number" class="khcm-unified-input" style="width:45px;" value="${ch.islandPocketLength || ''}" placeholder="0"
+                        (대기: <input type="number" min="0" class="khcm-unified-input" style="width:42px;" value="${ch.islandPocketLength || ''}" placeholder="0"
                             onchange="KHCM.updateField('${dirId}', 'geom.channelization.islandPocketLength', parseFloat(this.value) || 0)"> m)
                     </div>
                 </td>
@@ -756,14 +1075,15 @@
         `;
         dirIds.forEach(dirId => {
             const op = data[dirId].geom.opposing;
+            const oppLanes = (op.opposingLanes !== undefined && op.opposingLanes !== null) ? op.opposingLanes : 2;
             html += `
                 <td style="text-align:center; font-size:10.5px;">
                     곡선반경: 
-                    <input type="number" class="khcm-unified-input" style="width:45px;" value="${op.curveRadius || ''}" placeholder="0"
+                    <input type="number" min="0" class="khcm-unified-input" style="width:45px;" value="${op.curveRadius || ''}" placeholder="0"
                         onchange="KHCM.updateField('${dirId}', 'geom.opposing.curveRadius', parseFloat(this.value) || 0)"> m
                     &nbsp;차로수: 
-                    <input type="number" class="khcm-unified-input" style="width:34px;" value="${op.opposingLanes || 2}"
-                        onchange="KHCM.updateField('${dirId}', 'geom.opposing.opposingLanes', parseInt(this.value, 10) || 2)">
+                    <input type="number" min="0" max="6" class="khcm-unified-input" style="width:34px;" value="${oppLanes}"
+                        onchange="KHCM.updateField('${dirId}', 'geom.opposing.opposingLanes', Math.max(0, parseInt(this.value, 10) || 0))">
                 </td>
             `;
         });
@@ -869,10 +1189,10 @@
                         ${[1, 2, 3, 4, 5, 6, 7].map(lane => `<div style="color:#888; font-weight:600;">${lane}</div>`).join('')}
                         ${[0, 1, 2, 3, 4, 5, 6].map(idx => `
                             <div>
-                                <input type="number" min="0" class="khcm-unified-input" style="padding:1px 0; font-size:10px; width:100%; max-width:28px;" 
+                                <input type="number" min="0" step="0.1" class="khcm-unified-input" style="padding:1px 0; font-size:10px; width:100%; max-width:28px;" 
                                     value="${q[idx] !== undefined ? q[idx] : 0}" 
                                     ${idx >= lanes ? 'disabled style="opacity:0.2;"' : ''}
-                                    onchange="KHCM.updateArrayField('${dirId}', 'traffic.initialQueue', ${idx}, parseInt(this.value, 10) || 0)">
+                                    onchange="KHCM.updateArrayField('${dirId}', 'traffic.initialQueue', ${idx}, parseFloat(this.value) || 0)">
                             </div>
                         `).join('')}
                     </div>
@@ -1063,11 +1383,24 @@
     };
 
     KHCM.renderTrafficPageHtml = function (data, analysis, dirIds) {
+        const meta = data._meta || KHCM.createDefaultMeta();
         return `
             ${KHCM.renderCommonActionBar(KHCM.currentJid)}
             <div class="sigma-panel">
-                <div class="card-title">
+                <div class="card-title" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                     <span>🚗 접근로 교통조건 (첨두시간계수 / 차종별 교통량 / 도착률 / 초기대기행렬)</span>
+                    <div style="display:flex; align-items:center; gap:12px; font-size:11px; font-weight:normal; color:#cbd5e1;">
+                        <label style="display:inline-flex; align-items:center; gap:4px;">
+                            분석기간(T):
+                            <input type="number" step="0.05" min="0.1" max="1.0" class="khcm-unified-input" style="width:52px;" value="${meta.analysisPeriod}"
+                                onchange="KHCM.updateMetaField('analysisPeriod', parseFloat(this.value) || 0.25)"> 시간
+                        </label>
+                        <label style="display:inline-flex; align-items:center; gap:4px;" title="0: 독립교차로(I=1.0), 0<Xu<=1: 상류 유입포화도 반영">
+                            상류유입포화도(X<sub>u</sub>):
+                            <input type="number" step="0.05" min="0" max="1.0" class="khcm-unified-input" style="width:52px;" value="${meta.upstreamSat || 0}"
+                                onchange="KHCM.updateMetaField('upstreamSat', Math.max(0, Math.min(1, parseFloat(this.value) || 0)))">
+                        </label>
+                    </div>
                 </div>
                 <div class="foldable-content">
                     <div class="khcm-table-scroll custom-scroll">
@@ -1078,16 +1411,114 @@
         `;
     };
 
+    /**
+     * [3-2. 교차로 신호시간 & 현시순서] 테이블 렌더러
+     */
+    KHCM.renderSignalTimingTableHtml = function (data, dirIds) {
+        const meta = data._meta || KHCM.createDefaultMeta();
+        const cycle = meta.cycle || 100;
+        const seqOptions = [
+            { v: 'lead', l: '선행좌회전' },
+            { v: 'lag', l: '후행좌회전' },
+            { v: 'overlap_lead', l: '중복선행' },
+            { v: 'overlap_lag', l: '중복후행' },
+            { v: 'simultaneous', l: '좌·직동시 (G=G_LT)' }
+        ];
+
+        let html = `
+            <div style="display:flex; justify-content:space-between; align-items:center; margin:10px 0 6px; padding:6px 10px; background:rgba(0,0,0,0.25); border:1px solid #334155; border-radius:4px; font-size:11px; flex-wrap:wrap; gap:8px;">
+                <div style="color:#f59e0b; font-weight:700;">⏱️ 교차로 신호계획 및 접근로별 신호시간 (단위: 초)</div>
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <label style="display:inline-flex; align-items:center; gap:4px; color:#e2e8f0;">
+                        신호주기 (C):
+                        <input type="number" min="20" max="300" class="khcm-unified-input" style="width:55px; color:#38bdf8; font-weight:bold;" value="${cycle}"
+                            onchange="KHCM.updateMetaField('cycle', parseInt(this.value, 10) || 100, true)"> 초
+                    </label>
+                </div>
+            </div>
+            <table class="khcm-unified-table">
+                ${getAppTableHeaderHtml(dirIds)}
+                <tbody>
+                    <tr>
+                        <td rowspan="5" class="sec-label" style="color:#a78bfa;">신호시간</td>
+                        <td class="th-sub-label">좌회전 현시순서</td>
+                        ${dirIds.map(dirId => {
+                            const curSeq = data[dirId].signal.phaseSeq || 'lead';
+                            return `<td>
+                                <select class="khcm-unified-input" style="max-width:135px; width:100%;"
+                                    onchange="KHCM.updateField('${dirId}', 'signal.phaseSeq', this.value, true)">
+                                    ${seqOptions.map(o => `<option value="${o.v}" ${curSeq === o.v ? 'selected' : ''}>${o.l}</option>`).join('')}
+                                </select>
+                            </td>`;
+                        }).join('')}
+                    </tr>
+                    <tr>
+                        <td class="th-sub-label">직진·좌회전 녹색<br><span style="font-size:9.5px; color:#888;">(G / G<sub>LT</sub>)</span></td>
+                        ${dirIds.map(dirId => {
+                            const tm = data[dirId].signal.timing || {};
+                            return `<td style="font-size:10.5px;">
+                                G: <input type="number" min="0" class="khcm-unified-input" style="width:42px;" value="${tm.G ?? 25}"
+                                    onchange="KHCM.updateField('${dirId}', 'signal.timing.G', parseFloat(this.value) || 0)">
+                                &nbsp;G<sub>LT</sub>: <input type="number" min="0" class="khcm-unified-input" style="width:42px;" value="${tm.G_LT ?? 17}"
+                                    onchange="KHCM.updateField('${dirId}', 'signal.timing.G_LT', parseFloat(this.value) || 0)">
+                            </td>`;
+                        }).join('')}
+                    </tr>
+                    <tr>
+                        <td class="th-sub-label">황색·전적색<br><span style="font-size:9.5px; color:#888;">(Y / AR)</span></td>
+                        ${dirIds.map(dirId => {
+                            const tm = data[dirId].signal.timing || {};
+                            return `<td style="font-size:10.5px;">
+                                Y: <input type="number" min="0" step="0.5" class="khcm-unified-input" style="width:42px;" value="${tm.Y ?? 3}"
+                                    onchange="KHCM.updateField('${dirId}', 'signal.timing.Y', parseFloat(this.value) || 0)">
+                                &nbsp;AR: <input type="number" min="0" step="0.5" class="khcm-unified-input" style="width:42px;" value="${tm.allRed ?? 0}"
+                                    onchange="KHCM.updateField('${dirId}', 'signal.timing.allRed', parseFloat(this.value) || 0)">
+                            </td>`;
+                        }).join('')}
+                    </tr>
+                    <tr>
+                        <td class="th-sub-label">상충 보행·적색구간<br><span style="font-size:9.5px; color:#888;">(R1 / G<sub>ped</sub> / R2)</span></td>
+                        ${dirIds.map(dirId => {
+                            const tm = data[dirId].signal.timing || {};
+                            return `<td style="font-size:10px;">
+                                R1:<input type="number" min="0" class="khcm-unified-input" style="width:36px;" value="${tm.R1 ?? 0}"
+                                    onchange="KHCM.updateField('${dirId}', 'signal.timing.R1', parseFloat(this.value) || 0)">
+                                Gp:<input type="number" min="0" class="khcm-unified-input" style="width:36px;" value="${tm.G_ped ?? 0}"
+                                    onchange="KHCM.updateField('${dirId}', 'signal.timing.G_ped', parseFloat(this.value) || 0)">
+                                R2:<input type="number" min="0" class="khcm-unified-input" style="width:36px;" value="${tm.R2 ?? 0}"
+                                    onchange="KHCM.updateField('${dirId}', 'signal.timing.R2', parseFloat(this.value) || 0)">
+                            </td>`;
+                        }).join('')}
+                    </tr>
+                    <tr>
+                        <td class="th-sub-label">우회전 전용신호<br><span style="font-size:9.5px; color:#888;">(G<sub>RT</sub>)</span></td>
+                        ${dirIds.map(dirId => {
+                            const sig = data[dirId].signal;
+                            const tm = sig.timing || {};
+                            return `<td style="font-size:10.5px;">
+                                G<sub>RT</sub>: <input type="number" min="0" class="khcm-unified-input" style="width:45px;" value="${tm.G_RT ?? 0}"
+                                    ${!sig.rightSignal ? 'disabled style="opacity:0.35;"' : ''}
+                                    onchange="KHCM.updateField('${dirId}', 'signal.timing.G_RT', parseFloat(this.value) || 0)"> 초
+                            </td>`;
+                        }).join('')}
+                    </tr>
+                </tbody>
+            </table>
+        `;
+        return html;
+    };
+
     KHCM.renderSignalPageHtml = function (data, analysis, dirIds) {
         return `
             ${KHCM.renderCommonActionBar(KHCM.currentJid)}
             <div class="sigma-panel mb-15">
                 <div class="card-title">
-                    <span>🚦 접근로 신호조건 (신호등 유형 / 보행신호 / 우회전신호 / 교통안전표지)</span>
+                    <span>🚦 접근로 신호조건 (신호등 유형 / 보행신호 / 우회전신호 / 교통안전표지 / 신호시간)</span>
                 </div>
                 <div class="foldable-content">
                     <div class="khcm-table-scroll custom-scroll">
                         ${KHCM.renderSignalTableHtml(data, dirIds)}
+                        ${KHCM.renderSignalTimingTableHtml(data, dirIds)}
                     </div>
                 </div>
             </div>
@@ -1164,17 +1595,22 @@
         const intDelay = analysis.intersection.weightedDelay;
         const intVC = analysis.intersection.maxVC;
         const intVol = analysis.intersection.totalVolume;
+        const intCap = analysis.intersection.totalCapacity || 0;
 
         let html = `
             <!-- KPI 미니 요약 바 -->
-            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-bottom:12px;">
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap:10px; margin-bottom:12px;">
                 <div class="khcm-mini-kpi" style="border-left: 3px solid ${KHCM.getLOSColor(intLos)};">
                     <span style="font-size:10px; color:#888; font-weight:600;">종합 서비스수준</span>
                     <span style="font-size:16px; font-weight:bold; color:${KHCM.getLOSColor(intLos)};">LOS ${intLos}</span>
                 </div>
                 <div class="khcm-mini-kpi">
-                    <span style="font-size:10px; color:#888; font-weight:600;">평균 제어지체 (d)</span>
+                    <span style="font-size:10px; color:#888; font-weight:600;">평균 접근지체 (d)</span>
                     <span style="font-size:16px; font-weight:bold; color:#fff;">${intDelay} <span style="font-size:10.5px; font-weight:normal; color:#888;">초/대</span></span>
+                </div>
+                <div class="khcm-mini-kpi">
+                    <span style="font-size:10px; color:#888; font-weight:600;">교차로 용량 (c)</span>
+                    <span style="font-size:16px; font-weight:bold; color:#38bdf8;">${intCap.toLocaleString()} <span style="font-size:10.5px; font-weight:normal; color:#888;">대/시</span></span>
                 </div>
                 <div class="khcm-mini-kpi">
                     <span style="font-size:10px; color:#888; font-weight:600;">최대 임계 V/C</span>
@@ -1186,24 +1622,23 @@
                 </div>
             </div>
 
-            <!-- 차로군별 용량 및 지체도 분석표 -->
+            <!-- 접근로·방향별 용량 및 지체도 분석표 -->
             <div class="khcm-table-scroll custom-scroll">
                 <table class="khcm-unified-table">
                     <thead>
                         <tr>
-                            <th style="width:100px;">접근로</th>
-                            <th>차로군</th>
-                            <th>교통량 (V)</th>
-                            <th>분석교통량 (v)</th>
-                            <th>차로수 (N)</th>
-                            <th>포화교통류율 (s)</th>
-                            <th>녹색시간 (g)</th>
-                            <th>신호비 (g/C)</th>
-                            <th>용량 (c)</th>
-                            <th>포화도 (v/c)</th>
-                            <th>균일지체 (d1)</th>
-                            <th>증분지체 (d2)</th>
-                            <th>제어지체 (d)</th>
+                            <th style="width:115px;">접근로</th>
+                            <th>방향</th>
+                            <th>관측(대/시)</th>
+                            <th>환산(v<sub>pce</sub>)</th>
+                            <th>환산용량(c<sub>pce</sub>)</th>
+                            <th>실용량(c)</th>
+                            <th>포화도(X)</th>
+                            <th>균일(d<sub>U</sub>)</th>
+                            <th>연동(PF)</th>
+                            <th>증분(d<sub>I</sub>)</th>
+                            <th>초기대기(d<sub>Q</sub>)</th>
+                            <th>접근지체(d)</th>
                             <th>LOS</th>
                         </tr>
                     </thead>
@@ -1216,20 +1651,24 @@
 
             const groupCount = res.laneGroups.length;
             res.laneGroups.forEach((lg, idx) => {
+                const vcColor = lg.vc >= 1.0 ? '#ef4444' : (lg.vc > 0.85 ? '#f59e0b' : '#10b981');
                 html += `
                     <tr>
-                        ${idx === 0 ? `<td rowspan="${groupCount}" style="background:rgba(0,0,0,0.3); font-weight:700; color:#cbd5e1; border:1px solid #444;">${app.icon} ${app.shortName}<br><span style="font-size:10px; color:#38bdf8;">(${res.averageDelay}s / ${res.los})</span></td>` : ''}
+                        ${idx === 0 ? `<td rowspan="${groupCount}" style="background:rgba(0,0,0,0.3); font-weight:700; color:#cbd5e1; border:1px solid #444;">
+                            ${app.icon} ${app.shortName}<br>
+                            <span style="font-size:10.5px; color:${KHCM.getLOSColor(res.los)};">${res.averageDelay}s (LOS ${res.los})</span><br>
+                            <span style="font-size:9.5px; color:#888;">용량 ${res.totalCapacity} / X<sub>app</sub> ${res.xApp}</span>
+                        </td>` : ''}
                         <td style="font-weight:600; color:#f8fafc; border:1px solid #444;">${lg.name}</td>
                         <td style="border:1px solid #444;">${lg.volumeTotal}</td>
-                        <td style="color:#38bdf8; font-weight:600; border:1px solid #444;">${lg.v}</td>
-                        <td style="border:1px solid #444;">${lg.N}</td>
-                        <td style="border:1px solid #444;">${lg.s.toLocaleString()}</td>
-                        <td style="border:1px solid #444;">${lg.g}s</td>
-                        <td style="border:1px solid #444;">${lg.gC}</td>
-                        <td style="border:1px solid #444;">${lg.c.toLocaleString()}</td>
-                        <td style="font-weight:700; border:1px solid #444; color:${lg.vc > 1.0 ? '#ef4444' : (lg.vc > 0.85 ? '#f59e0b' : '#10b981')};">${lg.vc}</td>
-                        <td style="border:1px solid #444;">${lg.d1}</td>
+                        <td style="color:#38bdf8; font-weight:600; border:1px solid #444;">${lg.vPce}</td>
+                        <td style="border:1px solid #444;">${lg.cPce}</td>
+                        <td style="border:1px solid #444;">${lg.c}</td>
+                        <td style="font-weight:700; border:1px solid #444; color:${vcColor};">${lg.vc.toFixed(2)}</td>
+                        <td style="border:1px solid #444;">${lg.dU}</td>
+                        <td style="border:1px solid #444; color:#cbd5e1;">${lg.pf}</td>
                         <td style="border:1px solid #444;">${lg.d2}</td>
+                        <td style="border:1px solid #444; color:${lg.d3 > 0 ? '#f59e0b' : '#64748b'};">${lg.d3}</td>
                         <td style="font-weight:700; color:#f8fafc; border:1px solid #444;">${lg.d}</td>
                         <td style="border:1px solid #444;">
                             <span style="display:inline-block; padding:1px 6px; border-radius:4px; font-weight:bold; font-size:10.5px; background:${KHCM.getLOSColor(lg.los)}; color:#fff;">
@@ -1244,6 +1683,26 @@
         html += `
                     </tbody>
                 </table>
+            </div>
+
+            <!-- 차로별 실질적 이용 및 차로군 분류 요약 -->
+            <div style="margin-top:10px; padding:8px 10px; background:rgba(0,0,0,0.22); border:1px solid #334155; border-radius:5px;">
+                <div style="font-size:10.5px; font-weight:700; color:#94a3b8; margin-bottom:6px;">
+                    🔍 2026 KHCM 차로별 실질적 차로이용 및 차로군(Lane Group) 분류
+                </div>
+                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:6px; font-size:10.5px; color:#cbd5e1;">
+                    ${KHCM.APPROACHES.map(app => {
+                        const res = analysis.approaches[app.id];
+                        if (!res || !res.lanes) return '';
+                        const laneTxt = res.lanes.map(l => `${l.laneNo}차로(${l.actualType})`).join(' · ');
+                        const lgTxt = (res.laneGroupsDetail || []).map(g => `[${g.laneNumbers}차로:${g.name} X=${g.X_LG.toFixed(2)}]`).join(' ');
+                        return `<div style="background:rgba(15,23,42,0.7); padding:5px 8px; border-radius:4px; border:1px solid #1e293b;">
+                            <div style="color:#38bdf8; font-weight:700; margin-bottom:2px;">${app.icon} ${app.shortName}</div>
+                            <div style="color:#e2e8f0; font-size:10px;">실질이용: ${laneTxt}</div>
+                            <div style="color:#94a3b8; font-size:9.5px; margin-top:1px;">차로군: ${lgTxt}</div>
+                        </div>`;
+                    }).join('')}
+                </div>
             </div>
         `;
         return html;
