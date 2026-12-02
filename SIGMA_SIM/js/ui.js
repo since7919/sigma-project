@@ -318,6 +318,10 @@ const AppStateMachine = {
         }
         if (btnNetworkEdit) {
             btnNetworkEdit.className = 'phase-action-btn phase-btn-gray';
+            btnNetworkEdit.style.background = '';
+            btnNetworkEdit.style.color = '';
+            btnNetworkEdit.style.borderColor = '';
+            btnNetworkEdit.style.boxShadow = '';
             btnNetworkEdit.textContent = '✏️ 편집 모드';
         }
 
