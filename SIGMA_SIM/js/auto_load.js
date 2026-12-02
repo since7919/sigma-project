@@ -88,6 +88,14 @@ async function autoLoadFiles() {
                 if (res) {
                     fromCache = true;
                     buf = await res.arrayBuffer();
+                    const cachedText = decodeBuffer(buf);
+                    const cachedLines = cachedText.trim().split(/\r?\n/).filter(l => l.trim().length > 0).length;
+                    if ((type === 'inter' || type === 'group' || type === 'map' || type === 'plan') && cachedLines <= 1) {
+                        await cache.delete(url);
+                        fromCache = false;
+                        res = null;
+                        buf = null;
+                    }
                 }
             }
             
@@ -107,6 +115,9 @@ async function autoLoadFiles() {
                 console.warn(`[Auto-load] Warning: ${baseUrl} returned HTML.`);
                 return null;
             }
+
+            const nonEmptyLineCount = content.trim().split(/\r?\n/).filter(l => l.trim().length > 0).length;
+            const isEmptyCoreCsv = (type === 'inter' || type === 'group' || type === 'map' || type === 'plan') && nonEmptyLineCount <= 1;
             
             if (content && content.length > 5) {
                 if (isGroup) {
@@ -125,8 +136,8 @@ async function autoLoadFiles() {
                     }
                 }
                 
-                // ONLY CACHE AFTER SUCCESSFUL PARSE!
-                if ('caches' in window && !fromCache) {
+                // ONLY CACHE AFTER SUCCESSFUL NON-EMPTY PARSE!
+                if ('caches' in window && !fromCache && !isEmptyCoreCsv) {
                     const cache = await caches.open('sigma-data-cache');
                     cache.put(url, new Response(buf, { headers: res ? res.headers : undefined }));
                 }

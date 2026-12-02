@@ -773,10 +773,19 @@ app.get('/api/sim/db-version', async (req, res) => {
       ].filter(d => d).map(d => new Date(d).getTime());
       debugInfo = { j: jRes, m: mRes, t: tRes };
       
-      global.SIGMA_DB_VERSION = (dates.length > 0 ? Math.max(...dates) : Date.now()) + "_v5";
+      if (dates.length > 0) {
+        global.SIGMA_DB_VERSION = Math.max(...dates) + "_v5";
+      } else {
+        // DB 조회 결과가 비어 있으면 영구 래치하지 않아 복구 즉시 재조회되도록 보장
+        global.SIGMA_DB_VERSION = null;
+        global.SIGMA_DB_DEBUG = { debugInfo, errorInfo };
+        return res.json({ version: Date.now() + "_empty", debug: global.SIGMA_DB_DEBUG });
+      }
     } catch (e) {
       errorInfo = e.message;
-      global.SIGMA_DB_VERSION = Date.now() + "_v5";
+      global.SIGMA_DB_VERSION = null;
+      global.SIGMA_DB_DEBUG = { debugInfo, errorInfo };
+      return res.json({ version: Date.now() + "_err", debug: global.SIGMA_DB_DEBUG });
     }
     global.SIGMA_DB_DEBUG = { debugInfo, errorInfo };
   }
@@ -1000,9 +1009,11 @@ app.get('/api/sim/data', async (req, res) => {
           try { if (res.flush && !res.writableEnded) res.flush(); } catch(e) {}
           
           let lastId = '0';
+          let rowCount = 0;
           while (true) {
             const { data, error } = await supabase.from('junctions').select('*').eq('region_cd', regionCode).gt('id', lastId).order('id').limit(1000);
             if (error || !data || data.length === 0) break;
+            rowCount += data.length;
             
             let chunk = "";
             data.forEach(r => {
@@ -1035,7 +1046,9 @@ app.get('/api/sim/data', async (req, res) => {
             await new Promise(r => setTimeout(r, 5));
           }
           cacheStream.end(() => {
-            if (global.SIGMA_DB_VERSION) {
+            if (rowCount === 0) {
+                try { if (fs.existsSync(cacheFilePath)) fs.unlinkSync(cacheFilePath); } catch(e) {}
+            } else if (global.SIGMA_DB_VERSION) {
                 uploadToCDN(cacheFilePath, `cache_${file}_latest.csv`);
             }
           });
@@ -1056,9 +1069,11 @@ app.get('/api/sim/data', async (req, res) => {
           try { if (res.flush && !res.writableEnded) res.flush(); } catch(e) {}
           
           let lastId = `${regionCode}-`;
+          let rowCount = 0;
           while (true) {
             const { data, error } = await supabase.from('signal_maps').select('*').like('id', `${regionCode}-%`).gt('id', lastId).order('id').order('map_idx').limit(300);
             if (error || !data || data.length === 0) break;
+            rowCount += data.length;
             
             let safeData = data;
             let nextLastId = data[data.length - 1].id;
@@ -1140,7 +1155,9 @@ app.get('/api/sim/data', async (req, res) => {
             await new Promise(r => setTimeout(r, 5));
           }
           cacheStream.end(() => {
-            if (global.SIGMA_DB_VERSION) {
+            if (rowCount === 0) {
+                try { if (fs.existsSync(cacheFilePath)) fs.unlinkSync(cacheFilePath); } catch(e) {}
+            } else if (global.SIGMA_DB_VERSION) {
                 uploadToCDN(cacheFilePath, `cache_${file}_latest.csv`);
             }
           });
@@ -1162,9 +1179,11 @@ app.get('/api/sim/data', async (req, res) => {
           try { if (res.flush && !res.writableEnded) res.flush(); } catch(e) {}
           
           let lastId = `${regionCode}-`;
+          let rowCount = 0;
           while (true) {
             const { data, error } = await supabase.from('tod_plans').select('*').like('id', `${regionCode}-%`).gt('id', lastId).order('id').order('day_plan').limit(500);
             if (error || !data || data.length === 0) break;
+            rowCount += data.length;
             
             let safeData = data;
             let nextLastId = data[data.length - 1].id;
@@ -1233,7 +1252,9 @@ app.get('/api/sim/data', async (req, res) => {
             await new Promise(r => setTimeout(r, 5));
           }
           cacheStream.end(() => {
-            if (global.SIGMA_DB_VERSION) {
+            if (rowCount === 0) {
+                try { if (fs.existsSync(cacheFilePath)) fs.unlinkSync(cacheFilePath); } catch(e) {}
+            } else if (global.SIGMA_DB_VERSION) {
                 uploadToCDN(cacheFilePath, `cache_${file}_latest.csv`);
             }
           });
@@ -1257,11 +1278,13 @@ app.get('/api/sim/data', async (req, res) => {
           let page = 0;
           const pageSize = 500;
           let hasMore = true;
+          let rowCount = 0;
           
           while (hasMore) {
             const { data, error } = await supabase.from('groups').select('*').eq('region_cd', regionCode).order('group_id').range(page * pageSize, (page + 1) * pageSize - 1);
             
             if (!data || data.length === 0) break;
+            rowCount += data.length;
             
             let chunk = "";
             data.forEach(r => {
@@ -1288,7 +1311,9 @@ app.get('/api/sim/data', async (req, res) => {
             page++;
           }
           cacheStream.end(() => {
-            if (global.SIGMA_DB_VERSION) {
+            if (rowCount === 0) {
+                try { if (fs.existsSync(cacheFilePath)) fs.unlinkSync(cacheFilePath); } catch(e) {}
+            } else if (global.SIGMA_DB_VERSION) {
                 uploadToCDN(cacheFilePath, `cache_${file}_latest.csv`);
             }
           });
