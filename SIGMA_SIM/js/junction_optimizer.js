@@ -33,8 +33,14 @@ const OPT_SEQ = [
     { c: 'A', t: 'R', g: 270 }, { c: 'B', t: 'R', g: 300 }
 ];
 
-const OPT_TO_KHCM_DIR = { N: 'SB', E: 'WB', S: 'NB', W: 'EB' };
-const KHCM_TO_OPT_DIR = { SB: 'N', WB: 'E', NB: 'S', EB: 'W' };
+const OPT_TO_KHCM_DIR = {
+    N: 'SB', E: 'WB', S: 'NB', W: 'EB',
+    NE: 'SWB', SE: 'NWB', SW: 'NEB', NW: 'SEB'
+};
+const KHCM_TO_OPT_DIR = {
+    SB: 'N', WB: 'E', NB: 'S', EB: 'W',
+    SWB: 'NE', NWB: 'SE', NEB: 'SW', SEB: 'NW'
+};
 const OPT_MATRIX_MOV_KEYS = ['U', 'LU', 'UT', 'UR', 'ULT', 'ULR', 'UTR', 'ULTR', 'L', 'LT', 'LR', 'LTR', 'T', 'TR', 'R'];
 
 function createDefaultLaneMatrix() {
@@ -488,15 +494,25 @@ function toggleOptActive(id) {
 }
 
 /**
- * 통계 확장 토글
+ * 통계 확장 토글 (운영통계 ↔ 도로·교통·신호조건 8지 확장 일괄 동기화)
  */
+window.isOptStatsExpanded = function() {
+    const mainDirIds = ['N', 'E', 'S', 'W'];
+    const hasActiveDiag = OPT_DIRS.some(d => !mainDirIds.includes(d.id) && opt_state[d.id] && opt_state[d.id].active);
+    return !!opt_statsExpanded || hasActiveDiag;
+};
+
 function toggleStatsExpand() {
     opt_statsExpanded = !opt_statsExpanded;
+    window.opt_statsExpanded = opt_statsExpanded;
     const btn = document.getElementById('btn-expand-stats');
     if (btn) btn.innerText = opt_statsExpanded ? "➖ 방향 축소 (4지)" : "➕ 방향 확장 (8지)";
     renderOptimizerStats();
     if (typeof renderTemplatePanel === 'function') renderTemplatePanel();
     if (typeof updateTemplatePanelUI === 'function') updateTemplatePanelUI();
+    if (typeof window.KHCM !== 'undefined' && typeof window.KHCM.syncExpandedTabs === 'function') {
+        window.KHCM.syncExpandedTabs();
+    }
 }
 
 function renderOptimizerStats() {
@@ -1412,7 +1428,10 @@ function renderTemplatePanel() {
     const hasActiveDiag = OPT_DIRS.some(d => !mainDirIds.includes(d.id) && opt_state[d.id] && opt_state[d.id].active);
     const showAllDirs = !!opt_statsExpanded || hasActiveDiag;
     const targetDirs = showAllDirs ? OPT_DIRS : OPT_DIRS.filter(d => mainDirIds.includes(d.id));
-    const boundHintMap = { N: '남향', E: '서향', S: '북향', W: '동향' };
+    const boundHintMap = {
+        N: '남향', E: '서향', S: '북향', W: '동향',
+        NE: '서남향', SE: '서북향', SW: '북동향', NW: '동남향'
+    };
 
     let theadRow = `<th colspan="2" style="${showAllDirs ? 'width:125px; min-width:125px;' : 'width:130px;'} text-align:center;">구분</th>`;
     let rowSpd = `<tr><td rowspan="6" class="sec-label" style="width:28px; min-width:28px; padding:4px 2px;">차<br>로<br>설<br>정</td><td class="th-sub-label" style="width:102px;">제한속도 / 보호구역</td>`;
@@ -1643,6 +1662,9 @@ window.applyLanePresetToDir = function(dir, presetValue) {
 window.toggleOptActiveFromPanel = function(dir) {
     toggleOptActive(dir); // 기존 함수 재사용
     window.updateTemplatePanelUI();
+    if (typeof window.KHCM !== 'undefined' && typeof window.KHCM.syncExpandedTabs === 'function') {
+        window.KHCM.syncExpandedTabs();
+    }
 };
 
 function ensureOptLaneMatrix(dir) {

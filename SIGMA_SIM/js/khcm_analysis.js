@@ -19,13 +19,53 @@
     window.KHCM = window.KHCM || {};
     const KHCM = window.KHCM;
 
-    // 접근로 정의: 북 -> 동 -> 남 -> 서 순서 (사용자 명시 요구사항 반영)
-    KHCM.APPROACHES = [
+    // 접근로 정의: 기본 4지(북·동·남·서) + 확장 대각 4지(북동·동남·서남·서북)
+    KHCM.BASE_APPROACHES = [
         { id: 'NB', name: '북향 (Northbound)', shortName: '북향', icon: '⬆️' },
         { id: 'EB', name: '동향 (Eastbound)', shortName: '동향', icon: '➡️' },
         { id: 'SB', name: '남향 (Southbound)', shortName: '남향', icon: '⬇️' },
         { id: 'WB', name: '서향 (Westbound)', shortName: '서향', icon: '⬅️' }
     ];
+    KHCM.DIAG_APPROACHES = [
+        { id: 'NEB', name: '북동향 (NEB)', shortName: '북동향', icon: '↗️' },
+        { id: 'SEB', name: '동남향 (SEB)', shortName: '동남향', icon: '↘️' },
+        { id: 'SWB', name: '서남향 (SWB)', shortName: '서남향', icon: '↙️' },
+        { id: 'NWB', name: '서북향 (NWB)', shortName: '서북향', icon: '↖️' }
+    ];
+    KHCM.APPROACHES = [...KHCM.BASE_APPROACHES, ...KHCM.DIAG_APPROACHES];
+
+    const OPT_TO_KHCM_MAP = { N: 'SB', E: 'WB', S: 'NB', W: 'EB', NE: 'SWB', SE: 'NWB', SW: 'NEB', NW: 'SEB' };
+
+    KHCM.isExpanded = function (jid) {
+        if (typeof window.isOptStatsExpanded === 'function' && window.isOptStatsExpanded()) return true;
+        if (typeof window.opt_statsExpanded === 'boolean' && window.opt_statsExpanded) return true;
+        const targetJid = jid || KHCM.currentJid;
+        const opt = (typeof STATE !== 'undefined' && STATE.junctions && targetJid && STATE.junctions[targetJid])
+            ? STATE.junctions[targetJid].optimizerState
+            : null;
+        if (opt && ['NE', 'SE', 'SW', 'NW'].some(d => opt[d] && opt[d].active)) return true;
+        return false;
+    };
+
+    KHCM.getActiveDirIds = function (jid) {
+        return (KHCM.isExpanded(jid) ? KHCM.APPROACHES : KHCM.BASE_APPROACHES).map(a => a.id);
+    };
+
+    KHCM.getActiveIntersectionAppIds = function (jid) {
+        const base = KHCM.BASE_APPROACHES.map(a => a.id);
+        const targetJid = jid || KHCM.currentJid;
+        const opt = (typeof STATE !== 'undefined' && STATE.junctions && targetJid && STATE.junctions[targetJid])
+            ? STATE.junctions[targetJid].optimizerState
+            : null;
+        if (opt) {
+            ['NE', 'SE', 'SW', 'NW'].forEach(d => {
+                if (opt[d] && opt[d].active && OPT_TO_KHCM_MAP[d]) {
+                    base.push(OPT_TO_KHCM_MAP[d]);
+                }
+            });
+        }
+        return base;
+    };
 
     // 기본 접근로 데이터 팩토리
     KHCM.createDefaultApproachData = function (dirId) {
@@ -189,7 +229,7 @@
             console.warn('[KHCM] LocalStorage read failed:', e);
         }
 
-        // 3. 기본값 생성 (북, 동, 남, 서 4개 접근로)
+        // 3. 기본값 생성 (북, 동, 남, 서 + 대각 4개 접근로)
         const initial = { _meta: KHCM.createDefaultMeta() };
         KHCM.APPROACHES.forEach(app => {
             initial[app.id] = KHCM.createDefaultApproachData(app.id);
@@ -351,12 +391,16 @@
             mapIdx: ctx.smIdx
         };
 
-        // 4. 접근로별 이동류 코드 매핑 (한국 표준 현시코드 기준)
+        // 4. 접근로별 이동류 코드 매핑 (한국 표준 현시코드 + 대각 확장 매핑)
         const APP_SIG_MAP = {
-            EB: { th: 2, lt: 5, ltP: 35, rt: 22, ped: 104, optLeg: 'W' }, // 서측(W)에서 동쪽(EB) 진입
-            WB: { th: 6, lt: 1, ltP: 31, rt: 26, ped: 108, optLeg: 'E' }, // 동측(E)에서 서쪽(WB) 진입
-            SB: { th: 4, lt: 7, ltP: 37, rt: 24, ped: 106, optLeg: 'N' }, // 북측(N)에서 남쪽(SB) 진입
-            NB: { th: 8, lt: 3, ltP: 33, rt: 28, ped: 102, optLeg: 'S' }  // 남측(S)에서 북쪽(NB) 진입
+            EB:  { th: 2,  lt: 5,  ltP: 35, rt: 22, ped: 104, optLeg: 'W' },
+            WB:  { th: 6,  lt: 1,  ltP: 31, rt: 26, ped: 108, optLeg: 'E' },
+            SB:  { th: 4,  lt: 7,  ltP: 37, rt: 24, ped: 106, optLeg: 'N' },
+            NB:  { th: 8,  lt: 3,  ltP: 33, rt: 28, ped: 102, optLeg: 'S' },
+            NEB: { th: 10, lt: 13, ltP: -1, rt: -1, ped: -1,  optLeg: 'SW' },
+            SEB: { th: 12, lt: 15, ltP: -1, rt: -1, ped: -1,  optLeg: 'NW' },
+            SWB: { th: 14, lt: 9,  ltP: -1, rt: -1, ped: -1,  optLeg: 'NE' },
+            NWB: { th: 16, lt: 11, ltP: -1, rt: -1, ped: -1,  optLeg: 'SE' }
         };
 
         // 5. 접근로별 신호시간(G, G_LT, Y, allRed, G_ped, R1, R2, phaseSeq) 및 optimizerState 기하구조 반영
@@ -516,13 +560,21 @@
             }
         });
 
-        // 대향 직진 차로수 자동 추정 (NB<->SB, EB<->WB)
+        // 대향 직진 차로수 자동 추정 (NB<->SB, EB<->WB, NEB<->SWB, SEB<->NWB)
         if (!preserveGeometry) {
             const countThruLanes = (d) => d.geom.movements.slice(0, d.geom.lanes).filter(m => m && (m.t || m.l)).length || 1;
             data.NB.geom.opposing.opposingLanes = countThruLanes(data.SB);
             data.SB.geom.opposing.opposingLanes = countThruLanes(data.NB);
             data.EB.geom.opposing.opposingLanes = countThruLanes(data.WB);
             data.WB.geom.opposing.opposingLanes = countThruLanes(data.EB);
+            if (data.NEB && data.SWB) {
+                data.NEB.geom.opposing.opposingLanes = countThruLanes(data.SWB);
+                data.SWB.geom.opposing.opposingLanes = countThruLanes(data.NEB);
+            }
+            if (data.SEB && data.NWB) {
+                data.SEB.geom.opposing.opposingLanes = countThruLanes(data.NWB);
+                data.NWB.geom.opposing.opposingLanes = countThruLanes(data.SEB);
+            }
         }
 
         return true;
@@ -749,7 +801,8 @@
             _meta: Object.assign(KHCM.createDefaultMeta(), JSON.parse(JSON.stringify(preset.meta)), { activePreset: presetId })
         };
         KHCM.APPROACHES.forEach(app => {
-            nextData[app.id] = JSON.parse(JSON.stringify(preset.approaches[app.id]));
+            const src = preset.approaches && preset.approaches[app.id];
+            nextData[app.id] = src ? JSON.parse(JSON.stringify(src)) : KHCM.createDefaultApproachData(app.id);
         });
         KHCM.dataStore[jid] = ensureDataSchema(nextData);
         KHCM.saveJunctionData(jid);
@@ -788,6 +841,7 @@
         if (!jid) jid = KHCM.currentJid;
         const jData = KHCM.getJunctionData(jid);
         if (!jData) return null;
+        jData._meta.activeIntersectionAppIds = KHCM.getActiveIntersectionAppIds(jid);
         if (typeof window.KHCM_ENGINE === 'object' && typeof window.KHCM_ENGINE.calculateIntersection === 'function') {
             return window.KHCM_ENGINE.calculateIntersection(jData);
         }
@@ -853,6 +907,11 @@
                 font-size: 11px;
                 color: #f1f5f9;
                 margin-bottom: 5px;
+            }
+            .khcm-unified-table.is-expanded-8 {
+                width: 1920px;
+                min-width: 1920px;
+                table-layout: fixed;
             }
             .khcm-unified-table th {
                 border: 1px solid #444;
@@ -999,12 +1058,24 @@
         return html;
     }
 
+    function getUnifiedTableClass(dirIds) {
+        return (Array.isArray(dirIds) && dirIds.length > 4) ? 'khcm-unified-table is-expanded-8' : 'khcm-unified-table';
+    }
+
+    function renderExpandedToggleBadge(dirIds) {
+        const expanded = Array.isArray(dirIds) && dirIds.length > 4;
+        return `<button type="button" class="khcm-expand-sync-btn" onclick="if(typeof toggleStatsExpand==='function') toggleStatsExpand()"
+            style="background:rgba(56,189,248,0.12); color:#38bdf8; border:1px solid rgba(56,189,248,0.35); border-radius:4px; padding:2px 8px; font-size:10.5px; cursor:pointer; font-weight:600;">
+            ${expanded ? '➖ 4지 기본 보기' : '➕ 8지 확장 (대각)'}
+        </button>`;
+    }
+
     /**
      * [1. 도로조건] 전용 테이블 렌더러 (운영통계 스타일)
      */
     KHCM.renderRoadTableHtml = function (data, dirIds) {
         let html = `
-            <table class="khcm-unified-table">
+            <table class="${getUnifiedTableClass(dirIds)}">
                 ${getAppTableHeaderHtml(dirIds)}
                 <tbody>
                     <!-- 접근경사 -->
@@ -1206,7 +1277,7 @@
      */
     KHCM.renderTrafficTableHtml = function (data, dirIds) {
         let html = `
-            <table class="khcm-unified-table">
+            <table class="${getUnifiedTableClass(dirIds)}">
                 ${getAppTableHeaderHtml(dirIds)}
                 <tbody>
                     <!-- 첨두시간계수 -->
@@ -1318,7 +1389,7 @@
      */
     KHCM.renderSignalTableHtml = function (data, dirIds) {
         let html = `
-            <table class="khcm-unified-table">
+            <table class="${getUnifiedTableClass(dirIds)}">
                 ${getAppTableHeaderHtml(dirIds)}
                 <tbody>
                     <!-- 차량신호등 -->
@@ -1477,8 +1548,9 @@
         return `
             ${KHCM.renderCommonActionBar(KHCM.currentJid)}
             <div class="sigma-panel">
-                <div class="card-title">
+                <div class="card-title" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                     <span>🛣️ 접근로 도로조건 (기하구조 / 차로폭 / 진행방향 / 도류화시설)</span>
+                    ${renderExpandedToggleBadge(dirIds)}
                 </div>
                 <div class="foldable-content">
                     <div class="khcm-table-scroll custom-scroll">
@@ -1496,7 +1568,7 @@
             <div class="sigma-panel">
                 <div class="card-title" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                     <span>🚗 접근로 교통조건 (첨두시간계수 / 차종별 교통량 / 도착률 / 초기대기행렬)</span>
-                    <div style="display:flex; align-items:center; gap:12px; font-size:11px; font-weight:normal; color:#cbd5e1;">
+                    <div style="display:flex; align-items:center; gap:12px; font-size:11px; font-weight:normal; color:#cbd5e1; flex-wrap:wrap;">
                         <label style="display:inline-flex; align-items:center; gap:4px;">
                             분석기간(T):
                             <input type="number" step="0.05" min="0.1" max="1.0" class="khcm-unified-input" style="width:52px;" value="${meta.analysisPeriod}"
@@ -1507,6 +1579,7 @@
                             <input type="number" step="0.05" min="0" max="1.0" class="khcm-unified-input" style="width:52px;" value="${meta.upstreamSat || 0}"
                                 onchange="KHCM.updateMetaField('upstreamSat', Math.max(0, Math.min(1, parseFloat(this.value) || 0)))">
                         </label>
+                        ${renderExpandedToggleBadge(dirIds)}
                     </div>
                 </div>
                 <div class="foldable-content">
@@ -1543,7 +1616,7 @@
                     </label>
                 </div>
             </div>
-            <table class="khcm-unified-table">
+            <table class="${getUnifiedTableClass(dirIds)}">
                 ${getAppTableHeaderHtml(dirIds)}
                 <tbody>
                     <tr>
@@ -1711,8 +1784,9 @@
         return `
             ${KHCM.renderCommonActionBar(KHCM.currentJid)}
             <div class="sigma-panel mb-15">
-                <div class="card-title">
+                <div class="card-title" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                     <span>🚦 접근로 신호조건 (분석시간 선택 / 신호등 유형 / 보행신호 / 우회전신호 / 교통안전표지 / 신호시간)</span>
+                    ${renderExpandedToggleBadge(dirIds)}
                 </div>
                 <div class="foldable-content">
                     ${KHCM.renderAnalysisTimeBarHtml(KHCM.currentJid, data)}
@@ -1729,7 +1803,7 @@
                     <span>📊 2026 KHCM 차로군별 용량 및 지체도 분석 결과</span>
                 </div>
                 <div class="foldable-content">
-                    ${analysis ? KHCM.renderAnalysisReportHtml(analysis) : ''}
+                    ${analysis ? KHCM.renderAnalysisReportHtml(analysis, dirIds) : ''}
                 </div>
             </div>
         `;
@@ -1737,7 +1811,7 @@
 
     function registerKhcmRoadGrids(jid, dirIds) {
         if (typeof window.SIGMA_LANE_DRAW === 'undefined' || typeof window.SIGMA_LANE_DRAW.registerGrid !== 'function') return;
-        (dirIds || ['NB', 'EB', 'SB', 'WB']).forEach(dirId => {
+        (dirIds || KHCM.getActiveDirIds(jid)).forEach(dirId => {
             window.SIGMA_LANE_DRAW.registerGrid(`khcm-${dirId}`, {
                 dirId,
                 getMovements: () => {
@@ -1749,6 +1823,14 @@
             });
         });
     }
+
+    KHCM.syncExpandedTabs = function (jid) {
+        const targetJid = jid || KHCM.currentJid || (typeof STATE !== 'undefined' ? STATE.activeJid : null);
+        if (!targetJid) return;
+        ['khcm-road', 'khcm-traffic', 'khcm-signal'].forEach(t => {
+            KHCM.renderTab(t, targetJid);
+        });
+    };
 
     /**
      * 특정 탭 렌더링 함수
@@ -1763,7 +1845,7 @@
 
         const data = KHCM.getJunctionData(KHCM.currentJid);
         const analysis = KHCM.calculate(KHCM.currentJid);
-        const dirIds = ['NB', 'EB', 'SB', 'WB'];
+        const dirIds = KHCM.getActiveDirIds(KHCM.currentJid);
 
         if (tabName === 'khcm-road') {
             const container = document.getElementById('overlay-tab-khcm-road');
@@ -1799,7 +1881,7 @@
 
         const data = KHCM.getJunctionData(KHCM.currentJid);
         const analysis = KHCM.calculate(KHCM.currentJid);
-        const dirIds = ['NB', 'EB', 'SB', 'WB'];
+        const dirIds = KHCM.getActiveDirIds(KHCM.currentJid);
 
         container.innerHTML = KHCM.renderSignalPageHtml(data, analysis, dirIds);
     };
@@ -1807,7 +1889,7 @@
     /**
      * 차로군별 2026 KHCM 상세 분석 결과 보고서 테이블 (운영통계 스타일 일체화)
      */
-    KHCM.renderAnalysisReportHtml = function (analysis) {
+    KHCM.renderAnalysisReportHtml = function (analysis, dirIds) {
         if (!analysis) return '';
         const intLos = analysis.intersection.los;
         const intDelay = analysis.intersection.weightedDelay;
@@ -1863,7 +1945,12 @@
                     <tbody>
         `;
 
-        KHCM.APPROACHES.forEach(app => {
+        const reportIds = Array.isArray(dirIds) && dirIds.length > 0
+            ? dirIds
+            : KHCM.getActiveDirIds(KHCM.currentJid);
+        const reportApproaches = KHCM.APPROACHES.filter(app => reportIds.includes(app.id));
+
+        reportApproaches.forEach(app => {
             const res = analysis.approaches[app.id];
             if (!res || !res.laneGroups || res.laneGroups.length === 0) return;
 
@@ -1909,7 +1996,7 @@
                     🔍 2026 KHCM 차로별 실질적 차로이용 및 차로군(Lane Group) 분류
                 </div>
                 <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:6px; font-size:10.5px; color:#cbd5e1;">
-                    ${KHCM.APPROACHES.map(app => {
+                    ${reportApproaches.map(app => {
                         const res = analysis.approaches[app.id];
                         if (!res || !res.lanes) return '';
                         const laneTxt = res.lanes.map(l => `${l.laneNo}차로(${l.actualType})`).join(' · ');

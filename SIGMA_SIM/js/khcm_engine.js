@@ -30,7 +30,10 @@
 
     const DIRS = ['u', 'l', 't', 'r'];
     const DIR_NAME = { u: '유턴', l: '좌회전', t: '직진', r: '우회전' };
-    const OPPOSITE_APP = { NB: 'SB', SB: 'NB', EB: 'WB', WB: 'EB' };
+    const OPPOSITE_APP = {
+        NB: 'SB', SB: 'NB', EB: 'WB', WB: 'EB',
+        NEB: 'SWB', SWB: 'NEB', SEB: 'NWB', NWB: 'SEB'
+    };
 
     /** 표 8-3 신호교차로 서비스수준 판정 기준 (A ~ FF) */
     function getLOS(delay) {
@@ -1353,27 +1356,32 @@
     }
 
     /**
-     * 교차로 전체(4지: NB, EB, SB, WB) 분석 실행
+     * 교차로 전체(기본 4지 + 활성 대각 4지) 분석 실행
      */
     function calculateIntersection(jData) {
         if (!jData) return null;
         const meta = jData._meta || { analysisPeriod: 0.25, cycle: 100, upstreamSat: 'auto' };
         const approaches = {};
-        const appIds = ['NB', 'EB', 'SB', 'WB'];
+        const allAppIds = ['NB', 'EB', 'SB', 'WB', 'NEB', 'SEB', 'SWB', 'NWB'];
+        const activeSumIds = Array.isArray(meta.activeIntersectionAppIds) && meta.activeIntersectionAppIds.length > 0
+            ? meta.activeIntersectionAppIds
+            : ['NB', 'EB', 'SB', 'WB'];
 
         let sumVD = 0, sumVPce = 0, sumRawVol = 0, sumCap = 0, maxVC = 0;
 
-        appIds.forEach(id => {
+        allAppIds.forEach(id => {
             const appData = jData[id];
             if (!appData) return;
             const oppData = jData[OPPOSITE_APP[id]] || null;
             const res = analyzeApproach(appData, oppData, meta);
             approaches[id] = res;
-            sumVD += res.averageDelay * res.totalVPce;
-            sumVPce += res.totalVPce;
-            sumRawVol += res.totalVolume;
-            sumCap += res.totalCapacity;
-            if (res.maxVC > maxVC) maxVC = res.maxVC;
+            if (activeSumIds.includes(id)) {
+                sumVD += res.averageDelay * res.totalVPce;
+                sumVPce += res.totalVPce;
+                sumRawVol += res.totalVolume;
+                sumCap += res.totalCapacity;
+                if (res.maxVC > maxVC) maxVC = res.maxVC;
+            }
         });
 
         const intDelay = sumVPce > 0 ? (sumVD / sumVPce) : 0;
