@@ -545,11 +545,19 @@
         if (!data || !data[dirId] || !data[dirId].geom.movements[laneIdx]) return;
 
         data[dirId].geom.movements[laneIdx][movKey] = !!checked;
+        const activeCount = data[dirId].geom.movements.filter(m => m && (m.u || m.l || m.t || m.r)).length;
+        const prevLanes = data[dirId].geom.lanes;
+        data[dirId].geom.lanes = Math.max(1, activeCount);
+
         KHCM.saveJunctionData(jid);
         if (typeof window.syncKhcmApproachToOptimizer === 'function') {
             window.syncKhcmApproachToOptimizer(dirId, data[dirId]);
         }
-        KHCM.refreshReportOnly(jid);
+        if (data[dirId].geom.lanes !== prevLanes) {
+            rerenderActiveKhcmTab();
+        } else {
+            KHCM.refreshReportOnly(jid);
+        }
     };
 
     KHCM.updateMetaField = function (path, value, shouldRerender) {
@@ -1011,10 +1019,9 @@
                                 <td style="padding:1px; font-weight:700; color:#38bdf8; border:1px solid #444;">${m.label}</td>
                                 ${[0, 1, 2, 3, 4, 5, 6].map(lIdx => {
                                     const isChecked = geom.movements[lIdx] && geom.movements[lIdx][m.key];
-                                    const isDisabled = (lIdx >= geom.lanes);
                                     return `
                                         <td style="padding:1px; text-align:center; border:1px solid #444;">
-                                            <input type="checkbox" style="accent-color:#38bdf8; cursor:pointer;" ${isChecked ? 'checked' : ''} ${isDisabled ? 'disabled style="opacity:0.2;"' : ''}
+                                            <input type="checkbox" style="accent-color:#38bdf8; cursor:pointer;" ${isChecked ? 'checked' : ''}
                                                 onchange="KHCM.updateMovementMatrix('${dirId}', ${lIdx}, '${m.key}', this.checked)">
                                         </td>
                                     `;

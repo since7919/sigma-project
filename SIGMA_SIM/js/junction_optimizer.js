@@ -1415,12 +1415,12 @@ function renderTemplatePanel() {
     const targetDirs = showAllDirs ? OPT_DIRS : OPT_DIRS.filter(d => mainDirIds.includes(d.id));
     const boundHintMap = { N: '남향', E: '서향', S: '북향', W: '동향' };
 
-    let theadRow = `<th colspan="2" style="width:125px; min-width:125px; text-align:center;">구분</th>`;
-    let rowLanes = `<tr><td rowspan="5" class="sec-label" style="width:32px; min-width:32px;">차<br>로<br>설<br>정</td><td class="th-sub-label">차로수</td>`;
-    let rowMatrix = `<tr><td class="th-sub-label">차로 진행방향</td>`;
-    let rowChan = `<tr><td class="th-sub-label">도류화시설</td>`;
-    let rowCw = `<tr><td class="th-sub-label">횡단보도 (좌/직/우)</td>`;
-    let rowSpd = `<tr><td class="th-sub-label">제한속도 / 보호</td>`;
+    let theadRow = `<th colspan="2" style="${showAllDirs ? 'width:125px; min-width:125px;' : 'width:130px;'} text-align:center;">구분</th>`;
+    let rowSpd = `<tr><td rowspan="5" class="sec-label" style="width:28px; min-width:28px; padding:4px 2px;">차<br>로<br>설<br>정</td><td class="th-sub-label" style="width:102px;">제한속도 / 보호구역</td>`;
+    let rowLanes = `<tr><td class="th-sub-label" style="width:102px;">차로수 <span style="font-size:9px; color:#64748b; font-weight:normal;">(자동)</span></td>`;
+    let rowMatrix = `<tr><td class="th-sub-label" style="width:102px;">차로 진행방향</td>`;
+    let rowChan = `<tr><td class="th-sub-label" style="width:102px;">도류화시설</td>`;
+    let rowCw = `<tr><td class="th-sub-label" style="width:102px;">횡단보도 (좌/직/우)</td>`;
 
     targetDirs.forEach(d => {
         if (!opt_state[d.id]) return;
@@ -1428,6 +1428,7 @@ function renderTemplatePanel() {
             opt_state[d.id].laneMatrix = buildLaneMatrixFromOptDir(opt_state[d.id]);
         }
         const lm = opt_state[d.id].laneMatrix;
+        lm.lanes = countActiveMatrixLanes(lm);
         const ch = lm.channelization || {};
         const uOn = !!(ch.uTurnAuxEnabled || ch.uTurnAuxLength > 0);
         const rOn = !!(ch.rightTurnAuxEnabled || ch.rightTurnAuxLanes > 0 || ch.rightTurnAuxLength > 0);
@@ -1441,10 +1442,31 @@ function renderTemplatePanel() {
             </label>
         </th>`;
 
+        rowSpd += `
+            <td>
+                <div style="display:inline-flex; align-items:center; gap:5px; justify-content:center; flex-wrap:nowrap;">
+                    <div style="display:inline-flex; align-items:center; gap:2px;">
+                        <input type="number" id="preset-spd-${d.id}" class="preset-spd-input khcm-unified-input" data-dir="${d.id}" onchange="applySpdToDir('${d.id}')" style="width:40px;" min="0" step="10" placeholder="50">
+                        <span style="font-size:10px; color:#aaa;">km/h</span>
+                    </div>
+                    <select id="preset-protect-${d.id}" class="protect-dropdown khcm-unified-input" data-dir="${d.id}" style="width:68px; font-size:10px; cursor:pointer;">
+                        <option value="none">해당없음</option>
+                        <option value="children">어린이</option>
+                        <option value="elderly">노인</option>
+                        <option value="disabled">장애인</option>
+                        <option value="adjacent">인접</option>
+                    </select>
+                </div>
+            </td>`;
+
         rowLanes += `
             <td id="opt-cell-lanes-${d.id}">
-                <input type="number" min="1" max="7" id="opt-lanes-${d.id}" class="khcm-unified-input" style="width:45px;" value="${lm.lanes}"
-                    onchange="updateOptLaneCount('${d.id}', parseInt(this.value, 10))">
+                <div style="display:inline-flex; align-items:center; gap:4px; justify-content:center;">
+                    <input type="number" min="0" max="7" id="opt-lanes-${d.id}" class="khcm-unified-input" readonly
+                        style="width:42px; background:rgba(56,189,248,0.1); border-color:rgba(56,189,248,0.35); color:#38bdf8; font-weight:700; cursor:default;"
+                        value="${lm.lanes}" title="아래 차로 진행방향 설정에 따라 자동 집계됩니다">
+                    <span style="font-size:10px; color:#94a3b8;">차로</span>
+                </div>
             </td>`;
 
         rowMatrix += `
@@ -1459,11 +1481,10 @@ function renderTemplatePanel() {
                             <td style="padding:1px; font-weight:700; color:#38bdf8; border:1px solid #444;">${m.label}</td>
                             ${[0, 1, 2, 3, 4, 5, 6].map(lIdx => {
                                 const isChecked = lm.movements[lIdx] && lm.movements[lIdx][m.key];
-                                const isDisabled = (lIdx >= lm.lanes);
                                 return `
                                     <td style="padding:1px; text-align:center; border:1px solid #444;">
                                         <input type="checkbox" id="opt-mov-${d.id}-${lIdx}-${m.key}" data-opt-mov="${d.id}" data-lane-idx="${lIdx}" data-mov-key="${m.key}"
-                                            style="accent-color:#38bdf8; cursor:pointer; ${isDisabled ? 'opacity:0.2;' : ''}" ${isChecked ? 'checked' : ''} ${isDisabled ? 'disabled' : ''}
+                                            style="accent-color:#38bdf8; cursor:pointer;" ${isChecked ? 'checked' : ''}
                                             onchange="updateOptMovementMatrix('${d.id}', ${lIdx}, '${m.key}', this.checked)">
                                     </td>`;
                             }).join('')}
@@ -1473,23 +1494,23 @@ function renderTemplatePanel() {
             </td>`;
 
         rowChan += `
-            <td id="opt-cell-chan-${d.id}" style="text-align:left; padding:4px 8px; font-size:10.5px;">
-                <div style="margin-bottom:3px; display:flex; align-items:center; gap:4px;">
+            <td id="opt-cell-chan-${d.id}" style="text-align:left; padding:4px 6px; font-size:10.5px;">
+                <div style="margin-bottom:3px; display:flex; align-items:center; gap:3px;">
                     <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer;">
                         <input type="checkbox" id="opt-ch-uturn-${d.id}" style="accent-color:#38bdf8;" ${uOn ? 'checked' : ''}
                             onchange="updateOptChannelization('${d.id}', 'uTurnAuxEnabled', this.checked)"> 유턴부가
                     </label>
-                    <input type="number" min="0" id="opt-ch-uturn-len-${d.id}" class="khcm-unified-input" style="width:42px;" value="${ch.uTurnAuxLength || ''}" placeholder="0"
+                    <input type="number" min="0" id="opt-ch-uturn-len-${d.id}" class="khcm-unified-input" style="width:40px;" value="${ch.uTurnAuxLength || ''}" placeholder="0"
                         onchange="updateOptChannelization('${d.id}', 'uTurnAuxLength', parseFloat(this.value) || 0)"> m
                 </div>
-                <div style="margin-bottom:3px; display:flex; align-items:center; gap:3px; flex-wrap:wrap;">
+                <div style="margin-bottom:3px; display:flex; align-items:center; gap:2px; flex-wrap:wrap;">
                     <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer;">
                         <input type="checkbox" id="opt-ch-right-${d.id}" style="accent-color:#38bdf8;" ${rOn ? 'checked' : ''}
                             onchange="updateOptChannelization('${d.id}', 'rightTurnAuxEnabled', this.checked)"> 우회전부가
                     </label>
-                    <input type="number" min="0" max="3" id="opt-ch-right-lanes-${d.id}" class="khcm-unified-input" style="width:30px;" value="${ch.rightTurnAuxLanes || ''}" placeholder="0"
-                        onchange="updateOptChannelization('${d.id}', 'rightTurnAuxLanes', parseInt(this.value, 10) || 0)"> 차로 /
-                    <input type="number" min="0" id="opt-ch-right-len-${d.id}" class="khcm-unified-input" style="width:42px;" value="${ch.rightTurnAuxLength || ''}" placeholder="0"
+                    <input type="number" min="0" max="3" id="opt-ch-right-lanes-${d.id}" class="khcm-unified-input" style="width:28px;" value="${ch.rightTurnAuxLanes || ''}" placeholder="0"
+                        onchange="updateOptChannelization('${d.id}', 'rightTurnAuxLanes', parseInt(this.value, 10) || 0)"> 차로/
+                    <input type="number" min="0" id="opt-ch-right-len-${d.id}" class="khcm-unified-input" style="width:38px;" value="${ch.rightTurnAuxLength || ''}" placeholder="0"
                         onchange="updateOptChannelization('${d.id}', 'rightTurnAuxLength', parseFloat(this.value) || 0)"> m
                 </div>
                 <div style="display:flex; align-items:center; gap:3px;">
@@ -1497,37 +1518,20 @@ function renderTemplatePanel() {
                         <input type="checkbox" id="opt-ch-island-${d.id}" style="accent-color:#38bdf8;" ${islOn ? 'checked' : ''}
                             onchange="updateOptChannelization('${d.id}', 'hasIsland', this.checked)"> 교통섬
                     </label>
-                    (대기: <input type="number" min="0" id="opt-ch-island-len-${d.id}" class="khcm-unified-input" style="width:42px;" value="${ch.islandPocketLength || ''}" placeholder="0"
+                    (대기: <input type="number" min="0" id="opt-ch-island-len-${d.id}" class="khcm-unified-input" style="width:38px;" value="${ch.islandPocketLength || ''}" placeholder="0"
                         onchange="updateOptChannelization('${d.id}', 'islandPocketLength', parseFloat(this.value) || 0)"> m)
                 </div>
             </td>`;
 
         rowCw += `
             <td>
-                <div style="display:inline-flex; align-items:center; gap:5px; justify-content:center; flex-wrap:wrap;">
+                <div style="display:inline-flex; align-items:center; gap:3px; justify-content:center; flex-wrap:nowrap; white-space:nowrap;">
                     <span style="font-size:10px; color:#888;">좌</span>
-                    <input type="number" id="preset-cw-l-${d.id}" class="preset-cw-input khcm-unified-input" data-dir="${d.id}" onchange="applyCwLengthToDir('${d.id}', 'L')" style="width:36px;" min="0" placeholder="0"><span style="font-size:10px; color:#aaa;">m</span>
+                    <input type="number" id="preset-cw-l-${d.id}" class="preset-cw-input khcm-unified-input" data-dir="${d.id}" onchange="applyCwLengthToDir('${d.id}', 'L')" style="width:30px; padding:1px;" min="0" placeholder="0"><span style="font-size:9.5px; color:#aaa;">m</span>
                     <span style="font-size:10px; color:#888;">직</span>
-                    <input type="number" id="preset-cw-t-${d.id}" class="preset-cw-input khcm-unified-input" data-dir="${d.id}" onchange="applyCwLengthToDir('${d.id}', 'T')" style="width:36px;" min="0" placeholder="0"><span style="font-size:10px; color:#aaa;">m</span>
+                    <input type="number" id="preset-cw-t-${d.id}" class="preset-cw-input khcm-unified-input" data-dir="${d.id}" onchange="applyCwLengthToDir('${d.id}', 'T')" style="width:30px; padding:1px;" min="0" placeholder="0"><span style="font-size:9.5px; color:#aaa;">m</span>
                     <span style="font-size:10px; color:#888;">우</span>
-                    <input type="number" id="preset-cw-r-${d.id}" class="preset-cw-input khcm-unified-input" data-dir="${d.id}" onchange="applyCwLengthToDir('${d.id}', 'R')" style="width:36px;" min="0" placeholder="0"><span style="font-size:10px; color:#aaa;">m</span>
-                </div>
-            </td>`;
-
-        rowSpd += `
-            <td>
-                <div style="display:inline-flex; align-items:center; gap:6px; justify-content:center;">
-                    <div style="display:inline-flex; align-items:center; gap:2px;">
-                        <input type="number" id="preset-spd-${d.id}" class="preset-spd-input khcm-unified-input" data-dir="${d.id}" onchange="applySpdToDir('${d.id}')" style="width:40px;" min="0" step="10" placeholder="50">
-                        <span style="font-size:10px; color:#aaa;">km/h</span>
-                    </div>
-                    <select id="preset-protect-${d.id}" class="protect-dropdown khcm-unified-input" data-dir="${d.id}" style="width:68px; font-size:10px; cursor:pointer;">
-                        <option value="none">해당없음</option>
-                        <option value="children">어린이</option>
-                        <option value="elderly">노인</option>
-                        <option value="disabled">장애인</option>
-                        <option value="adjacent">인접</option>
-                    </select>
+                    <input type="number" id="preset-cw-r-${d.id}" class="preset-cw-input khcm-unified-input" data-dir="${d.id}" onchange="applyCwLengthToDir('${d.id}', 'R')" style="width:30px; padding:1px;" min="0" placeholder="0"><span style="font-size:9.5px; color:#aaa;">m</span>
                 </div>
             </td>`;
     });
@@ -1540,16 +1544,16 @@ function renderTemplatePanel() {
             </button>
         </div>
         <div style="width: 100%; overflow-x: auto; padding-bottom: 5px;" class="custom-scroll">
-            <table class="khcm-unified-table" style="${showAllDirs ? 'width:1840px; table-layout:fixed;' : 'width:100%; min-width:900px;'}">
+            <table class="khcm-unified-table" style="${showAllDirs ? 'width:1840px; table-layout:fixed;' : 'width:100%; min-width:0; table-layout:fixed;'}">
                 <thead>
                     <tr>${theadRow}</tr>
                 </thead>
                 <tbody>
+                    ${rowSpd}</tr>
                     ${rowLanes}</tr>
                     ${rowMatrix}</tr>
                     ${rowChan}</tr>
                     ${rowCw}</tr>
-                    ${rowSpd}</tr>
                 </tbody>
             </table>
         </div>
@@ -1638,6 +1642,11 @@ function ensureOptLaneMatrix(dir) {
     return opt_state[dir].laneMatrix;
 }
 
+function countActiveMatrixLanes(lm) {
+    if (!lm || !Array.isArray(lm.movements)) return 0;
+    return lm.movements.filter(m => m && (m.u || m.l || m.t || m.r)).length;
+}
+
 function syncOptCountsFromMatrix(dir) {
     const s = opt_state[dir];
     if (!s) return;
@@ -1648,12 +1657,15 @@ function syncOptCountsFromMatrix(dir) {
     s.A.C = 0; s.A.C_LT = 0; s.A.C_TR = 0;
     s.B.C = 0; s.B.C_LT = 0; s.B.C_TR = 0;
 
-    for (let i = 0; i < lm.lanes; i++) {
+    let activeCount = 0;
+    for (let i = 0; i < 7; i++) {
         const type = movFlagsToOptType(lm.movements[i]);
         if (type && s.A[type] !== undefined) {
             s.A[type] = (s.A[type] || 0) + 1;
+            activeCount++;
         }
     }
+    lm.lanes = activeCount;
 
     const ch = lm.channelization;
     const rOn = !!(ch.rightTurnAuxEnabled || ch.rightTurnAuxLanes > 0 || ch.rightTurnAuxLength > 0);
@@ -1675,9 +1687,13 @@ function syncOptDirToKhcm(dir) {
     const lm = ensureOptLaneMatrix(dir);
     if (!lm) return;
 
+    const activeMovs = lm.movements
+        .filter(m => m && (m.u || m.l || m.t || m.r))
+        .map(m => ({ u: !!m.u, l: !!m.l, t: !!m.t, r: !!m.r }));
+
     const appGeom = kData[khcmDirId].geom;
-    appGeom.lanes = lm.lanes;
-    appGeom.movements = lm.movements.map(m => ({ u: !!m.u, l: !!m.l, t: !!m.t, r: !!m.r }));
+    appGeom.lanes = Math.max(1, activeMovs.length);
+    appGeom.movements = Array.from({ length: 7 }, (_, i) => activeMovs[i] || { u: false, l: false, t: false, r: false });
     appGeom.channelization = { ...appGeom.channelization, ...lm.channelization };
     if ((opt_state[dir].A.CW || 0) + (opt_state[dir].B.CW || 0) > 0) {
         appGeom.crosswalk = true;
@@ -1807,7 +1823,7 @@ window.updateTemplatePanelUI = function() {
 
         const laneInp = document.getElementById(`opt-lanes-${d.id}`);
         if (laneInp) {
-            laneInp.value = lm.lanes;
+            laneInp.value = countActiveMatrixLanes(lm);
             laneInp.disabled = !isActive;
             const td = laneInp.closest('td');
             if (td) td.style.opacity = isActive ? '1' : '0.4';
@@ -1820,9 +1836,8 @@ window.updateTemplatePanelUI = function() {
                 const lIdx = parseInt(cb.dataset.laneIdx, 10);
                 const mKey = cb.dataset.movKey;
                 cb.checked = !!(lm.movements[lIdx] && lm.movements[lIdx][mKey]);
-                const disabled = !isActive || (lIdx >= lm.lanes);
-                cb.disabled = disabled;
-                cb.style.opacity = disabled ? '0.2' : '1';
+                cb.disabled = !isActive;
+                cb.style.opacity = isActive ? '1' : '0.35';
             });
         }
 
