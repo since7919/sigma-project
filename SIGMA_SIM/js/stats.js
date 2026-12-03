@@ -939,7 +939,11 @@ function _serializeLaneCell(dirState) {
         ];
         mBlock = `|M:${lm.lanes || 1};${masks.join(',')};${chParts.join(',')}`;
     }
-    return `act:${act}|A:${aVals}|B:${bVals}${mBlock}`;
+    let pBlock = '';
+    if (dirState.op && (dirState.op.pedPushBtn || (dirState.op.act && dirState.op.act.ped && dirState.op.act.ped.sType > 0 && dirState.op.act.ped.sType !== 'none'))) {
+        pBlock = '|P:1';
+    }
+    return `act:${act}|A:${aVals}|B:${bVals}${mBlock}${pBlock}`;
 }
 
 const STATS_TYPE_KEYS = ['C','U','LU','L','LT','T','TR','R','R_D','CW','CW_D','SPD'];
@@ -989,7 +993,9 @@ function _deserializeLaneCell(cellVal) {
             }
         };
     }
-    return { active: act, A: parseBlock('A'), B: parseBlock('B'), laneMatrix };
+    const pPart = parts.find(p => p.startsWith('P:'));
+    const pedPushBtn = pPart ? (pPart.substring(2) === '1') : false;
+    return { active: act, A: parseBlock('A'), B: parseBlock('B'), laneMatrix, pedPushBtn };
 }
 
 function _junctionsToStatsRows() {
@@ -1095,6 +1101,10 @@ function _loadStatsCsv(csvText) {
                 Object.assign(j.optimizerState[dir].B, parsed.B);
                 if (parsed.laneMatrix) {
                     j.optimizerState[dir].laneMatrix = parsed.laneMatrix;
+                }
+                if (parsed.pedPushBtn) {
+                    if (!j.optimizerState[dir].op) j.optimizerState[dir].op = {};
+                    j.optimizerState[dir].op.pedPushBtn = true;
                 }
             }
         }

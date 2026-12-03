@@ -183,7 +183,7 @@ function getDefaultOptState() {
             leftTurnSimul: false, leftLeadLag: false, uTurnSig: false,
             rightSig: false, rightAux: false, rightChannel: false, rightOnly: false,
             residRed: false, residGreen: false, auxA: false, auxB: false, floorSig: false,
-            spd07: false, pedEarly: false, pedExt: false, pedMulti: false, pedLpi: false, pedSimul: false, autoExt: false,
+            spd07: false, pedEarly: false, pedExt: false, pedMulti: false, pedLpi: false, pedSimul: false, autoExt: false, pedPushBtn: false,
             pedLagActive: false, pedLagSS: '', pedLagSE: '', pedLagTS: '', pedLagTE: '',
             actSkip: false, actEarly: false, actMax: false,
             act: {
@@ -561,13 +561,9 @@ function renderOptimizerStats() {
         return list.join(', ') || '-';
     };
 
-    const getActiveAct = () => {
-        const list = [];
-        const map = { left: '좌회전', grid: '앞막힘', ped: '보행자' };
-        Object.entries(map).forEach(([k, l]) => {
-            if (activeDirs.some(id => opt_state[id].op.act[k].sType > 0 && opt_state[id].op.act[k].sType !== 'none')) list.push(l);
-        });
-        return list.join(', ') || '-';
+    const getActivePushBtn = () => {
+        const dirs = activeDirs.filter(id => opt_state[id].op && (opt_state[id].op.pedPushBtn || (opt_state[id].op.act?.ped?.sType > 0 && opt_state[id].op.act?.ped?.sType !== 'none')));
+        return dirs.length > 0 ? dirs.join(', ') : '-';
     };
 
     const flashItems = ['항시녹색', '항시점멸', '시간제점멸'].map(val => {
@@ -588,9 +584,9 @@ function renderOptimizerStats() {
         { cells: [{ content: '접근로', style: 'color:#999;' }, { content: activeCount >= 6 ? `${activeCount}지` : (accessMap[activeCount] || (activeCount === 1 ? '단일' : '-')), style: 'color:var(--accent); font-weight:bold;' }] },
         { cells: [{ content: '보호구역', style: 'color:#999;' }, { content: getActiveSafety(), style: 'color:#f1c40f;' }] },
         { cells: [{ content: '보행신호', style: 'color:#999;' }, { content: getActivePedSig(), style: 'color:#2ecc71;' }] },
+        { cells: [{ content: '압버튼', style: 'color:#999;' }, { content: getActivePushBtn(), style: 'color:#2ecc71;' }] },
         { cells: [{ content: '좌회전신호', style: 'color:#999;' }, { content: getActiveLeftRight('left'), style: 'color:var(--accent);' }] },
         { cells: [{ content: '우회전신호', style: 'color:#999;' }, { content: getActiveLeftRight('right'), style: 'color:#e67e22;' }] },
-        { cells: [{ content: '감응신호', style: 'color:#999;' }, { content: getActiveAct(), style: 'color:#3498db;' }] },
         { cells: [{ content: '점멸신호', style: 'color:#999; vertical-align:top;' }, { content: `<div class="j-input-group" style="display:grid; grid-template-columns: 1fr 1fr; gap:2px;">${flashItems}</div>` }] },
         { cells: [{ content: '긴급/기타', style: 'color:#999; vertical-align:top;' }, { content: `<div class="j-input-group" style="display:grid; grid-template-columns: 1fr 1fr; gap:2px;">${emgItems}</div>` }] }
     ];
@@ -984,6 +980,9 @@ function loadOptStateFromJunction(j) {
                         grid: { ...defaults[d.id].op.act.grid, ...(s.op.act.grid || {}) },
                         ped: { ...defaults[d.id].op.act.ped, ...(s.op.act.ped || {}) }
                     };
+                }
+                if (s.op && (s.op.pedPushBtn || (s.op.act && s.op.act.ped && s.op.act.ped.sType > 0 && s.op.act.ped.sType !== 'none'))) {
+                    opt_state[d.id].op.pedPushBtn = true;
                 }
             }
         });
@@ -1416,11 +1415,12 @@ function renderTemplatePanel() {
     const boundHintMap = { N: '남향', E: '서향', S: '북향', W: '동향' };
 
     let theadRow = `<th colspan="2" style="${showAllDirs ? 'width:125px; min-width:125px;' : 'width:130px;'} text-align:center;">구분</th>`;
-    let rowSpd = `<tr><td rowspan="5" class="sec-label" style="width:28px; min-width:28px; padding:4px 2px;">차<br>로<br>설<br>정</td><td class="th-sub-label" style="width:102px;">제한속도 / 보호구역</td>`;
+    let rowSpd = `<tr><td rowspan="6" class="sec-label" style="width:28px; min-width:28px; padding:4px 2px;">차<br>로<br>설<br>정</td><td class="th-sub-label" style="width:102px;">제한속도 / 보호구역</td>`;
     let rowLanes = `<tr><td class="th-sub-label" style="width:102px;">차로수 <span style="font-size:9px; color:#64748b; font-weight:normal;">(자동)</span></td>`;
     let rowMatrix = `<tr><td class="th-sub-label" style="width:102px;">차로 진행방향</td>`;
     let rowChan = `<tr><td class="th-sub-label" style="width:102px;">도류화시설</td>`;
     let rowCw = `<tr><td class="th-sub-label" style="width:102px;">횡단보도 (좌/직/우)</td>`;
+    let rowPushBtn = `<tr><td class="th-sub-label" style="width:102px;">압버튼</td>`;
 
     targetDirs.forEach(d => {
         if (!opt_state[d.id]) return;
@@ -1523,6 +1523,17 @@ function renderTemplatePanel() {
                     <input type="number" id="preset-cw-r-${d.id}" class="preset-cw-input khcm-unified-input" data-dir="${d.id}" onchange="applyCwLengthToDir('${d.id}', 'R')" style="width:30px; padding:1px;" min="0" placeholder="0"><span style="font-size:9.5px; color:#aaa;">m</span>
                 </div>
             </td>`;
+
+        const isPushBtn = !!(opt_state[d.id].op && (opt_state[d.id].op.pedPushBtn || (opt_state[d.id].op.act?.ped?.sType > 0 && opt_state[d.id].op.act?.ped?.sType !== 'none')));
+        rowPushBtn += `
+            <td id="opt-cell-pushbtn-${d.id}">
+                <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-size:11px; color:#e2e8f0; justify-content:center;">
+                    <input type="checkbox" id="opt-pushbtn-${d.id}" style="accent-color:#2ecc71; cursor:pointer;"
+                        ${isPushBtn ? 'checked' : ''}
+                        onchange="toggleOptPushBtn('${d.id}', this.checked)">
+                    <span>압버튼</span>
+                </label>
+            </td>`;
     });
 
     const tableHtml = `
@@ -1543,6 +1554,7 @@ function renderTemplatePanel() {
                     ${rowMatrix}</tr>
                     ${rowChan}</tr>
                     ${rowCw}</tr>
+                    ${rowPushBtn}</tr>
                 </tbody>
             </table>
         </div>
@@ -1878,6 +1890,15 @@ window.updateTemplatePanelUI = function() {
         if (cwT) { cwT.value = (s.A && s.A.CW) || 0; cwT.disabled = !isActive; cwT.closest('td').style.opacity = isActive ? '1' : '0.4'; }
         if (cwR) { cwR.value = (s.A && s.A.CW_D) || 0; cwR.disabled = !isActive; cwR.closest('td').style.opacity = isActive ? '1' : '0.4'; }
 
+        const pushBtn = document.getElementById(`opt-pushbtn-${d.id}`);
+        if (pushBtn) {
+            const isPushBtn = !!(s.op && (s.op.pedPushBtn || (s.op.act?.ped?.sType > 0 && s.op.act?.ped?.sType !== 'none')));
+            pushBtn.checked = isPushBtn;
+            pushBtn.disabled = !isActive;
+            const td = pushBtn.closest('td');
+            if (td) td.style.opacity = isActive ? '1' : '0.4';
+        }
+
         const spd = document.getElementById(`preset-spd-${d.id}`);
         if (spd) { spd.value = (s.A && s.A.SPD) || 50; spd.disabled = !isActive; spd.closest('td').style.opacity = isActive ? '1' : '0.4'; }
 
@@ -1895,6 +1916,20 @@ window.updateTemplatePanelUI = function() {
 
 window.applyLanePresetComposite = function(dir) {
     commitOptMatrixChange(dir);
+};
+
+window.toggleOptPushBtn = function(dir, checked) {
+    if (!opt_state[dir]) return;
+    if (checked) opt_state[dir].active = true;
+    if (!opt_state[dir].op) opt_state[dir].op = {};
+    opt_state[dir].op.pedPushBtn = !!checked;
+    if (opt_state[dir].op.act && opt_state[dir].op.act.ped) {
+        opt_state[dir].op.act.ped.sType = checked ? 1 : 0;
+    }
+    renderOptimizer();
+    renderOptimizerStats();
+    if (typeof updateTemplatePanelUI === 'function') updateTemplatePanelUI();
+    saveOptToActiveJunction();
 };
 
 window.applyCwLengthToDir = function(dir, type) {
