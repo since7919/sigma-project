@@ -1471,26 +1471,15 @@ function renderTemplatePanel() {
 
         rowMatrix += `
             <td id="opt-cell-matrix-${d.id}">
-                <table style="width:100%; border-collapse:collapse; font-size:10px;">
-                    <tr style="background:rgba(255,255,255,0.03);">
-                        <th style="padding:1px; width:16px; color:#888; border:1px solid #444;"></th>
-                        ${[1, 2, 3, 4, 5, 6, 7].map(l => `<th style="padding:1px; color:#888; border:1px solid #444;">${l}</th>`).join('')}
-                    </tr>
-                    ${movLabels.map(m => `
-                        <tr>
-                            <td style="padding:1px; font-weight:700; color:#38bdf8; border:1px solid #444;">${m.label}</td>
-                            ${[0, 1, 2, 3, 4, 5, 6].map(lIdx => {
-                                const isChecked = lm.movements[lIdx] && lm.movements[lIdx][m.key];
-                                return `
-                                    <td style="padding:1px; text-align:center; border:1px solid #444;">
-                                        <input type="checkbox" id="opt-mov-${d.id}-${lIdx}-${m.key}" data-opt-mov="${d.id}" data-lane-idx="${lIdx}" data-mov-key="${m.key}"
-                                            style="accent-color:#38bdf8; cursor:pointer;" ${isChecked ? 'checked' : ''}
-                                            onchange="updateOptMovementMatrix('${d.id}', ${lIdx}, '${m.key}', this.checked)">
-                                    </td>`;
-                            }).join('')}
-                        </tr>
-                    `).join('')}
-                </table>
+                ${(typeof window.SIGMA_LANE_DRAW !== 'undefined' && typeof window.SIGMA_LANE_DRAW.renderGridHtml === 'function')
+                    ? window.SIGMA_LANE_DRAW.renderGridHtml({
+                        gridId: `opt-${d.id}`,
+                        dirId: d.id,
+                        movements: lm.movements,
+                        disabled: !opt_state[d.id].active,
+                        rowLabels: movLabels
+                    })
+                    : ''}
             </td>`;
 
         rowChan += `
@@ -1560,6 +1549,19 @@ function renderTemplatePanel() {
     `;
 
     container.innerHTML = templateHtml + tableHtml;
+    registerOptMatrixGrids(targetDirs);
+}
+
+function registerOptMatrixGrids(targetDirs) {
+    if (typeof window.SIGMA_LANE_DRAW === 'undefined' || typeof window.SIGMA_LANE_DRAW.registerGrid !== 'function') return;
+    (targetDirs || OPT_DIRS).forEach(d => {
+        window.SIGMA_LANE_DRAW.registerGrid(`opt-${d.id}`, {
+            dirId: d.id,
+            getMovements: () => (ensureOptLaneMatrix(d.id)?.movements || []),
+            isDisabled: () => !(opt_state[d.id] && opt_state[d.id].active),
+            onApplyBatch: (dir, changes) => window.updateOptMovementBatch(dir, changes)
+        });
+    });
 }
 
 window.applyJunctionTemplate = function(activeDirs) {
@@ -1774,11 +1776,19 @@ window.updateOptLaneCount = function(dir, val) {
     commitOptMatrixChange(dir);
 };
 
-window.updateOptMovementMatrix = function(dir, laneIdx, movKey, checked) {
+window.updateOptMovementBatch = function(dir, changes) {
     const lm = ensureOptLaneMatrix(dir);
-    if (!lm || !lm.movements[laneIdx]) return;
-    lm.movements[laneIdx][movKey] = !!checked;
+    if (!lm || !Array.isArray(changes)) return;
+    changes.forEach(c => {
+        if (lm.movements[c.laneIdx] && c.movKey) {
+            lm.movements[c.laneIdx][c.movKey] = !!c.checked;
+        }
+    });
     commitOptMatrixChange(dir);
+};
+
+window.updateOptMovementMatrix = function(dir, laneIdx, movKey, checked) {
+    window.updateOptMovementBatch(dir, [{ laneIdx, movKey, checked }]);
 };
 
 window.updateOptChannelization = function(dir, key, value) {
@@ -1832,13 +1842,9 @@ window.updateTemplatePanelUI = function() {
         const matrixTd = document.getElementById(`opt-cell-matrix-${d.id}`);
         if (matrixTd) {
             matrixTd.style.opacity = isActive ? '1' : '0.4';
-            matrixTd.querySelectorAll(`input[data-opt-mov="${d.id}"]`).forEach(cb => {
-                const lIdx = parseInt(cb.dataset.laneIdx, 10);
-                const mKey = cb.dataset.movKey;
-                cb.checked = !!(lm.movements[lIdx] && lm.movements[lIdx][mKey]);
-                cb.disabled = !isActive;
-                cb.style.opacity = isActive ? '1' : '0.35';
-            });
+            if (typeof window.SIGMA_LANE_DRAW !== 'undefined' && typeof window.SIGMA_LANE_DRAW.syncGridVisual === 'function') {
+                window.SIGMA_LANE_DRAW.syncGridVisual(`opt-${d.id}`, lm.movements, !isActive);
+            }
         }
 
         const chanTd = document.getElementById(`opt-cell-chan-${d.id}`);

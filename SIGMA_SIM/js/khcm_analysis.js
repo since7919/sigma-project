@@ -112,6 +112,9 @@
     KHCM.createDefaultMeta = function () {
         return {
             analysisPeriod: 0.25, // 분석기간 T (시간, 기본 15분)
+            analysisHour: 8,      // 분석시간 (0~24시, 기본 08시)
+            analysisDayIdx: -1,   // 일계획 (-1: 주간계획 자동, 0~9: 특정 일계획)
+            activeTodInfo: null,  // 선택 시간에 매핑된 TOD 요약
             cycle: 100,           // 교차로 신호주기 C (초)
             upstreamSat: 0,       // 상류 교차로 유입포화도 Xu (0: 독립교차로 I=1.0)
             activePreset: '',     // 로드된 예제 ID
@@ -129,6 +132,8 @@
         if (!jData) return jData;
         if (!jData._meta) jData._meta = KHCM.createDefaultMeta();
         if (jData._meta.analysisPeriod === undefined) jData._meta.analysisPeriod = 0.25;
+        if (jData._meta.analysisHour === undefined) jData._meta.analysisHour = 8;
+        if (jData._meta.analysisDayIdx === undefined) jData._meta.analysisDayIdx = -1;
         if (jData._meta.cycle === undefined) jData._meta.cycle = 100;
         if (jData._meta.upstreamSat === undefined) jData._meta.upstreamSat = 0;
 
@@ -198,33 +203,89 @@
     };
 
     /**
+     * 선택된 분석시간(0시~24시)에 해당하는 유효 TOD 계획·스케줄·시그널맵을 해석합니다.
+     */
+    function resolveSignalContextForHour(j, hour, explicitDayIdx) {
+        const clampedHour = Math.max(0, Math.min(24, parseInt(hour, 10) || 0));
+        const tSec = (clampedHour >= 24) ? 86399 : (clampedHour * 3600);
+
+        let useDayIdx = (typeof explicitDayIdx === 'number' && explicitDayIdx >= 0) ? explicitDayIdx : null;
+        if (useDayIdx === null && typeof getSimContext === 'function') {
+            useDayIdx = getSimContext(j, tSec).dayIdx;
+        }
+        if (useDayIdx === null) {
+            useDayIdx = (typeof STATE !== 'undefined' && typeof STATE.currentGroupDayTypeIdx === 'number')
+                ? STATE.currentGroupDayTypeIdx
+                : 0;
+        }
+
+        const scheds = (typeof getLinkedSchedule === 'function' ? getLinkedSchedule(j, useDayIdx) : null)
+            || (j.schedules && (j.schedules[useDayIdx] || j.schedules[0]))
+            || [];
+        const activeSlotIdx = (typeof findActiveSchedIdx === 'function') ? findActiveSchedIdx(scheds, tSec) : 0;
+        const sch = scheds[activeSlotIdx] || scheds[0] || {};
+        const targetPlanIdx = (sch && sch.h !== -1 && sch.idx > 0 && sch.idx <= 16)
+            ? (sch.idx - 1)
+            : activeSlotIdx;
+
+        let todPlan = (typeof getEffectiveDayPlan === 'function')
+            ? (getEffectiveDayPlan(j, useDayIdx, targetPlanIdx) || getEffectiveDayPlan(j, useDayIdx, activeSlotIdx))
+            : null;
+        if (!todPlan) {
+            const dayPlans = (j.dayPlans && j.dayPlans[useDayIdx]) ? j.dayPlans[useDayIdx] : ((j.dayPlans && j.dayPlans[0]) || []);
+            todPlan = dayPlans[targetPlanIdx] || dayPlans[activeSlotIdx] || dayPlans[0] || {};
+        }
+        const splitSum = (todPlan && Array.isArray(todPlan.splitA)) ? todPlan.splitA.reduce((a, b) => a + (Number(b) || 0), 0) : 0;
+        if (splitSum === 0 && j.dayPlans && j.dayPlans[0]) {
+            const firstNonEmpty = j.dayPlans[0].find(p => p && Array.isArray(p.splitA) && p.splitA.reduce((a, b) => a + (Number(b) || 0), 0) > 0);
+            if (firstNonEmpty) todPlan = firstNonEmpty;
+        }
+
+        const smIdx = (typeof getEffectiveSignalMapIdx === 'function')
+            ? getEffectiveSignalMapIdx(j, useDayIdx, targetPlanIdx)
+            : ((j.dayPlanMapIds && j.dayPlanMapIds[useDayIdx] !== undefined) ? j.dayPlanMapIds[useDayIdx] : 0);
+        const sm = (j.signalMaps && (j.signalMaps[smIdx] || j.signalMaps[0])) || null;
+
+        return {
+            hour: clampedHour,
+            dayIdx: useDayIdx,
+            slotIdx: activeSlotIdx,
+            planIdx: targetPlanIdx,
+            scheds,
+            sch,
+            todPlan: todPlan || {},
+            sm,
+            smIdx
+        };
+    }
+
+    /**
      * 교차로 신호/차로 상태(STATE.junctions[jid])로부터 KHCM 파라미터 정밀 추출
      * - SIGMA OPT_DIRS(교차로 위치 방위: N/E/S/W) <-> 편람 접근로 진행방향(SB/WB/NB/EB) 반전 매핑 적용
      * - signalMaps + dayPlans + schedules 기반 현시별 G, G_LT, Y, allRed, G_ped, R1, R2 산출
      */
-    KHCM.autoFillFromJunctionState = function (jid, targetData) {
+    KHCM.autoFillFromJunctionState = function (jid, targetData, options = {}) {
         if (typeof STATE === 'undefined' || !STATE.junctions || !STATE.junctions[jid]) return false;
         const j = STATE.junctions[jid];
         const data = ensureDataSchema(targetData || KHCM.getJunctionData(jid));
         if (!data) return false;
 
-        const dayIdx = (typeof STATE.currentGroupDayTypeIdx === 'number') ? STATE.currentGroupDayTypeIdx : 0;
-        const planIdx = (typeof STATE.selectedTodPlanIdx === 'number') ? STATE.selectedTodPlanIdx : 0;
+        const useHour = (options && typeof options.hour === 'number')
+            ? options.hour
+            : (typeof data._meta.analysisHour === 'number' ? data._meta.analysisHour : 8);
+        const explicitDayIdx = (options && typeof options.dayIdx === 'number' && options.dayIdx >= 0)
+            ? options.dayIdx
+            : (typeof data._meta.analysisDayIdx === 'number' && data._meta.analysisDayIdx >= 0 ? data._meta.analysisDayIdx : null);
 
-        // 1. 주기 및 TOD 분할시간(splitA/B) 추출
-        const dayPlans = (j.dayPlans && j.dayPlans[dayIdx]) ? j.dayPlans[dayIdx] : (j.dayPlans && j.dayPlans[0]) || [];
-        const todPlan = dayPlans[planIdx] || dayPlans[0] || {};
-        const schList = (j.schedules && j.schedules[dayIdx]) ? j.schedules[dayIdx] : (j.schedules && j.schedules[0]) || [];
-        const sch = schList[planIdx] || schList[0] || {};
+        // 1. 선택 시간(0~24시)에 맞는 TOD 분할시간(splitA/B) & SignalMap 추출
+        const ctx = resolveSignalContextForHour(j, useHour, explicitDayIdx);
+        const { todPlan, sch, sm } = ctx;
+        const preserveGeometry = !!(options && options.preserveGeometry);
 
         let cycle = Number(todPlan.cycle || sch.cycle || j.cycle || 0);
         if (!cycle && Array.isArray(j.offset) && j.offset[0] && j.offset[0].cycle) {
             cycle = Number(j.offset[0].cycle);
         }
-
-        // 2. SignalMap 추출
-        const smIdx = (j.dayPlanMapIds && j.dayPlanMapIds[dayIdx] !== undefined) ? j.dayPlanMapIds[dayIdx] : 0;
-        const sm = (j.signalMaps && (j.signalMaps[smIdx] || j.signalMaps[0])) || null;
 
         // 3. 활성 현시(Phase) 구성 추출
         const parsedPhases = [];
@@ -275,6 +336,20 @@
         }
         if (!cycle || cycle < 20) cycle = 100;
         data._meta.cycle = cycle;
+        data._meta.analysisHour = ctx.hour;
+        data._meta.activeTodInfo = {
+            hour: ctx.hour,
+            dayIdx: ctx.dayIdx,
+            slotIdx: ctx.slotIdx,
+            planIdx: ctx.planIdx,
+            todNo: (sch && sch.idx) ? sch.idx : (ctx.planIdx + 1),
+            startTime: (sch && sch.h !== undefined && sch.h !== -1)
+                ? `${String(sch.h).padStart(2, '0')}:${String(sch.m || 0).padStart(2, '0')}`
+                : '기본',
+            cycle,
+            phaseCount: parsedPhases.length || (data._meta.phases ? data._meta.phases.length : 0),
+            mapIdx: ctx.smIdx
+        };
 
         // 4. 접근로별 이동류 코드 매핑 (한국 표준 현시코드 기준)
         const APP_SIG_MAP = {
@@ -377,57 +452,62 @@
                 appData.signal.yellowTime = Y;
                 appData.signal.allRedTime = allRed;
                 if (hasPermissiveCode) appData.signal.safetySigns.unprotectedLeft = true;
+                if (phases.some(ph => ph.pedMovs && ph.pedMovs.length > 0)) {
+                    appData.signal.pedSignal = (pedIdxs.length > 0 || G_ped > 0);
+                }
                 appData.traffic.pGreen = Number((G / cycle).toFixed(2));
             } else {
                 appData.signal.cycle = cycle;
             }
 
-            // 5-2. optimizerState(운영통계 기하구조/플래그) -> 접근로 차로구성·신호플래그 반영
+            // 5-2. optimizerState(운영통계 기하구조/플래그) -> 접근로 차로구성·신호플래그 반영 (시간 변경 시 기하구조 보존)
             const legOpt = opt[spec.optLeg];
             if (legOpt && legOpt.active) {
                 const A = legOpt.A || {};
                 const B = legOpt.B || {};
-                const lm = legOpt.laneMatrix;
-                if (lm && Array.isArray(lm.movements) && lm.lanes > 0) {
-                    appData.geom.lanes = Math.max(1, Math.min(7, parseInt(lm.lanes, 10) || 1));
-                    for (let i = 0; i < 7; i++) {
-                        const m = lm.movements[i] || {};
-                        appData.geom.movements[i] = { u: !!m.u, l: !!m.l, t: !!m.t, r: !!m.r };
-                    }
-                    if (lm.channelization) {
-                        appData.geom.channelization = Object.assign({}, appData.geom.channelization, lm.channelization);
-                    }
-                } else {
-                    const laneDefs = [];
-                    const pushLanes = (cnt, def) => {
-                        for (let k = 0; k < (Number(cnt) || 0); k++) {
-                            if (laneDefs.length < 7) laneDefs.push(def);
-                        }
-                    };
-                    // 좌측(안쪽) -> 우측(바깥쪽) 순 배치: U, LU, L, LT, T, TR, R, R_D
-                    pushLanes((A.U || 0) + (B.U || 0), { u: true, l: false, t: false, r: false });
-                    pushLanes((A.LU || 0) + (B.LU || 0), { u: true, l: true, t: false, r: false });
-                    pushLanes((A.L || 0) + (B.L || 0), { u: false, l: true, t: false, r: false });
-                    pushLanes((A.LT || 0) + (B.LT || 0), { u: false, l: true, t: true, r: false });
-                    pushLanes((A.T || 0) + (B.T || 0), { u: false, l: false, t: true, r: false });
-                    pushLanes((A.TR || 0) + (B.TR || 0), { u: false, l: false, t: true, r: true });
-                    pushLanes((A.R || 0) + (B.R || 0), { u: false, l: false, t: false, r: true });
-                    const rAuxCount = (Number(A.R_D || 0) + Number(B.R_D || 0));
-                    pushLanes(rAuxCount, { u: false, l: false, t: false, r: true });
-
-                    if (laneDefs.length > 0) {
-                        appData.geom.lanes = laneDefs.length;
+                if (!preserveGeometry) {
+                    const lm = legOpt.laneMatrix;
+                    if (lm && Array.isArray(lm.movements) && lm.lanes > 0) {
+                        appData.geom.lanes = Math.max(1, Math.min(7, parseInt(lm.lanes, 10) || 1));
                         for (let i = 0; i < 7; i++) {
-                            appData.geom.movements[i] = laneDefs[i] || { u: false, l: false, t: false, r: false };
+                            const m = lm.movements[i] || {};
+                            appData.geom.movements[i] = { u: !!m.u, l: !!m.l, t: !!m.t, r: !!m.r };
+                        }
+                        if (lm.channelization) {
+                            appData.geom.channelization = Object.assign({}, appData.geom.channelization, lm.channelization);
+                        }
+                    } else {
+                        const laneDefs = [];
+                        const pushLanes = (cnt, def) => {
+                            for (let k = 0; k < (Number(cnt) || 0); k++) {
+                                if (laneDefs.length < 7) laneDefs.push(def);
+                            }
+                        };
+                        // 좌측(안쪽) -> 우측(바깥쪽) 순 배치: U, LU, L, LT, T, TR, R, R_D
+                        pushLanes((A.U || 0) + (B.U || 0), { u: true, l: false, t: false, r: false });
+                        pushLanes((A.LU || 0) + (B.LU || 0), { u: true, l: true, t: false, r: false });
+                        pushLanes((A.L || 0) + (B.L || 0), { u: false, l: true, t: false, r: false });
+                        pushLanes((A.LT || 0) + (B.LT || 0), { u: false, l: true, t: true, r: false });
+                        pushLanes((A.T || 0) + (B.T || 0), { u: false, l: false, t: true, r: false });
+                        pushLanes((A.TR || 0) + (B.TR || 0), { u: false, l: false, t: true, r: true });
+                        pushLanes((A.R || 0) + (B.R || 0), { u: false, l: false, t: false, r: true });
+                        const rAuxCount = (Number(A.R_D || 0) + Number(B.R_D || 0));
+                        pushLanes(rAuxCount, { u: false, l: false, t: false, r: true });
+
+                        if (laneDefs.length > 0) {
+                            appData.geom.lanes = laneDefs.length;
+                            for (let i = 0; i < 7; i++) {
+                                appData.geom.movements[i] = laneDefs[i] || { u: false, l: false, t: false, r: false };
+                            }
+                        }
+                        if (rAuxCount > 0) {
+                            appData.geom.channelization.rightTurnAuxEnabled = true;
+                            appData.geom.channelization.rightTurnAuxLanes = rAuxCount;
                         }
                     }
-                    if (rAuxCount > 0) {
-                        appData.geom.channelization.rightTurnAuxEnabled = true;
-                        appData.geom.channelization.rightTurnAuxLanes = rAuxCount;
-                    }
+                    if (legOpt.trafficIsland) appData.geom.channelization.hasIsland = true;
+                    if ((A.CW || 0) + (B.CW || 0) > 0) appData.geom.crosswalk = true;
                 }
-                if (legOpt.trafficIsland) appData.geom.channelization.hasIsland = true;
-                if ((A.CW || 0) + (B.CW || 0) > 0) appData.geom.crosswalk = true;
 
                 const lop = legOpt.op || {};
                 if (lop.leftUnprot || lop.leftPplt) appData.signal.safetySigns.unprotectedLeft = true;
@@ -437,11 +517,13 @@
         });
 
         // 대향 직진 차로수 자동 추정 (NB<->SB, EB<->WB)
-        const countThruLanes = (d) => d.geom.movements.slice(0, d.geom.lanes).filter(m => m && (m.t || m.l)).length || 1;
-        data.NB.geom.opposing.opposingLanes = countThruLanes(data.SB);
-        data.SB.geom.opposing.opposingLanes = countThruLanes(data.NB);
-        data.EB.geom.opposing.opposingLanes = countThruLanes(data.WB);
-        data.WB.geom.opposing.opposingLanes = countThruLanes(data.EB);
+        if (!preserveGeometry) {
+            const countThruLanes = (d) => d.geom.movements.slice(0, d.geom.lanes).filter(m => m && (m.t || m.l)).length || 1;
+            data.NB.geom.opposing.opposingLanes = countThruLanes(data.SB);
+            data.SB.geom.opposing.opposingLanes = countThruLanes(data.NB);
+            data.EB.geom.opposing.opposingLanes = countThruLanes(data.WB);
+            data.WB.geom.opposing.opposingLanes = countThruLanes(data.EB);
+        }
 
         return true;
     };
@@ -538,13 +620,17 @@
         KHCM.refreshReportOnly(jid);
     };
 
-    KHCM.updateMovementMatrix = function (dirId, laneIdx, movKey, checked) {
+    KHCM.updateMovementBatch = function (dirId, changes) {
         const jid = KHCM.currentJid;
         if (!jid) return;
         const data = KHCM.getJunctionData(jid);
-        if (!data || !data[dirId] || !data[dirId].geom.movements[laneIdx]) return;
+        if (!data || !data[dirId] || !Array.isArray(changes)) return;
 
-        data[dirId].geom.movements[laneIdx][movKey] = !!checked;
+        changes.forEach(c => {
+            if (data[dirId].geom.movements[c.laneIdx] && c.movKey) {
+                data[dirId].geom.movements[c.laneIdx][c.movKey] = !!c.checked;
+            }
+        });
         const activeCount = data[dirId].geom.movements.filter(m => m && (m.u || m.l || m.t || m.r)).length;
         const prevLanes = data[dirId].geom.lanes;
         data[dirId].geom.lanes = Math.max(1, activeCount);
@@ -558,6 +644,10 @@
         } else {
             KHCM.refreshReportOnly(jid);
         }
+    };
+
+    KHCM.updateMovementMatrix = function (dirId, laneIdx, movKey, checked) {
+        KHCM.updateMovementBatch(dirId, [{ laneIdx, movKey, checked }]);
     };
 
     KHCM.updateMetaField = function (path, value, shouldRerender) {
@@ -616,22 +706,31 @@
     };
 
     /**
-     * 실시간 분석 버튼 핸들러
+     * 신호조건 분석시간(0시~24시) 변경 핸들러 -> 해당 시간대 TOD/시그널맵 자동 반영
      */
-    KHCM.runCalculation = function () {
+    KHCM.selectAnalysisHour = function (hour, dayIdx) {
         const jid = KHCM.currentJid || (typeof STATE !== 'undefined' ? STATE.activeJid : null);
         if (!jid) return;
+        const data = KHCM.getJunctionData(jid);
+        const nextHour = Math.max(0, Math.min(24, parseInt(hour, 10) || 0));
+        const useDay = (dayIdx !== undefined && dayIdx !== null && dayIdx !== '')
+            ? parseInt(dayIdx, 10)
+            : (data._meta.analysisDayIdx !== undefined ? data._meta.analysisDayIdx : -1);
+
+        data._meta.analysisHour = nextHour;
+        data._meta.analysisDayIdx = Number.isNaN(useDay) ? -1 : useDay;
+
+        const ok = KHCM.autoFillFromJunctionState(jid, data, {
+            hour: nextHour,
+            dayIdx: data._meta.analysisDayIdx >= 0 ? data._meta.analysisDayIdx : undefined,
+            preserveGeometry: true
+        });
+        data._meta.activePreset = '';
         KHCM.saveJunctionData(jid);
-        const signalContainer = document.getElementById('overlay-tab-khcm-signal');
-        if (signalContainer) {
-            KHCM.renderTab('khcm-signal', jid);
-        }
-        if (typeof switchOverlayTab === 'function') {
-            switchOverlayTab('khcm-signal');
-            setTimeout(() => {
-                const reportEl = document.getElementById('khcm-signal-report-container');
-                if (reportEl) reportEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-            }, 60);
+        rerenderActiveKhcmTab();
+        if (ok && typeof showToast === 'function') {
+            const info = data._meta.activeTodInfo || {};
+            showToast(`${nextHour}시 기준 신호조건을 자동 반영했습니다 (${info.startTime || '기본'} · 주기 ${data._meta.cycle}초).`, 'info');
         }
     };
 
@@ -866,9 +965,6 @@
                         <option value="">📚 편람 예제 불러오기...</option>
                         ${presetOptions}
                     </select>
-                    <button class="khcm-btn-compact" style="color:#34d399; border-color:rgba(52,211,153,0.4);" onclick="KHCM.runCalculation()">
-                        ⚡ 실시간 분석
-                    </button>
                 </div>
                 <button class="btn-neon magenta" style="height:32px; padding:0 20px; font-weight:bold; cursor:pointer;" onclick="if(typeof updateActiveJunctionToDB==='function') updateActiveJunctionToDB();">
                     ☁️ 클라우드 저장
@@ -993,42 +1089,25 @@
         });
         html += `</tr>`;
 
-        // 차로 진행방향 7x4 매트릭스
+        // 차로 진행방향 7x4 매트릭스 (표그리기 방식 공통 모듈 적용)
         html += `
             <tr>
                 <td class="th-sub-label">차로 진행방향</td>
         `;
         dirIds.forEach(dirId => {
             const geom = data[dirId].geom;
-            const movLabels = [
-                { key: 'u', label: '유' },
-                { key: 'l', label: '좌' },
-                { key: 't', label: '직' },
-                { key: 'r', label: '우' }
-            ];
+            const gridHtml = (typeof window.SIGMA_LANE_DRAW !== 'undefined' && typeof window.SIGMA_LANE_DRAW.renderGridHtml === 'function')
+                ? window.SIGMA_LANE_DRAW.renderGridHtml({
+                    gridId: `khcm-${dirId}`,
+                    dirId,
+                    movements: geom.movements,
+                    disabled: false
+                })
+                : '';
 
             html += `
                 <td>
-                    <table style="width:100%; border-collapse:collapse; font-size:10px;">
-                        <tr style="background:rgba(255,255,255,0.03);">
-                            <th style="padding:1px; width:16px; color:#888; border:1px solid #444;"></th>
-                            ${[1, 2, 3, 4, 5, 6, 7].map(l => `<th style="padding:1px; color:#888; border:1px solid #444;">${l}</th>`).join('')}
-                        </tr>
-                        ${movLabels.map(m => `
-                            <tr>
-                                <td style="padding:1px; font-weight:700; color:#38bdf8; border:1px solid #444;">${m.label}</td>
-                                ${[0, 1, 2, 3, 4, 5, 6].map(lIdx => {
-                                    const isChecked = geom.movements[lIdx] && geom.movements[lIdx][m.key];
-                                    return `
-                                        <td style="padding:1px; text-align:center; border:1px solid #444;">
-                                            <input type="checkbox" style="accent-color:#38bdf8; cursor:pointer;" ${isChecked ? 'checked' : ''}
-                                                onchange="KHCM.updateMovementMatrix('${dirId}', ${lIdx}, '${m.key}', this.checked)">
-                                        </td>
-                                    `;
-                                }).join('')}
-                            </tr>
-                        `).join('')}
-                    </table>
+                    ${gridHtml}
                 </td>
             `;
         });
@@ -1536,14 +1615,107 @@
         return html;
     };
 
+    /**
+     * 신호조건 내 분석시간 선택(0시~24시) 컨트롤 바 렌더러
+     */
+    KHCM.renderAnalysisTimeBarHtml = function (jid, data) {
+        const meta = (data && data._meta) ? data._meta : KHCM.createDefaultMeta();
+        const curHour = (typeof meta.analysisHour === 'number') ? meta.analysisHour : 8;
+        const curDayIdx = (typeof meta.analysisDayIdx === 'number') ? meta.analysisDayIdx : -1;
+
+        const j = (typeof STATE !== 'undefined' && STATE.junctions && jid) ? STATE.junctions[jid] : null;
+        const todCtx = j ? resolveSignalContextForHour(j, curHour, curDayIdx >= 0 ? curDayIdx : null) : null;
+        const todHours = new Map();
+        if (todCtx && Array.isArray(todCtx.scheds)) {
+            todCtx.scheds.forEach(sc => {
+                if (sc && sc.h !== undefined && sc.h !== -1) {
+                    const hh = Math.max(0, Math.min(24, parseInt(sc.h, 10) || 0));
+                    if (!todHours.has(hh)) {
+                        todHours.set(hh, `${String(sc.h).padStart(2, '0')}:${String(sc.m || 0).padStart(2, '0')} (${sc.cycle || '-'}초)`);
+                    }
+                }
+            });
+        }
+
+        const activeInfo = meta.activeTodInfo || (todCtx ? {
+            startTime: (todCtx.sch && todCtx.sch.h !== undefined && todCtx.sch.h !== -1)
+                ? `${String(todCtx.sch.h).padStart(2, '0')}:${String(todCtx.sch.m || 0).padStart(2, '0')}`
+                : '기본',
+            todNo: (todCtx.sch && todCtx.sch.idx) ? todCtx.sch.idx : (todCtx.planIdx + 1),
+            cycle: meta.cycle || 100,
+            phaseCount: (meta.phases || []).length
+        } : null);
+
+        const hourOptions = Array.from({ length: 25 }, (_, h) => {
+            const hh = String(h).padStart(2, '0');
+            return `<option value="${h}" ${curHour === h ? 'selected' : ''}>${h}시 (${hh}:00)</option>`;
+        }).join('');
+
+        const dayOptions = [
+            { v: -1, l: '자동 (주간계획 기준)' },
+            { v: 0, l: '일계획 1 (평일)' },
+            { v: 1, l: '일계획 2 (토/휴일)' },
+            { v: 2, l: '일계획 3' },
+            { v: 3, l: '일계획 4' },
+            { v: 4, l: '일계획 5' }
+        ].map(o => `<option value="${o.v}" ${curDayIdx === o.v ? 'selected' : ''}>${o.l}</option>`).join('');
+
+        const hourButtons = Array.from({ length: 25 }, (_, h) => {
+            const isActive = (curHour === h);
+            const todNote = todHours.get(h);
+            const bg = isActive
+                ? 'background:linear-gradient(135deg,#0ea5e9,#0284c7); border-color:#7dd3fc; color:#fff; font-weight:800;'
+                : (todNote
+                    ? 'background:rgba(56,189,248,0.12); border-color:rgba(56,189,248,0.4); color:#bae6fd;'
+                    : 'background:rgba(15,23,42,0.85); border-color:#334155; color:#94a3b8;');
+            const dot = todNote ? '<span style="position:absolute; top:2px; right:2px; width:4px; height:4px; border-radius:50%; background:#34d399;"></span>' : '';
+            return `<button type="button" id="khcm-hour-btn-${h}" onclick="KHCM.selectAnalysisHour(${h})"
+                title="${h}시 선택${todNote ? ' · TOD 시작 ' + todNote : ''}"
+                style="position:relative; flex:1; min-width:30px; height:24px; border:1px solid; border-radius:4px; font-size:10.5px; cursor:pointer; padding:0 2px; ${bg}">
+                ${h}시${dot}
+            </button>`;
+        }).join('');
+
+        const statusBadge = activeInfo
+            ? `<span style="padding:3px 9px; border-radius:999px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); color:#6ee7b7; font-size:10.5px; font-weight:600;">
+                적용 TOD: ${activeInfo.startTime} 시작 · 플랜 #${activeInfo.todNo} · 주기 ${meta.cycle || activeInfo.cycle}초 (${activeInfo.phaseCount || 0}현시)
+               </span>`
+            : `<span style="padding:3px 9px; border-radius:999px; background:rgba(148,163,184,0.12); border:1px solid rgba(148,163,184,0.3); color:#cbd5e1; font-size:10.5px;">
+                기본 신호조건 적용 (${curHour}시)
+               </span>`;
+
+        return `
+            <div id="khcm-analysis-time-bar" style="margin-bottom:10px; padding:10px 12px; background:rgba(15,23,42,0.75); border:1px solid rgba(56,189,248,0.35); border-radius:6px; display:flex; flex-direction:column; gap:8px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <span style="color:#38bdf8; font-weight:800; font-size:11.5px;">🕒 분석시간 선택 (0시 ~ 24시 · 신호조건 자동반영)</span>
+                        <select id="khcm-analysis-hour-select" class="khcm-unified-input" style="width:auto; max-width:130px; height:25px; text-align:left; padding:0 8px; border-color:#38bdf8; color:#e0f2fe; font-weight:700;"
+                            onchange="KHCM.selectAnalysisHour(this.value)">
+                            ${hourOptions}
+                        </select>
+                        <select id="khcm-analysis-day-select" class="khcm-unified-input" style="width:auto; max-width:155px; height:25px; text-align:left; padding:0 8px;"
+                            onchange="KHCM.selectAnalysisHour(${curHour}, this.value)">
+                            ${dayOptions}
+                        </select>
+                    </div>
+                    ${statusBadge}
+                </div>
+                <div style="display:flex; gap:3px; flex-wrap:wrap; align-items:center;">
+                    ${hourButtons}
+                </div>
+            </div>
+        `;
+    };
+
     KHCM.renderSignalPageHtml = function (data, analysis, dirIds) {
         return `
             ${KHCM.renderCommonActionBar(KHCM.currentJid)}
             <div class="sigma-panel mb-15">
                 <div class="card-title">
-                    <span>🚦 접근로 신호조건 (신호등 유형 / 보행신호 / 우회전신호 / 교통안전표지 / 신호시간)</span>
+                    <span>🚦 접근로 신호조건 (분석시간 선택 / 신호등 유형 / 보행신호 / 우회전신호 / 교통안전표지 / 신호시간)</span>
                 </div>
                 <div class="foldable-content">
+                    ${KHCM.renderAnalysisTimeBarHtml(KHCM.currentJid, data)}
                     <div class="khcm-table-scroll custom-scroll">
                         ${KHCM.renderSignalTableHtml(data, dirIds)}
                         ${KHCM.renderSignalTimingTableHtml(data, dirIds)}
@@ -1563,6 +1735,21 @@
         `;
     };
 
+    function registerKhcmRoadGrids(jid, dirIds) {
+        if (typeof window.SIGMA_LANE_DRAW === 'undefined' || typeof window.SIGMA_LANE_DRAW.registerGrid !== 'function') return;
+        (dirIds || ['NB', 'EB', 'SB', 'WB']).forEach(dirId => {
+            window.SIGMA_LANE_DRAW.registerGrid(`khcm-${dirId}`, {
+                dirId,
+                getMovements: () => {
+                    const cur = KHCM.getJunctionData(jid || KHCM.currentJid);
+                    return (cur && cur[dirId] && cur[dirId].geom && cur[dirId].geom.movements) || [];
+                },
+                isDisabled: () => false,
+                onApplyBatch: (dId, changes) => KHCM.updateMovementBatch(dId, changes)
+            });
+        });
+    }
+
     /**
      * 특정 탭 렌더링 함수
      */
@@ -1580,7 +1767,10 @@
 
         if (tabName === 'khcm-road') {
             const container = document.getElementById('overlay-tab-khcm-road');
-            if (container) container.innerHTML = KHCM.renderRoadPageHtml(data, analysis, dirIds);
+            if (container) {
+                container.innerHTML = KHCM.renderRoadPageHtml(data, analysis, dirIds);
+                registerKhcmRoadGrids(KHCM.currentJid, dirIds);
+            }
         } else if (tabName === 'khcm-traffic') {
             const container = document.getElementById('overlay-tab-khcm-traffic');
             if (container) container.innerHTML = KHCM.renderTrafficPageHtml(data, analysis, dirIds);
