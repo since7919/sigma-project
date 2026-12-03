@@ -387,32 +387,44 @@
             if (legOpt && legOpt.active) {
                 const A = legOpt.A || {};
                 const B = legOpt.B || {};
-                const laneDefs = [];
-                const pushLanes = (cnt, def) => {
-                    for (let k = 0; k < (Number(cnt) || 0); k++) {
-                        if (laneDefs.length < 7) laneDefs.push(def);
-                    }
-                };
-                // 좌측(안쪽) -> 우측(바깥쪽) 순 배치: U, LU, L, LT, T, TR, R, R_D
-                pushLanes((A.U || 0) + (B.U || 0), { u: true, l: false, t: false, r: false });
-                pushLanes((A.LU || 0) + (B.LU || 0), { u: true, l: true, t: false, r: false });
-                pushLanes((A.L || 0) + (B.L || 0), { u: false, l: true, t: false, r: false });
-                pushLanes((A.LT || 0) + (B.LT || 0), { u: false, l: true, t: true, r: false });
-                pushLanes((A.T || 0) + (B.T || 0), { u: false, l: false, t: true, r: false });
-                pushLanes((A.TR || 0) + (B.TR || 0), { u: false, l: false, t: true, r: true });
-                pushLanes((A.R || 0) + (B.R || 0), { u: false, l: false, t: false, r: true });
-                const rAuxCount = (Number(A.R_D || 0) + Number(B.R_D || 0));
-                pushLanes(rAuxCount, { u: false, l: false, t: false, r: true });
-
-                if (laneDefs.length > 0) {
-                    appData.geom.lanes = laneDefs.length;
+                const lm = legOpt.laneMatrix;
+                if (lm && Array.isArray(lm.movements) && lm.lanes > 0) {
+                    appData.geom.lanes = Math.max(1, Math.min(7, parseInt(lm.lanes, 10) || 1));
                     for (let i = 0; i < 7; i++) {
-                        appData.geom.movements[i] = laneDefs[i] || { u: false, l: false, t: false, r: false };
+                        const m = lm.movements[i] || {};
+                        appData.geom.movements[i] = { u: !!m.u, l: !!m.l, t: !!m.t, r: !!m.r };
                     }
-                }
-                if (rAuxCount > 0) {
-                    appData.geom.channelization.rightTurnAuxEnabled = true;
-                    appData.geom.channelization.rightTurnAuxLanes = rAuxCount;
+                    if (lm.channelization) {
+                        appData.geom.channelization = Object.assign({}, appData.geom.channelization, lm.channelization);
+                    }
+                } else {
+                    const laneDefs = [];
+                    const pushLanes = (cnt, def) => {
+                        for (let k = 0; k < (Number(cnt) || 0); k++) {
+                            if (laneDefs.length < 7) laneDefs.push(def);
+                        }
+                    };
+                    // 좌측(안쪽) -> 우측(바깥쪽) 순 배치: U, LU, L, LT, T, TR, R, R_D
+                    pushLanes((A.U || 0) + (B.U || 0), { u: true, l: false, t: false, r: false });
+                    pushLanes((A.LU || 0) + (B.LU || 0), { u: true, l: true, t: false, r: false });
+                    pushLanes((A.L || 0) + (B.L || 0), { u: false, l: true, t: false, r: false });
+                    pushLanes((A.LT || 0) + (B.LT || 0), { u: false, l: true, t: true, r: false });
+                    pushLanes((A.T || 0) + (B.T || 0), { u: false, l: false, t: true, r: false });
+                    pushLanes((A.TR || 0) + (B.TR || 0), { u: false, l: false, t: true, r: true });
+                    pushLanes((A.R || 0) + (B.R || 0), { u: false, l: false, t: false, r: true });
+                    const rAuxCount = (Number(A.R_D || 0) + Number(B.R_D || 0));
+                    pushLanes(rAuxCount, { u: false, l: false, t: false, r: true });
+
+                    if (laneDefs.length > 0) {
+                        appData.geom.lanes = laneDefs.length;
+                        for (let i = 0; i < 7; i++) {
+                            appData.geom.movements[i] = laneDefs[i] || { u: false, l: false, t: false, r: false };
+                        }
+                    }
+                    if (rAuxCount > 0) {
+                        appData.geom.channelization.rightTurnAuxEnabled = true;
+                        appData.geom.channelization.rightTurnAuxLanes = rAuxCount;
+                    }
                 }
                 if (legOpt.trafficIsland) appData.geom.channelization.hasIsland = true;
                 if ((A.CW || 0) + (B.CW || 0) > 0) appData.geom.crosswalk = true;
@@ -500,6 +512,9 @@
         if (path === 'signal.timing.G_LT') data[dirId].signal.greenTime.l = value;
 
         KHCM.saveJunctionData(jid);
+        if (path.startsWith('geom.') && typeof window.syncKhcmApproachToOptimizer === 'function') {
+            window.syncKhcmApproachToOptimizer(dirId, data[dirId]);
+        }
         if (shouldRerender) {
             rerenderActiveKhcmTab();
         } else {
@@ -531,6 +546,9 @@
 
         data[dirId].geom.movements[laneIdx][movKey] = !!checked;
         KHCM.saveJunctionData(jid);
+        if (typeof window.syncKhcmApproachToOptimizer === 'function') {
+            window.syncKhcmApproachToOptimizer(dirId, data[dirId]);
+        }
         KHCM.refreshReportOnly(jid);
     };
 
@@ -628,6 +646,9 @@
         });
         KHCM.dataStore[jid] = ensureDataSchema(nextData);
         KHCM.saveJunctionData(jid);
+        if (typeof window.syncKhcmApproachToOptimizer === 'function') {
+            KHCM.APPROACHES.forEach(app => window.syncKhcmApproachToOptimizer(app.id, KHCM.dataStore[jid][app.id]));
+        }
         rerenderActiveKhcmTab();
         if (typeof showToast === 'function') showToast(`[${preset.name}] 입력값을 불러왔습니다.`, 'info');
     };

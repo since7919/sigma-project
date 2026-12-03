@@ -923,7 +923,23 @@ function _serializeLaneCell(dirState) {
     const typeKeys = ['C','U','LU','L','LT','T','TR','R','R_D','CW','CW_D','SPD'];
     const aVals = typeKeys.map(k => (dirState.A ? (dirState.A[k] ?? 0) : 0)).join(',');
     const bVals = typeKeys.map(k => (dirState.B ? (dirState.B[k] ?? 0) : 0)).join(',');
-    return `act:${act}|A:${aVals}|B:${bVals}`;
+    let mBlock = '';
+    const lm = dirState.laneMatrix;
+    if (lm && Array.isArray(lm.movements)) {
+        const masks = [];
+        for (let i = 0; i < 7; i++) {
+            const m = lm.movements[i] || {};
+            masks.push((m.u ? 1 : 0) | (m.l ? 2 : 0) | (m.t ? 4 : 0) | (m.r ? 8 : 0));
+        }
+        const ch = lm.channelization || {};
+        const chParts = [
+            ch.uTurnAuxEnabled ? 1 : 0, Number(ch.uTurnAuxLength || 0),
+            ch.rightTurnAuxEnabled ? 1 : 0, Number(ch.rightTurnAuxLanes || 0), Number(ch.rightTurnAuxLength || 0),
+            ch.hasIsland ? 1 : 0, Number(ch.islandPocketLength || 0)
+        ];
+        mBlock = `|M:${lm.lanes || 1};${masks.join(',')};${chParts.join(',')}`;
+    }
+    return `act:${act}|A:${aVals}|B:${bVals}${mBlock}`;
 }
 
 const STATS_TYPE_KEYS = ['C','U','LU','L','LT','T','TR','R','R_D','CW','CW_D','SPD'];
@@ -948,7 +964,32 @@ function _deserializeLaneCell(cellVal) {
         }
         return obj;
     };
-    return { active: act, A: parseBlock('A'), B: parseBlock('B') };
+    let laneMatrix = null;
+    const mPart = parts.find(p => p.startsWith('M:'));
+    if (mPart) {
+        const segs = mPart.substring(2).split(';');
+        const lanes = Math.max(1, Math.min(7, parseInt(segs[0], 10) || 1));
+        const masks = (segs[1] || '').split(',').map(v => parseInt(v, 10) || 0);
+        const movements = Array.from({ length: 7 }, (_, i) => {
+            const mask = masks[i] || 0;
+            return { u: !!(mask & 1), l: !!(mask & 2), t: !!(mask & 4), r: !!(mask & 8) };
+        });
+        const chV = (segs[2] || '').split(',').map(v => parseFloat(v) || 0);
+        laneMatrix = {
+            lanes,
+            movements,
+            channelization: {
+                uTurnAuxEnabled: !!chV[0],
+                uTurnAuxLength: chV[1] || 0,
+                rightTurnAuxEnabled: !!chV[2],
+                rightTurnAuxLanes: Math.round(chV[3] || 0),
+                rightTurnAuxLength: chV[4] || 0,
+                hasIsland: !!chV[5],
+                islandPocketLength: chV[6] || 0
+            }
+        };
+    }
+    return { active: act, A: parseBlock('A'), B: parseBlock('B'), laneMatrix };
 }
 
 function _junctionsToStatsRows() {
@@ -1052,6 +1093,9 @@ function _loadStatsCsv(csvText) {
                 if (!j.optimizerState[dir].B) j.optimizerState[dir].B = {};
                 Object.assign(j.optimizerState[dir].A, parsed.A);
                 Object.assign(j.optimizerState[dir].B, parsed.B);
+                if (parsed.laneMatrix) {
+                    j.optimizerState[dir].laneMatrix = parsed.laneMatrix;
+                }
             }
         }
 

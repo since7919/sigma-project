@@ -24,10 +24,92 @@ const OPT_SEQ = [
     { c: 'A', t: 'C_TR', g: null }, { c: 'B', t: 'C_TR', g: null },
     { c: 'A', t: 'U', g: 0 }, { c: 'B', t: 'U', g: 30 },
     { c: 'A', t: 'LU', g: [0, 90] }, { c: 'B', t: 'LU', g: [30, 60] },
+    { c: 'A', t: 'UT', g: null }, { c: 'A', t: 'UR', g: null },
+    { c: 'A', t: 'ULT', g: null }, { c: 'A', t: 'ULR', g: null },
     { c: 'B', t: 'L', g: 60 }, { c: 'A', t: 'L', g: 90 }, { c: 'A', t: 'LT', g: [180, 90] }, { c: 'B', t: 'LT', g: [180, 60] },
+    { c: 'A', t: 'LR', g: [90, 270] }, { c: 'A', t: 'LTR', g: null },
+    { c: 'A', t: 'UTR', g: null }, { c: 'A', t: 'ULTR', g: null },
     { c: 'A', t: 'T', g: 180 }, { c: 'B', t: 'T', g: 210 }, { c: 'A', t: 'TR', g: [180, 270] }, { c: 'B', t: 'TR', g: [180, 300] },
     { c: 'A', t: 'R', g: 270 }, { c: 'B', t: 'R', g: 300 }
 ];
+
+const OPT_TO_KHCM_DIR = { N: 'SB', E: 'WB', S: 'NB', W: 'EB' };
+const KHCM_TO_OPT_DIR = { SB: 'N', WB: 'E', NB: 'S', EB: 'W' };
+const OPT_MATRIX_MOV_KEYS = ['U', 'LU', 'UT', 'UR', 'ULT', 'ULR', 'UTR', 'ULTR', 'L', 'LT', 'LR', 'LTR', 'T', 'TR', 'R'];
+
+function createDefaultLaneMatrix() {
+    return {
+        lanes: 1,
+        movements: Array.from({ length: 7 }, (_, idx) => ({ u: false, l: false, t: idx === 0, r: false })),
+        channelization: {
+            uTurnAuxEnabled: false,
+            uTurnAuxLength: 0,
+            rightTurnAuxEnabled: false,
+            rightTurnAuxLanes: 0,
+            rightTurnAuxLength: 0,
+            hasIsland: false,
+            islandPocketLength: 0
+        }
+    };
+}
+
+function movFlagsToOptType(m) {
+    if (!m) return null;
+    const key = (m.u ? 'U' : '') + (m.l ? 'L' : '') + (m.t ? 'T' : '') + (m.r ? 'R' : '');
+    if (!key) return null;
+    return key === 'UL' ? 'LU' : key;
+}
+
+function buildLaneMatrixFromOptDir(s) {
+    const def = createDefaultLaneMatrix();
+    if (!s) return def;
+    const A = s.A || {};
+    const B = s.B || {};
+    const prevCh = (s.laneMatrix && s.laneMatrix.channelization) ? s.laneMatrix.channelization : {};
+    const expandList = [];
+    const push = (cnt, flags) => {
+        for (let i = 0; i < (Number(cnt) || 0); i++) {
+            if (expandList.length < 7) expandList.push({ ...flags });
+        }
+    };
+    push((A.C_LT || 0) + (B.C_LT || 0), { u: false, l: true, t: true, r: false });
+    push((A.C || 0) + (B.C || 0), { u: false, l: false, t: true, r: false });
+    push((A.C_TR || 0) + (B.C_TR || 0), { u: false, l: false, t: true, r: true });
+    push((A.U || 0) + (B.U || 0), { u: true, l: false, t: false, r: false });
+    push((A.LU || 0) + (B.LU || 0), { u: true, l: true, t: false, r: false });
+    push((A.UT || 0) + (B.UT || 0), { u: true, l: false, t: true, r: false });
+    push((A.UR || 0) + (B.UR || 0), { u: true, l: false, t: false, r: true });
+    push((A.ULT || 0) + (B.ULT || 0), { u: true, l: true, t: true, r: false });
+    push((A.ULR || 0) + (B.ULR || 0), { u: true, l: true, t: false, r: true });
+    push((A.UTR || 0) + (B.UTR || 0), { u: true, l: false, t: true, r: true });
+    push((A.ULTR || 0) + (B.ULTR || 0), { u: true, l: true, t: true, r: true });
+    push((A.L || 0) + (B.L || 0), { u: false, l: true, t: false, r: false });
+    push((A.LT || 0) + (B.LT || 0), { u: false, l: true, t: true, r: false });
+    push((A.LR || 0) + (B.LR || 0), { u: false, l: true, t: false, r: true });
+    push((A.LTR || 0) + (B.LTR || 0), { u: false, l: true, t: true, r: true });
+    push((A.T || 0) + (B.T || 0), { u: false, l: false, t: true, r: false });
+    push((A.TR || 0) + (B.TR || 0), { u: false, l: false, t: true, r: true });
+    push((A.R || 0) + (B.R || 0), { u: false, l: false, t: false, r: true });
+
+    const movements = Array.from({ length: 7 }, (_, i) => expandList[i] || { u: false, l: false, t: false, r: false });
+    const lanes = Math.max(1, Math.min(7, expandList.length || 1));
+    const rAuxCount = (Number(A.R_D || 0) + Number(B.R_D || 0));
+    const rAuxOn = rAuxCount > 0 || !!(s.op && s.op.rightChannel) || !!prevCh.rightTurnAuxEnabled;
+
+    return {
+        lanes,
+        movements,
+        channelization: {
+            uTurnAuxEnabled: !!prevCh.uTurnAuxEnabled || (Number(prevCh.uTurnAuxLength || 0) > 0),
+            uTurnAuxLength: Number(prevCh.uTurnAuxLength || 0),
+            rightTurnAuxEnabled: rAuxOn,
+            rightTurnAuxLanes: rAuxOn ? Math.max(rAuxCount, Number(prevCh.rightTurnAuxLanes || 0)) : 0,
+            rightTurnAuxLength: rAuxOn ? Number(prevCh.rightTurnAuxLength || 0) : 0,
+            hasIsland: !!s.trafficIsland || !!prevCh.hasIsland,
+            islandPocketLength: (!!s.trafficIsland || !!prevCh.hasIsland) ? Number(prevCh.islandPocketLength || 0) : 0
+        }
+    };
+}
 
 /** 운영 항목 요약 구성을 메타데이터화하여 확장성 확보 */
 const OPT_SUMMARY_ROWS = [
@@ -93,8 +175,9 @@ function getDefaultOptState() {
     return Object.fromEntries(OPT_DIRS.map(d => [d.id, {
         active: false,
         diagonal: false, twoStage: false, trafficIsland: false, children: false, elderly: false, disabled: false, adjacent: false,
-        A: { C: 0, C_LT: 0, C_TR: 0, U: 0, LU: 0, L: 0, LT: 0, T: 1, TR: 0, LR: 0, R: 0, R_D: 0, CW: 0, CW_L: 0, CW_D: 0, SPD: 50 },
-        B: { C: 0, C_LT: 0, C_TR: 0, U: 0, LU: 0, L: 0, LT: 0, T: 0, TR: 0, LR: 0, R: 0, R_D: 0, CW: 0, CW_L: 0, CW_D: 0, SPD: 50 },
+        A: { C: 0, C_LT: 0, C_TR: 0, U: 0, LU: 0, UT: 0, UR: 0, ULT: 0, ULR: 0, UTR: 0, ULTR: 0, L: 0, LT: 0, LR: 0, LTR: 0, T: 1, TR: 0, R: 0, R_D: 0, CW: 0, CW_L: 0, CW_D: 0, SPD: 50 },
+        B: { C: 0, C_LT: 0, C_TR: 0, U: 0, LU: 0, UT: 0, UR: 0, ULT: 0, ULR: 0, UTR: 0, ULTR: 0, L: 0, LT: 0, LR: 0, LTR: 0, T: 0, TR: 0, R: 0, R_D: 0, CW: 0, CW_L: 0, CW_D: 0, SPD: 50 },
+        laneMatrix: createDefaultLaneMatrix(),
         op: {
             leftProt: false, leftUnprot: false, leftPplt: false, leftPdlt: false,
             leftTurnSimul: false, leftLeadLag: false, uTurnSig: false,
@@ -529,12 +612,19 @@ function updateOptValue(dirId, col, type, delta) {
     
     // 만약 값이 0초과가 되면 해당 방향 자동 활성화
     if (newVal > 0) s.active = true;
+    if (type === 'R_D') {
+        const rdSum = (s.A.R_D || 0) + (s.B.R_D || 0);
+        if (!s.op) s.op = {};
+        s.op.rightChannel = rdSum > 0;
+    }
+    s.laneMatrix = buildLaneMatrixFromOptDir(s);
 
     // UI 동기화 및 저장
     renderOptimizer();
     renderOptimizerStats();
     if (typeof updateTemplatePanelUI === 'function') updateTemplatePanelUI();
     saveOptToActiveJunction();
+    if (typeof syncOptDirToKhcm === 'function') syncOptDirToKhcm(dirId);
     
     // 사이드바 입력 필드 동기화 (보이는 경우)
     const inp = document.querySelector(`input[data-col="${col}"][data-type="${type}"]`);
@@ -663,15 +753,23 @@ function renderOptimizer() {
             }
 
             // 2. 화살표 표시
-            const charMap = { T: "↑", L: "↰", R: "↱", U: "↶", LU: ["↶", "↰"], LT: ["↰", "↑"], TR: ["↑", "↱"], LR: ["↰", "↱"], C: "↑", C_LT: ["↰", "↑"], C_TR: ["↑", "↱"], CW: "🚶", SPD: "V" };
+            const charMap = {
+                T: "↑", L: "↰", R: "↱", U: "↶",
+                LU: ["↶", "↰"], LT: ["↰", "↑"], TR: ["↑", "↱"], LR: ["↰", "↱"],
+                UT: ["↶", "↑"], UR: ["↶", "↱"],
+                ULT: ["↶", "↰", "↑"], ULR: ["↶", "↰", "↱"], LTR: ["↰", "↑", "↱"], UTR: ["↶", "↑", "↱"],
+                ULTR: ["↶", "↰", "↑", "↱"],
+                C: "↑", C_LT: ["↰", "↑"], C_TR: ["↑", "↱"], CW: "🚶", SPD: "V"
+            };
             if (m.t !== 'CW_D') {
                 const symbols = Array.isArray(charMap[m.t]) ? charMap[m.t] : [charMap[m.t] || "↑"];
                 const isShared = symbols.length > 1;
 
                 symbols.forEach((char, idx) => {
                     const txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
-                    const sy = isShared ? (y + 2.2 + idx * 3.6) : (y + 4);
-                    const sSize = isShared ? '6px' : '9px';
+                    const span = isShared ? (6.4 / symbols.length) : 0;
+                    const sy = isShared ? (y + 4 - ((symbols.length - 1) * span) / 2 + idx * span) : (y + 4);
+                    const sSize = symbols.length >= 3 ? '4.8px' : (isShared ? '6px' : '9px');
                     const sRot = (m.t === 'CW' || m.t === 'SPD') ? 0 : -90;
 
                     Object.entries({
@@ -864,6 +962,16 @@ function loadOptStateFromJunction(j) {
                 opt_state[d.id].A = { ...defaults[d.id].A, ...(s.A || {}) };
                 opt_state[d.id].B = { ...defaults[d.id].B, ...(s.B || {}) };
                 opt_state[d.id].op = { ...defaults[d.id].op, ...(s.op || {}) };
+                if (s.laneMatrix && Array.isArray(s.laneMatrix.movements)) {
+                    const lm = s.laneMatrix;
+                    opt_state[d.id].laneMatrix = {
+                        lanes: Math.max(1, Math.min(7, parseInt(lm.lanes, 10) || 1)),
+                        movements: Array.from({ length: 7 }, (_, i) => ({ u: !!(lm.movements[i]?.u), l: !!(lm.movements[i]?.l), t: !!(lm.movements[i]?.t), r: !!(lm.movements[i]?.r) })),
+                        channelization: { ...defaults[d.id].laneMatrix.channelization, ...(lm.channelization || {}) }
+                    };
+                } else {
+                    opt_state[d.id].laneMatrix = buildLaneMatrixFromOptDir(opt_state[d.id]);
+                }
 
                 // 감응 설정 딥 머지
                 if (s.op && s.op.act) {
@@ -1159,6 +1267,8 @@ function applyLanePreset(presetValue) {
         Object.keys(lanes).forEach(k => {
             if (opt_state[id].A[k] !== undefined) opt_state[id].A[k] = lanes[k];
         });
+        opt_state[id].laneMatrix = buildLaneMatrixFromOptDir(opt_state[id]);
+        syncOptDirToKhcm(id);
     });
 
     document.getElementById('lane-preset-select').value = "";
@@ -1184,9 +1294,86 @@ document.addEventListener('DOMContentLoaded', () => {
     if (document.getElementById('lane-fields-unified')) initOptimizer();
 });
 
+function ensureOptUnifiedStyles() {
+    if (document.getElementById('khcm-unified-styles') || document.getElementById('opt-unified-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'opt-unified-styles';
+    style.textContent = `
+        .khcm-unified-table {
+            width: 100%;
+            min-width: 900px;
+            border-collapse: collapse;
+            background: rgba(0, 0, 0, 0.2);
+            border: 1px solid #333;
+            font-size: 11px;
+            color: #f1f5f9;
+            margin-bottom: 5px;
+        }
+        .khcm-unified-table th {
+            border: 1px solid #444;
+            padding: 6px 4px;
+            background: rgba(255, 255, 255, 0.05);
+            color: #888;
+            font-size: 10.5px;
+            font-weight: normal;
+            text-align: center;
+        }
+        .khcm-unified-table th.col-app-header {
+            background: rgba(0, 0, 0, 0.3);
+            color: #38bdf8;
+            font-size: 12px;
+            font-weight: bold;
+            padding: 6px 4px;
+        }
+        .khcm-unified-table td {
+            border: 1px solid #444;
+            padding: 4px;
+            text-align: center;
+            background: rgba(0, 0, 0, 0.1);
+        }
+        .khcm-unified-table td.sec-label {
+            background: rgba(0, 0, 0, 0.3);
+            color: #38bdf8;
+            font-weight: bold;
+            font-size: 11px;
+            padding: 4px 8px;
+            text-align: center;
+        }
+        .khcm-unified-table td.th-sub-label {
+            background: rgba(0, 0, 0, 0.2);
+            color: #cbd5e1;
+            font-weight: 600;
+            font-size: 11px;
+            padding: 4px 8px;
+            text-align: left;
+            width: 110px;
+        }
+        .khcm-unified-input {
+            height: 22px;
+            font-size: 11px;
+            background: #333;
+            color: #fff;
+            border: 1px solid #555;
+            border-radius: 3px;
+            outline: none;
+            text-align: center;
+            padding: 2px 4px;
+            box-sizing: border-box;
+            width: 100%;
+            max-width: 75px;
+        }
+        .khcm-unified-input:focus {
+            border-color: #38bdf8;
+            box-shadow: 0 0 5px rgba(56, 189, 248, 0.4);
+        }
+    `;
+    document.head.appendChild(style);
+}
+
 function renderTemplatePanel() {
     const container = document.getElementById('opt-template-container');
     if (!container) return;
+    ensureOptUnifiedStyles();
 
     const btnStyle = "flex:1; height:28px; background:rgba(0,0,0,0.4); color:#fff; border:1px solid #444; border-radius:4px; font-size:14px; cursor:pointer; display:flex; justify-content:center; align-items:center; transition:0.2s;";
     
@@ -1206,125 +1393,119 @@ function renderTemplatePanel() {
         </div>
     `;
 
-    // 프리셋 드롭다운 옵션
-    const optionsHtml = `
-        <option value="">▼ 차로 구성 프리셋...</option>
-        <option value="L1,T1,R1">↰ ↑ ↱ (좌1, 직1, 우1)</option>
-        <option value="L2,T1,R1">↰ ↰ ↑ ↱ (좌2, 직1, 우1)</option>
-        <option value="L1,T2,R1">↰ ↑ ↑ ↱ (좌1, 직2, 우1)</option>
-        <option value="L2,T2,R1">↰ ↰ ↑ ↑ ↱ (좌2, 직2, 우1)</option>
-        <option value="L1,T3,R1">↰ ↑ ↑ ↑ ↱ (좌1, 직3, 우1)</option>
-        <option value="L2,T3,R1">↰ ↰ ↑ ↑ ↑ ↱ (좌2, 직3, 우1)</option>
-        <option value="L1,T3,R2">↰ ↑ ↑ ↑ ↱ ↱ (좌1, 직3, 우2)</option>
-        <option value="T1,R1">↑ ↱ (직1, 우1)</option>
-        <option value="T2,R1">↑ ↑ ↱ (직2, 우1)</option>
-        <option value="T3,R1">↑ ↑ ↑ ↱ (직3, 우1)</option>
-        <option value="L1,T1">↰ ↑ (좌1, 직1)</option>
-        <option value="L1,T2">↰ ↑ ↑ (좌1, 직2)</option>
-        <option value="T2">↑ ↑ (직2)</option>
-        <option value="T3">↑ ↑ ↑ (직3)</option>
-        <option value="TL1,T1">↰↑ ↑ (직좌1, 직1)</option>
-    `;
+    const movLabels = [
+        { key: 'u', label: '유' },
+        { key: 'l', label: '좌' },
+        { key: 't', label: '직' },
+        { key: 'r', label: '우' }
+    ];
 
-        // 8개 접근로 횡방향 32열 테이블
-    let theadRow1 = `<th rowspan="2" style="padding:4px; text-align:center; font-size:11px; color:#aaa; border:1px solid #444; width:80px; background:rgba(255,255,255,0.05); min-width:80px;">구분</th>`;
-    let theadRow2 = `<th style="display:none;"></th>`; // For valid HTML matching rowspan
-    
-    let tbodyRow = `<tr><td style="padding:4px; text-align:center; font-size:11px; color:#aaa; border:1px solid #444; font-weight:bold; background:rgba(255,255,255,0.05);">차로 프리셋</td>`;
-    let tbodyRowCw = `<tr><td style="padding:4px; text-align:center; font-size:11px; color:#aaa; border:1px solid #444; font-weight:bold; background:rgba(255,255,255,0.05);">횡단보도</td>`;
-    let tbodyRowSpd = `<tr><td style="padding:4px; text-align:center; font-size:11px; color:#aaa; border:1px solid #444; font-weight:bold; background:rgba(255,255,255,0.05);">제한속도</td>`;
+    let theadRow = `<th style="width:105px; min-width:105px; text-align:center;">구분</th>`;
+    let rowLanes = `<tr><td class="th-sub-label">차로수</td>`;
+    let rowMatrix = `<tr><td class="th-sub-label">차로 진행방향</td>`;
+    let rowChan = `<tr><td class="th-sub-label">도류화시설</td>`;
+    let rowCw = `<tr><td class="th-sub-label">횡단보도 (좌/직/우)</td>`;
+    let rowSpd = `<tr><td class="th-sub-label">제한속도 / 보호</td>`;
 
     OPT_DIRS.forEach(d => {
-        // Row 1: Direction Header (colspan 4)
-        theadRow1 += `<th colspan="4" style="padding:4px; text-align:center; font-size:11px; color:#aaa; border:1px solid #444;">
-            <label style="cursor:pointer; display:flex; flex-direction:row; align-items:center; justify-content:center; gap:5px;">
-                <input type="checkbox" id="chk-preset-${d.id}" onchange="toggleOptActiveFromPanel('${d.id}')">
+        if (!opt_state[d.id]) return;
+        if (!opt_state[d.id].laneMatrix) {
+            opt_state[d.id].laneMatrix = buildLaneMatrixFromOptDir(opt_state[d.id]);
+        }
+        const lm = opt_state[d.id].laneMatrix;
+        const ch = lm.channelization || {};
+        const uOn = !!(ch.uTurnAuxEnabled || ch.uTurnAuxLength > 0);
+        const rOn = !!(ch.rightTurnAuxEnabled || ch.rightTurnAuxLanes > 0 || ch.rightTurnAuxLength > 0);
+        const islOn = !!(ch.hasIsland || opt_state[d.id].trafficIsland);
+
+        theadRow += `<th class="col-app-header" style="min-width:215px;">
+            <label style="cursor:pointer; display:inline-flex; flex-direction:row; align-items:center; justify-content:center; gap:5px;">
+                <input type="checkbox" id="chk-preset-${d.id}" style="accent-color:#38bdf8;" onchange="toggleOptActiveFromPanel('${d.id}')">
                 ${d.label} (${d.id})
             </label>
         </th>`;
-        
-        // Row 2: Sub-headers (Bus, L, T, R)
-        theadRow2 += `
-            <th style="padding:4px; text-align:center; font-size:10px; color:#888; border:1px solid #444; width:56px; min-width:56px; font-weight:normal; background:rgba(255,255,255,0.02);">버스</th>
-            <th style="padding:4px; text-align:center; font-size:10px; color:#888; border:1px solid #444; width:56px; min-width:56px; font-weight:normal; background:rgba(255,255,255,0.02);">좌회전</th>
-            <th style="padding:4px; text-align:center; font-size:10px; color:#888; border:1px solid #444; width:56px; min-width:56px; font-weight:normal; background:rgba(255,255,255,0.02);">직진</th>
-            <th style="padding:4px; text-align:center; font-size:10px; color:#888; border:1px solid #444; width:56px; min-width:56px; font-weight:normal; background:rgba(255,255,255,0.02);">우회전</th>
-        `;
 
-        // Body Row: Selects
-        tbodyRow += `
-            <td style="padding:2px; border:1px solid #444; text-align:center;">
-                <select id="preset-bus-${d.id}" class="preset-select" data-dir="${d.id}" onchange="applyLanePresetComposite('${d.id}')" style="width:100%; height:22px; font-size:11px; background:#333; color:#fff; border:1px solid #555; border-radius:3px; outline:none; cursor:pointer;">
-                    <option value="">-</option>
-                    <option value="C_LT1">[↰↑]</option>
-                    <option value="C1">↑</option>
-                    <option value="C_TR1">[↑↱]</option>
-                </select>
-            </td>
-            <td style="padding:2px; border:1px solid #444; text-align:center;">
-                <select id="preset-left-${d.id}" class="preset-select" data-dir="${d.id}" onchange="applyLanePresetComposite('${d.id}')" style="width:100%; height:22px; font-size:11px; background:#333; color:#fff; border:1px solid #555; border-radius:3px; outline:none; cursor:pointer;">
-                    <option value="">-</option>
-                    <option value="L1">↰</option>
-                    <option value="L2">↰↰</option>
-                    <option value="L3">↰↰↰</option>
-                    <option value="LU1">[U↰]</option>
-                    <option value="LU1,L1">[U↰] ↰</option>
-                    <option value="LT1">[↰↑]</option>
-                    <option value="LT1,L1">↰ [↰↑]</option>
-                    <option value="LR1">[↰↱]</option>
-                </select>
-            </td>
-            <td style="padding:2px; border:1px solid #444; text-align:center;">
-                <select id="preset-straight-${d.id}" class="preset-select" data-dir="${d.id}" onchange="applyLanePresetComposite('${d.id}')" style="width:100%; height:22px; font-size:11px; background:#333; color:#fff; border:1px solid #555; border-radius:3px; outline:none; cursor:pointer;">
-                    <option value="">-</option>
-                    <option value="T1">↑</option>
-                    <option value="T2">↑↑</option>
-                    <option value="T3">↑↑↑</option>
-                    <option value="T4">↑↑↑↑</option>
-                    <option value="T5">↑↑↑↑↑</option>
-                </select>
-            </td>
-            <td style="padding:2px; border:1px solid #444; text-align:center;">
-                <select id="preset-right-${d.id}" class="preset-select" data-dir="${d.id}" onchange="applyLanePresetComposite('${d.id}')" style="width:100%; height:22px; font-size:11px; background:#333; color:#fff; border:1px solid #555; border-radius:3px; outline:none; cursor:pointer;">
-                    <option value="">-</option>
-                    <option value="R1">↱</option>
-                    <option value="R2">↱↱</option>
-                    <option value="TR1">[↑↱]</option>
-                    <option value="TR1,R1">[↑↱] ↱</option>
-                    <option value="R_D1">↱(도류)</option>
-                </select>
-            </td>
-        `;
+        rowLanes += `
+            <td id="opt-cell-lanes-${d.id}">
+                <input type="number" min="1" max="7" id="opt-lanes-${d.id}" class="khcm-unified-input" style="width:45px;" value="${lm.lanes}"
+                    onchange="updateOptLaneCount('${d.id}', parseInt(this.value, 10))">
+            </td>`;
 
-        tbodyRowCw += `
-            <td style="padding:2px; border:1px solid #444; background:rgba(0,0,0,0.1);"></td>
-            <td style="padding:2px; border:1px solid #444; text-align:center; background:rgba(0,0,0,0.1);">
-                <div style="display:inline-flex; align-items:center; gap:2px; justify-content:center;">
-                    <input type="number" id="preset-cw-l-${d.id}" class="preset-cw-input" data-dir="${d.id}" onchange="applyCwLengthToDir('${d.id}', 'L')" style="width:36px; height:20px; font-size:11px; background:#333; color:#fff; border:1px solid #555; border-radius:3px; outline:none; text-align:right; padding-right:2px;" min="0" placeholder="0">
-                    <span style="font-size:10px; color:#aaa;">m</span>
+        rowMatrix += `
+            <td id="opt-cell-matrix-${d.id}">
+                <table style="width:100%; border-collapse:collapse; font-size:10px;">
+                    <tr style="background:rgba(255,255,255,0.03);">
+                        <th style="padding:1px; width:16px; color:#888; border:1px solid #444;"></th>
+                        ${[1, 2, 3, 4, 5, 6, 7].map(l => `<th style="padding:1px; color:#888; border:1px solid #444;">${l}</th>`).join('')}
+                    </tr>
+                    ${movLabels.map(m => `
+                        <tr>
+                            <td style="padding:1px; font-weight:700; color:#38bdf8; border:1px solid #444;">${m.label}</td>
+                            ${[0, 1, 2, 3, 4, 5, 6].map(lIdx => {
+                                const isChecked = lm.movements[lIdx] && lm.movements[lIdx][m.key];
+                                const isDisabled = (lIdx >= lm.lanes);
+                                return `
+                                    <td style="padding:1px; text-align:center; border:1px solid #444;">
+                                        <input type="checkbox" id="opt-mov-${d.id}-${lIdx}-${m.key}" data-opt-mov="${d.id}" data-lane-idx="${lIdx}" data-mov-key="${m.key}"
+                                            style="accent-color:#38bdf8; cursor:pointer; ${isDisabled ? 'opacity:0.2;' : ''}" ${isChecked ? 'checked' : ''} ${isDisabled ? 'disabled' : ''}
+                                            onchange="updateOptMovementMatrix('${d.id}', ${lIdx}, '${m.key}', this.checked)">
+                                    </td>`;
+                            }).join('')}
+                        </tr>
+                    `).join('')}
+                </table>
+            </td>`;
+
+        rowChan += `
+            <td id="opt-cell-chan-${d.id}" style="text-align:left; padding:4px 8px; font-size:10.5px;">
+                <div style="margin-bottom:3px; display:flex; align-items:center; gap:4px;">
+                    <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer;">
+                        <input type="checkbox" id="opt-ch-uturn-${d.id}" style="accent-color:#38bdf8;" ${uOn ? 'checked' : ''}
+                            onchange="updateOptChannelization('${d.id}', 'uTurnAuxEnabled', this.checked)"> 유턴부가
+                    </label>
+                    <input type="number" min="0" id="opt-ch-uturn-len-${d.id}" class="khcm-unified-input" style="width:42px;" value="${ch.uTurnAuxLength || ''}" placeholder="0"
+                        onchange="updateOptChannelization('${d.id}', 'uTurnAuxLength', parseFloat(this.value) || 0)"> m
                 </div>
-            </td>
-            <td style="padding:2px; border:1px solid #444; text-align:center; background:rgba(0,0,0,0.1);">
-                <div style="display:inline-flex; align-items:center; gap:2px; justify-content:center;">
-                    <input type="number" id="preset-cw-t-${d.id}" class="preset-cw-input" data-dir="${d.id}" onchange="applyCwLengthToDir('${d.id}', 'T')" style="width:36px; height:20px; font-size:11px; background:#333; color:#fff; border:1px solid #555; border-radius:3px; outline:none; text-align:right; padding-right:2px;" min="0" placeholder="0">
-                    <span style="font-size:10px; color:#aaa;">m</span>
+                <div style="margin-bottom:3px; display:flex; align-items:center; gap:3px; flex-wrap:wrap;">
+                    <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer;">
+                        <input type="checkbox" id="opt-ch-right-${d.id}" style="accent-color:#38bdf8;" ${rOn ? 'checked' : ''}
+                            onchange="updateOptChannelization('${d.id}', 'rightTurnAuxEnabled', this.checked)"> 우회전부가
+                    </label>
+                    <input type="number" min="0" max="3" id="opt-ch-right-lanes-${d.id}" class="khcm-unified-input" style="width:30px;" value="${ch.rightTurnAuxLanes || ''}" placeholder="0"
+                        onchange="updateOptChannelization('${d.id}', 'rightTurnAuxLanes', parseInt(this.value, 10) || 0)"> 차로 /
+                    <input type="number" min="0" id="opt-ch-right-len-${d.id}" class="khcm-unified-input" style="width:42px;" value="${ch.rightTurnAuxLength || ''}" placeholder="0"
+                        onchange="updateOptChannelization('${d.id}', 'rightTurnAuxLength', parseFloat(this.value) || 0)"> m
                 </div>
-            </td>
-            <td style="padding:2px; border:1px solid #444; text-align:center; background:rgba(0,0,0,0.1);">
-                <div style="display:inline-flex; align-items:center; gap:2px; justify-content:center;">
-                    <input type="number" id="preset-cw-r-${d.id}" class="preset-cw-input" data-dir="${d.id}" onchange="applyCwLengthToDir('${d.id}', 'R')" style="width:36px; height:20px; font-size:11px; background:#333; color:#fff; border:1px solid #555; border-radius:3px; outline:none; text-align:right; padding-right:2px;" min="0" placeholder="0">
-                    <span style="font-size:10px; color:#aaa;">m</span>
+                <div style="display:flex; align-items:center; gap:3px;">
+                    <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer;">
+                        <input type="checkbox" id="opt-ch-island-${d.id}" style="accent-color:#38bdf8;" ${islOn ? 'checked' : ''}
+                            onchange="updateOptChannelization('${d.id}', 'hasIsland', this.checked)"> 교통섬
+                    </label>
+                    (대기: <input type="number" min="0" id="opt-ch-island-len-${d.id}" class="khcm-unified-input" style="width:42px;" value="${ch.islandPocketLength || ''}" placeholder="0"
+                        onchange="updateOptChannelization('${d.id}', 'islandPocketLength', parseFloat(this.value) || 0)"> m)
                 </div>
-            </td>
-        `;
-        tbodyRowSpd += `
-            <td colspan="4" style="padding:2px; border:1px solid #444; text-align:center; background:rgba(0,0,0,0.1);">
-                <div style="display:inline-flex; align-items:center; gap:8px; justify-content:center;">
+            </td>`;
+
+        rowCw += `
+            <td>
+                <div style="display:inline-flex; align-items:center; gap:5px; justify-content:center; flex-wrap:wrap;">
+                    <span style="font-size:10px; color:#888;">좌</span>
+                    <input type="number" id="preset-cw-l-${d.id}" class="preset-cw-input khcm-unified-input" data-dir="${d.id}" onchange="applyCwLengthToDir('${d.id}', 'L')" style="width:36px;" min="0" placeholder="0"><span style="font-size:10px; color:#aaa;">m</span>
+                    <span style="font-size:10px; color:#888;">직</span>
+                    <input type="number" id="preset-cw-t-${d.id}" class="preset-cw-input khcm-unified-input" data-dir="${d.id}" onchange="applyCwLengthToDir('${d.id}', 'T')" style="width:36px;" min="0" placeholder="0"><span style="font-size:10px; color:#aaa;">m</span>
+                    <span style="font-size:10px; color:#888;">우</span>
+                    <input type="number" id="preset-cw-r-${d.id}" class="preset-cw-input khcm-unified-input" data-dir="${d.id}" onchange="applyCwLengthToDir('${d.id}', 'R')" style="width:36px;" min="0" placeholder="0"><span style="font-size:10px; color:#aaa;">m</span>
+                </div>
+            </td>`;
+
+        rowSpd += `
+            <td>
+                <div style="display:inline-flex; align-items:center; gap:6px; justify-content:center;">
                     <div style="display:inline-flex; align-items:center; gap:2px;">
-                        <input type="number" id="preset-spd-${d.id}" class="preset-spd-input" data-dir="${d.id}" onchange="applySpdToDir('${d.id}')" style="width:36px; height:20px; font-size:11px; background:#333; color:#fff; border:1px solid #555; border-radius:3px; outline:none; text-align:right; padding-right:2px;" min="0" step="10" placeholder="50">
+                        <input type="number" id="preset-spd-${d.id}" class="preset-spd-input khcm-unified-input" data-dir="${d.id}" onchange="applySpdToDir('${d.id}')" style="width:40px;" min="0" step="10" placeholder="50">
                         <span style="font-size:10px; color:#aaa;">km/h</span>
                     </div>
-                    <select id="preset-protect-${d.id}" class="protect-dropdown" data-dir="${d.id}" style="width:65px; height:20px; font-size:10px; background:#333; color:#fff; border:1px solid #555; border-radius:3px; outline:none; cursor:pointer;">
+                    <select id="preset-protect-${d.id}" class="protect-dropdown khcm-unified-input" data-dir="${d.id}" style="width:68px; font-size:10px; cursor:pointer;">
                         <option value="none">해당없음</option>
                         <option value="children">어린이</option>
                         <option value="elderly">노인</option>
@@ -1332,28 +1513,24 @@ function renderTemplatePanel() {
                         <option value="adjacent">인접</option>
                     </select>
                 </div>
-            </td>
-        `;
+            </td>`;
     });
-
-    tbodyRow += `</tr>`;
-    tbodyRowCw += `</tr>`;
-    tbodyRowSpd += `</tr>`;
 
     const tableHtml = `
         <div class="sector-header-opt flex-row-between gap-10 mb-5 pb-5 border-b-1 mt-10" style="color:#3498db; border-bottom-color:#444;">
-            <span class="fs-12 fw-800">🚘 접근로별 차로 일괄 설정</span>
+            <span class="fs-12 fw-800">🚘 접근로별 차로 설정 (도로조건 연동)</span>
         </div>
         <div style="width: 100%; overflow-x: auto; padding-bottom: 5px;" class="custom-scroll">
-            <table style="border-collapse:collapse; background:rgba(0,0,0,0.2); border:1px solid #333; margin-bottom:10px; table-layout:fixed; width:1872px;">
+            <table class="khcm-unified-table" style="width:1840px; table-layout:fixed;">
                 <thead>
-                    <tr style="background:rgba(255,255,255,0.05);">${theadRow1}</tr>
-                    <tr style="background:rgba(255,255,255,0.03);">${theadRow2}</tr>
+                    <tr>${theadRow}</tr>
                 </thead>
                 <tbody>
-                    ${tbodyRow}
-                    ${tbodyRowCw}
-                    ${tbodyRowSpd}
+                    ${rowLanes}</tr>
+                    ${rowMatrix}</tr>
+                    ${rowChan}</tr>
+                    ${rowCw}</tr>
+                    ${rowSpd}</tr>
                 </tbody>
             </table>
         </div>
@@ -1405,15 +1582,13 @@ window.applyLanePresetToDir = function(dir, presetValue) {
     Object.keys(lanes).forEach(k => {
         if (opt_state[dir].A[k] !== undefined) opt_state[dir].A[k] = lanes[k];
     });
-
-    // 드롭다운 선택값 유지
-    // 선택한 값을 계속 표시되도록 리셋하지 않음
+    opt_state[dir].laneMatrix = buildLaneMatrixFromOptDir(opt_state[dir]);
 
     renderOptimizer();
     renderOptimizerStats();
     if (typeof updateTemplatePanelUI === 'function') updateTemplatePanelUI();
     saveOptToActiveJunction();
-    window.updateTemplatePanelUI();
+    syncOptDirToKhcm(dir);
     
     // 만약 현재 상세 편집 중인 방향이면 입력 필드도 갱신
     if (opt_curId === dir) {
@@ -1431,85 +1606,254 @@ window.toggleOptActiveFromPanel = function(dir) {
     window.updateTemplatePanelUI();
 };
 
-window.updateTemplatePanelUI = function() {
-    OPT_DIRS.forEach(d => {
-        const chk = document.getElementById(`chk-preset-${d.id}`);
-        const sels = document.querySelectorAll(`.preset-select[data-dir="${d.id}"]`);
-        
-        if (chk && opt_state[d.id]) {
-            const isActive = !!opt_state[d.id].active;
-            chk.checked = isActive;
-            
-            const cwL = document.getElementById(`preset-cw-l-${d.id}`);
-            const cwT = document.getElementById(`preset-cw-t-${d.id}`);
-            const cwR = document.getElementById(`preset-cw-r-${d.id}`);
-            
-            if (cwL) { cwL.value = (opt_state[d.id].A && opt_state[d.id].A.CW_L) || 0; cwL.disabled = !isActive; cwL.closest('td').style.opacity = isActive ? '1' : '0.4'; }
-            if (cwT) { cwT.value = (opt_state[d.id].A && opt_state[d.id].A.CW) || 0; cwT.disabled = !isActive; cwT.closest('td').style.opacity = isActive ? '1' : '0.4'; }
-            if (cwR) { cwR.value = (opt_state[d.id].A && opt_state[d.id].A.CW_D) || 0; cwR.disabled = !isActive; cwR.closest('td').style.opacity = isActive ? '1' : '0.4'; }
+function ensureOptLaneMatrix(dir) {
+    if (!opt_state[dir]) return null;
+    if (!opt_state[dir].laneMatrix || !Array.isArray(opt_state[dir].laneMatrix.movements)) {
+        opt_state[dir].laneMatrix = buildLaneMatrixFromOptDir(opt_state[dir]);
+    }
+    if (!opt_state[dir].laneMatrix.channelization) {
+        opt_state[dir].laneMatrix.channelization = createDefaultLaneMatrix().channelization;
+    }
+    return opt_state[dir].laneMatrix;
+}
 
-            const spd = document.getElementById(`preset-spd-${d.id}`);
-            if (spd) { spd.value = (opt_state[d.id].A && opt_state[d.id].A.SPD) || 50; spd.disabled = !isActive; spd.closest('td').style.opacity = isActive ? '1' : '0.4'; }
+function syncOptCountsFromMatrix(dir) {
+    const s = opt_state[dir];
+    if (!s) return;
+    const lm = ensureOptLaneMatrix(dir);
+    if (!lm) return;
 
-            const protect = document.getElementById(`preset-protect-${d.id}`);
-            if (protect) {
-                if (opt_state[d.id].children === true) protect.value = 'children';
-                else if (opt_state[d.id].elderly === true) protect.value = 'elderly';
-                else if (opt_state[d.id].disabled === true) protect.value = 'disabled';
-                else if (opt_state[d.id].adjacent === true) protect.value = 'adjacent';
-                else protect.value = 'none';
-                protect.disabled = !isActive;
-            }
+    OPT_MATRIX_MOV_KEYS.forEach(k => { s.A[k] = 0; s.B[k] = 0; });
+    s.A.C = 0; s.A.C_LT = 0; s.A.C_TR = 0;
+    s.B.C = 0; s.B.C_LT = 0; s.B.C_TR = 0;
 
-            sels.forEach(sel => {
-                const td = sel.parentElement;
-                if (isActive) {
-                    if (td) td.style.opacity = '1';
-                    sel.disabled = false;
-                } else {
-                    if (td) td.style.opacity = '0.4';
-                    sel.disabled = true;
-                }
-            });
+    for (let i = 0; i < lm.lanes; i++) {
+        const type = movFlagsToOptType(lm.movements[i]);
+        if (type && s.A[type] !== undefined) {
+            s.A[type] = (s.A[type] || 0) + 1;
         }
-    });
-};
-window.applyLanePresetComposite = function(dir) {
-    if (!opt_state[dir]) return;
+    }
 
-    const selBus = document.getElementById(`preset-bus-${dir}`) ? document.getElementById(`preset-bus-${dir}`).value : '';
-    const selLeft = document.getElementById(`preset-left-${dir}`) ? document.getElementById(`preset-left-${dir}`).value : '';
-    const selStraight = document.getElementById(`preset-straight-${dir}`) ? document.getElementById(`preset-straight-${dir}`).value : '';
-    const selRight = document.getElementById(`preset-right-${dir}`) ? document.getElementById(`preset-right-${dir}`).value : '';
+    const ch = lm.channelization;
+    const rOn = !!(ch.rightTurnAuxEnabled || ch.rightTurnAuxLanes > 0 || ch.rightTurnAuxLength > 0);
+    s.A.R_D = rOn ? Math.max(0, Number(ch.rightTurnAuxLanes || (ch.rightTurnAuxEnabled ? 1 : 0))) : 0;
+    s.B.R_D = 0;
+    if (!s.op) s.op = {};
+    s.op.rightChannel = rOn;
+    s.trafficIsland = !!ch.hasIsland;
+}
 
-    const presetValue = [selBus, selLeft, selStraight, selRight].filter(Boolean).join(',');
-    
-    if(presetValue) opt_state[dir].active = true;
+function syncOptDirToKhcm(dir) {
+    const khcmDirId = OPT_TO_KHCM_DIR[dir];
+    if (!khcmDirId || typeof window.KHCM === 'undefined' || !window.KHCM.getJunctionData) return;
+    const jid = (typeof STATE !== 'undefined' && STATE.activeJid) ? STATE.activeJid : window._currentOverlayJid;
+    if (!jid) return;
+    const j = (typeof STATE !== 'undefined' && STATE.junctions) ? STATE.junctions[jid] : null;
+    if (!j || !j.khcm) return; // 아직 도로조건(KHCM) 데이터가 초기화되지 않았으면 lazy sync에 위임
 
-    const lanes = { L: 0, T: 0, R: 0, U: 0, C: 0, C_LT: 0, C_TR: 0, LU: 0, LT: 0, TR: 0, LR: 0, R_D: 0 };
-    const parts = presetValue.split(',');
-    parts.forEach(p => {
-        if(!p) return;
-        const type = p.replace(/\d+/g, '').trim();
-        const count = parseInt(p.replace(/\D+/g, '')) || 0;
-        if (lanes[type] !== undefined) {
-            lanes[type] += count; // combine counts if multiple selects have them
+    const kData = window.KHCM.getJunctionData(jid);
+    if (!kData || !kData[khcmDirId]) return;
+    const lm = ensureOptLaneMatrix(dir);
+    if (!lm) return;
+
+    const appGeom = kData[khcmDirId].geom;
+    appGeom.lanes = lm.lanes;
+    appGeom.movements = lm.movements.map(m => ({ u: !!m.u, l: !!m.l, t: !!m.t, r: !!m.r }));
+    appGeom.channelization = { ...appGeom.channelization, ...lm.channelization };
+    if ((opt_state[dir].A.CW || 0) + (opt_state[dir].B.CW || 0) > 0) {
+        appGeom.crosswalk = true;
+    }
+
+    window.KHCM.saveJunctionData(jid);
+    const activeTabEl = document.querySelector('.detail-tab-content.active');
+    if (activeTabEl && activeTabEl.id === 'overlay-tab-khcm-road' && typeof window.KHCM.renderTab === 'function') {
+        window.KHCM.renderTab('khcm-road', jid);
+    }
+}
+
+window.syncKhcmApproachToOptimizer = function(khcmDirId, appData) {
+    const optDir = KHCM_TO_OPT_DIR[khcmDirId];
+    if (!optDir || !opt_state[optDir] || !appData || !appData.geom) return;
+    const g = appData.geom;
+    const ch = g.channelization || {};
+
+    opt_state[optDir].laneMatrix = {
+        lanes: Math.max(1, Math.min(7, parseInt(g.lanes, 10) || 1)),
+        movements: Array.from({ length: 7 }, (_, i) => {
+            const m = (g.movements && g.movements[i]) || {};
+            return { u: !!m.u, l: !!m.l, t: !!m.t, r: !!m.r };
+        }),
+        channelization: {
+            uTurnAuxEnabled: !!(ch.uTurnAuxEnabled || ch.uTurnAuxLength > 0),
+            uTurnAuxLength: Number(ch.uTurnAuxLength || 0),
+            rightTurnAuxEnabled: !!(ch.rightTurnAuxEnabled || ch.rightTurnAuxLanes > 0 || ch.rightTurnAuxLength > 0),
+            rightTurnAuxLanes: Number(ch.rightTurnAuxLanes || 0),
+            rightTurnAuxLength: Number(ch.rightTurnAuxLength || 0),
+            hasIsland: !!ch.hasIsland,
+            islandPocketLength: Number(ch.islandPocketLength || 0)
         }
-    });
+    };
 
-    // Reset relevant lane counts in A
-    Object.keys(lanes).forEach(k => opt_state[dir].A[k] = 0);
-    
-    // Apply new lanes
-    Object.keys(lanes).forEach(k => {
-        if (opt_state[dir].A[k] !== undefined) opt_state[dir].A[k] = lanes[k];
-    });
+    if (typeof g.crosswalk === 'boolean') {
+        if (!g.crosswalk) {
+            opt_state[optDir].A.CW = 0;
+            opt_state[optDir].B.CW = 0;
+        } else if ((opt_state[optDir].A.CW || 0) + (opt_state[optDir].B.CW || 0) === 0) {
+            opt_state[optDir].A.CW = 10;
+        }
+    }
 
+    syncOptCountsFromMatrix(optDir);
     renderOptimizer();
     renderOptimizerStats();
     if (typeof updateTemplatePanelUI === 'function') updateTemplatePanelUI();
     saveOptToActiveJunction();
+};
+
+function commitOptMatrixChange(dir) {
+    if (!opt_state[dir]) return;
+    opt_state[dir].active = true;
+    syncOptCountsFromMatrix(dir);
+    renderOptimizer();
+    renderOptimizerStats();
+    if (typeof updateTemplatePanelUI === 'function') updateTemplatePanelUI();
+    saveOptToActiveJunction();
+    syncOptDirToKhcm(dir);
 }
+
+window.updateOptLaneCount = function(dir, val) {
+    const lm = ensureOptLaneMatrix(dir);
+    if (!lm) return;
+    const prevLanes = lm.lanes || 1;
+    const nextLanes = Math.max(1, Math.min(7, parseInt(val, 10) || 1));
+    lm.lanes = nextLanes;
+    // 새로 늘어난 차로가 비어 있으면 기본 직진 차로로 설정해 SVG에 즉시 반영
+    for (let i = prevLanes; i < nextLanes; i++) {
+        const m = lm.movements[i];
+        if (m && !m.u && !m.l && !m.t && !m.r) {
+            m.t = true;
+        }
+    }
+    commitOptMatrixChange(dir);
+};
+
+window.updateOptMovementMatrix = function(dir, laneIdx, movKey, checked) {
+    const lm = ensureOptLaneMatrix(dir);
+    if (!lm || !lm.movements[laneIdx]) return;
+    lm.movements[laneIdx][movKey] = !!checked;
+    commitOptMatrixChange(dir);
+};
+
+window.updateOptChannelization = function(dir, key, value) {
+    const lm = ensureOptLaneMatrix(dir);
+    if (!lm) return;
+    const ch = lm.channelization;
+    ch[key] = value;
+
+    if (key === 'uTurnAuxEnabled' && !value) ch.uTurnAuxLength = 0;
+    if (key === 'uTurnAuxLength' && value > 0) ch.uTurnAuxEnabled = true;
+
+    if (key === 'rightTurnAuxEnabled') {
+        if (!value) {
+            ch.rightTurnAuxLanes = 0;
+            ch.rightTurnAuxLength = 0;
+        } else if ((ch.rightTurnAuxLanes || 0) === 0) {
+            ch.rightTurnAuxLanes = 1;
+        }
+    }
+    if ((key === 'rightTurnAuxLanes' || key === 'rightTurnAuxLength') && value > 0) {
+        ch.rightTurnAuxEnabled = true;
+        if (key === 'rightTurnAuxLength' && (ch.rightTurnAuxLanes || 0) === 0) {
+            ch.rightTurnAuxLanes = 1;
+        }
+    }
+    if (key === 'hasIsland' && !value) ch.islandPocketLength = 0;
+    if (key === 'islandPocketLength' && value > 0) ch.hasIsland = true;
+
+    commitOptMatrixChange(dir);
+};
+
+window.updateTemplatePanelUI = function() {
+    OPT_DIRS.forEach(d => {
+        const chk = document.getElementById(`chk-preset-${d.id}`);
+        if (!chk || !opt_state[d.id]) return;
+
+        const s = opt_state[d.id];
+        const lm = ensureOptLaneMatrix(d.id);
+        const ch = lm.channelization || {};
+        const isActive = !!s.active;
+        chk.checked = isActive;
+
+        const laneInp = document.getElementById(`opt-lanes-${d.id}`);
+        if (laneInp) {
+            laneInp.value = lm.lanes;
+            laneInp.disabled = !isActive;
+            const td = laneInp.closest('td');
+            if (td) td.style.opacity = isActive ? '1' : '0.4';
+        }
+
+        const matrixTd = document.getElementById(`opt-cell-matrix-${d.id}`);
+        if (matrixTd) {
+            matrixTd.style.opacity = isActive ? '1' : '0.4';
+            matrixTd.querySelectorAll(`input[data-opt-mov="${d.id}"]`).forEach(cb => {
+                const lIdx = parseInt(cb.dataset.laneIdx, 10);
+                const mKey = cb.dataset.movKey;
+                cb.checked = !!(lm.movements[lIdx] && lm.movements[lIdx][mKey]);
+                const disabled = !isActive || (lIdx >= lm.lanes);
+                cb.disabled = disabled;
+                cb.style.opacity = disabled ? '0.2' : '1';
+            });
+        }
+
+        const chanTd = document.getElementById(`opt-cell-chan-${d.id}`);
+        if (chanTd) {
+            chanTd.style.opacity = isActive ? '1' : '0.4';
+            const uOn = !!(ch.uTurnAuxEnabled || ch.uTurnAuxLength > 0);
+            const rOn = !!(ch.rightTurnAuxEnabled || ch.rightTurnAuxLanes > 0 || ch.rightTurnAuxLength > 0);
+            const islOn = !!(ch.hasIsland || s.trafficIsland);
+
+            const uChk = document.getElementById(`opt-ch-uturn-${d.id}`);
+            const uLen = document.getElementById(`opt-ch-uturn-len-${d.id}`);
+            const rChk = document.getElementById(`opt-ch-right-${d.id}`);
+            const rLanes = document.getElementById(`opt-ch-right-lanes-${d.id}`);
+            const rLen = document.getElementById(`opt-ch-right-len-${d.id}`);
+            const iChk = document.getElementById(`opt-ch-island-${d.id}`);
+            const iLen = document.getElementById(`opt-ch-island-len-${d.id}`);
+
+            if (uChk) { uChk.checked = uOn; uChk.disabled = !isActive; }
+            if (uLen) { uLen.value = ch.uTurnAuxLength || ''; uLen.disabled = !isActive; }
+            if (rChk) { rChk.checked = rOn; rChk.disabled = !isActive; }
+            if (rLanes) { rLanes.value = ch.rightTurnAuxLanes || ''; rLanes.disabled = !isActive; }
+            if (rLen) { rLen.value = ch.rightTurnAuxLength || ''; rLen.disabled = !isActive; }
+            if (iChk) { iChk.checked = islOn; iChk.disabled = !isActive; }
+            if (iLen) { iLen.value = ch.islandPocketLength || ''; iLen.disabled = !isActive; }
+        }
+
+        const cwL = document.getElementById(`preset-cw-l-${d.id}`);
+        const cwT = document.getElementById(`preset-cw-t-${d.id}`);
+        const cwR = document.getElementById(`preset-cw-r-${d.id}`);
+        if (cwL) { cwL.value = (s.A && s.A.CW_L) || 0; cwL.disabled = !isActive; cwL.closest('td').style.opacity = isActive ? '1' : '0.4'; }
+        if (cwT) { cwT.value = (s.A && s.A.CW) || 0; cwT.disabled = !isActive; cwT.closest('td').style.opacity = isActive ? '1' : '0.4'; }
+        if (cwR) { cwR.value = (s.A && s.A.CW_D) || 0; cwR.disabled = !isActive; cwR.closest('td').style.opacity = isActive ? '1' : '0.4'; }
+
+        const spd = document.getElementById(`preset-spd-${d.id}`);
+        if (spd) { spd.value = (s.A && s.A.SPD) || 50; spd.disabled = !isActive; spd.closest('td').style.opacity = isActive ? '1' : '0.4'; }
+
+        const protect = document.getElementById(`preset-protect-${d.id}`);
+        if (protect) {
+            if (s.children === true) protect.value = 'children';
+            else if (s.elderly === true) protect.value = 'elderly';
+            else if (s.disabled === true) protect.value = 'disabled';
+            else if (s.adjacent === true) protect.value = 'adjacent';
+            else protect.value = 'none';
+            protect.disabled = !isActive;
+        }
+    });
+};
+
+window.applyLanePresetComposite = function(dir) {
+    commitOptMatrixChange(dir);
+};
 
 window.applyCwLengthToDir = function(dir, type) {
     if (!opt_state[dir]) return;
@@ -1529,6 +1873,7 @@ window.applyCwLengthToDir = function(dir, type) {
         renderOptimizerStats();
         if (typeof updateTemplatePanelUI === 'function') updateTemplatePanelUI();
         saveOptToActiveJunction();
+        syncOptDirToKhcm(dir);
     }
 };
 
