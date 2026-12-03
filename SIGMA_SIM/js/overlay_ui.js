@@ -151,13 +151,17 @@ function closeDetailOverlay() {
 
 function switchOverlayTab(tabName) {
     // 모든 탭 내용 숨기기
-    document.querySelectorAll('.detail-tab-content').forEach(el => el.style.display = 'none');
+    document.querySelectorAll('.detail-tab-content').forEach(el => {
+        el.style.display = 'none';
+        el.classList.remove('active');
+    });
     // 모든 탭 버튼 활성화 클래스 제거
     document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
     
     // 선택된 탭 보이기 및 활성화
     const targetContent = document.getElementById(`overlay-tab-${tabName}`);
     if (targetContent) {
+        targetContent.classList.add('active');
         if (tabName === 'phase' || tabName === 'baseinfo') {
             targetContent.style.display = 'flex';
         } else {
