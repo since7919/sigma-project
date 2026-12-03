@@ -367,6 +367,7 @@ function handleOptInput(e) {
 
     renderOptimizer();
     renderOptimizerStats();
+    if (typeof renderTemplatePanel === 'function') renderTemplatePanel();
     if (typeof updateTemplatePanelUI === 'function') updateTemplatePanelUI();
     saveOptToActiveJunction();
 }
@@ -481,6 +482,7 @@ function toggleOptActive(id) {
     }
     renderOptimizer();
     renderOptimizerStats();
+    if (typeof renderTemplatePanel === 'function') renderTemplatePanel();
     if (typeof updateTemplatePanelUI === 'function') updateTemplatePanelUI();
     saveOptToActiveJunction();
 }
@@ -493,6 +495,7 @@ function toggleStatsExpand() {
     const btn = document.getElementById('btn-expand-stats');
     if (btn) btn.innerText = opt_statsExpanded ? "➖ 방향 축소 (4지)" : "➕ 방향 확장 (8지)";
     renderOptimizerStats();
+    if (typeof renderTemplatePanel === 'function') renderTemplatePanel();
     if (typeof updateTemplatePanelUI === 'function') updateTemplatePanelUI();
 }
 
@@ -622,6 +625,7 @@ function updateOptValue(dirId, col, type, delta) {
     // UI 동기화 및 저장
     renderOptimizer();
     renderOptimizerStats();
+    if (typeof renderTemplatePanel === 'function') renderTemplatePanel();
     if (typeof updateTemplatePanelUI === 'function') updateTemplatePanelUI();
     saveOptToActiveJunction();
     if (typeof syncOptDirToKhcm === 'function') syncOptDirToKhcm(dirId);
@@ -1008,6 +1012,7 @@ function loadOptStateFromJunction(j) {
 
     renderOptimizer();
     renderOptimizerStats();
+    if (typeof renderTemplatePanel === 'function') renderTemplatePanel();
     if (typeof updateTemplatePanelUI === 'function') updateTemplatePanelUI();
 
     const firstActive = OPT_DIRS.find(d => opt_state[d.id].active);
@@ -1088,8 +1093,10 @@ function syncOptFromSignals() {
     // UI에 반영
     renderOptimizer();
     renderOptimizerStats();
+    if (typeof renderTemplatePanel === 'function') renderTemplatePanel();
     if (typeof updateTemplatePanelUI === 'function') updateTemplatePanelUI();
     saveOptToActiveJunction();
+    ['N', 'E', 'S', 'W'].forEach(dir => syncOptDirToKhcm(dir));
     
     // 방향 선택 리셋 (강제로 'N' 또는 첫 번째 활성 방향 선택)
     const firstActive = OPT_DIRS.find(d => opt_state[d.id].active);
@@ -1194,6 +1201,7 @@ function _getSyncedOptState(j) {
             if (pedDlyVal > 0) s.op.pedEarly = true;
             if (pedTimeVal > 0) s.A.CW = Math.max(0, pedTimeVal - 7);
         }
+        s.laneMatrix = buildLaneMatrixFromOptDir(s);
     });
 
     newState.summary = { flash: [], emgFireSt: false, emgFireTr: false, etcOper: false, etcSpare1: false, controller: j.controller || '' };
@@ -1275,6 +1283,7 @@ function applyLanePreset(presetValue) {
 
     renderOptimizer();
     renderOptimizerStats();
+    if (typeof renderTemplatePanel === 'function') renderTemplatePanel();
     if (typeof updateTemplatePanelUI === 'function') updateTemplatePanelUI();
     saveOptToActiveJunction();
 
@@ -1400,14 +1409,20 @@ function renderTemplatePanel() {
         { key: 'r', label: '우' }
     ];
 
-    let theadRow = `<th style="width:105px; min-width:105px; text-align:center;">구분</th>`;
-    let rowLanes = `<tr><td class="th-sub-label">차로수</td>`;
+    const mainDirIds = ['N', 'E', 'S', 'W'];
+    const hasActiveDiag = OPT_DIRS.some(d => !mainDirIds.includes(d.id) && opt_state[d.id] && opt_state[d.id].active);
+    const showAllDirs = !!opt_statsExpanded || hasActiveDiag;
+    const targetDirs = showAllDirs ? OPT_DIRS : OPT_DIRS.filter(d => mainDirIds.includes(d.id));
+    const boundHintMap = { N: '남향', E: '서향', S: '북향', W: '동향' };
+
+    let theadRow = `<th colspan="2" style="width:125px; min-width:125px; text-align:center;">구분</th>`;
+    let rowLanes = `<tr><td rowspan="5" class="sec-label" style="width:32px; min-width:32px;">차<br>로<br>설<br>정</td><td class="th-sub-label">차로수</td>`;
     let rowMatrix = `<tr><td class="th-sub-label">차로 진행방향</td>`;
     let rowChan = `<tr><td class="th-sub-label">도류화시설</td>`;
     let rowCw = `<tr><td class="th-sub-label">횡단보도 (좌/직/우)</td>`;
     let rowSpd = `<tr><td class="th-sub-label">제한속도 / 보호</td>`;
 
-    OPT_DIRS.forEach(d => {
+    targetDirs.forEach(d => {
         if (!opt_state[d.id]) return;
         if (!opt_state[d.id].laneMatrix) {
             opt_state[d.id].laneMatrix = buildLaneMatrixFromOptDir(opt_state[d.id]);
@@ -1417,11 +1432,12 @@ function renderTemplatePanel() {
         const uOn = !!(ch.uTurnAuxEnabled || ch.uTurnAuxLength > 0);
         const rOn = !!(ch.rightTurnAuxEnabled || ch.rightTurnAuxLanes > 0 || ch.rightTurnAuxLength > 0);
         const islOn = !!(ch.hasIsland || opt_state[d.id].trafficIsland);
+        const boundHint = boundHintMap[d.id] ? ` <span style="font-size:10px; color:#94a3b8; font-weight:normal;">(${boundHintMap[d.id]})</span>` : '';
 
-        theadRow += `<th class="col-app-header" style="min-width:215px;">
+        theadRow += `<th class="col-app-header" ${showAllDirs ? 'style="min-width:215px;"' : ''}>
             <label style="cursor:pointer; display:inline-flex; flex-direction:row; align-items:center; justify-content:center; gap:5px;">
                 <input type="checkbox" id="chk-preset-${d.id}" style="accent-color:#38bdf8;" onchange="toggleOptActiveFromPanel('${d.id}')">
-                ${d.label} (${d.id})
+                ${d.label} (${d.id})${boundHint}
             </label>
         </th>`;
 
@@ -1517,11 +1533,14 @@ function renderTemplatePanel() {
     });
 
     const tableHtml = `
-        <div class="sector-header-opt flex-row-between gap-10 mb-5 pb-5 border-b-1 mt-10" style="color:#3498db; border-bottom-color:#444;">
-            <span class="fs-12 fw-800">🚘 접근로별 차로 설정 (도로조건 연동)</span>
+        <div class="sector-header-opt flex-row-between gap-10 mb-5 pb-5 border-b-1 mt-10" style="color:#38bdf8; border-bottom-color:#444;">
+            <span class="fs-12 fw-800">🛣️ 접근로별 차로 설정 (도로조건 동일 인터페이스 · 실시간 연동)</span>
+            <button type="button" onclick="toggleStatsExpand()" style="background:rgba(56,189,248,0.12); color:#38bdf8; border:1px solid rgba(56,189,248,0.35); border-radius:4px; padding:2px 8px; font-size:10.5px; cursor:pointer; font-weight:600;">
+                ${showAllDirs ? '➖ 4지 기본 보기' : '➕ 8지 확장 (대각)'}
+            </button>
         </div>
         <div style="width: 100%; overflow-x: auto; padding-bottom: 5px;" class="custom-scroll">
-            <table class="khcm-unified-table" style="width:1840px; table-layout:fixed;">
+            <table class="khcm-unified-table" style="${showAllDirs ? 'width:1840px; table-layout:fixed;' : 'width:100%; min-width:900px;'}">
                 <thead>
                     <tr>${theadRow}</tr>
                 </thead>
@@ -1548,6 +1567,7 @@ window.applyJunctionTemplate = function(activeDirs) {
     // 상태 저장 및 UI 갱신
     renderOptimizer();
     renderOptimizerStats();
+    if (typeof renderTemplatePanel === 'function') renderTemplatePanel();
     if (typeof updateTemplatePanelUI === 'function') updateTemplatePanelUI();
     saveOptToActiveJunction();
     window.updateTemplatePanelUI();
@@ -1586,6 +1606,7 @@ window.applyLanePresetToDir = function(dir, presetValue) {
 
     renderOptimizer();
     renderOptimizerStats();
+    if (typeof renderTemplatePanel === 'function') renderTemplatePanel();
     if (typeof updateTemplatePanelUI === 'function') updateTemplatePanelUI();
     saveOptToActiveJunction();
     syncOptDirToKhcm(dir);
@@ -1648,8 +1669,6 @@ function syncOptDirToKhcm(dir) {
     if (!khcmDirId || typeof window.KHCM === 'undefined' || !window.KHCM.getJunctionData) return;
     const jid = (typeof STATE !== 'undefined' && STATE.activeJid) ? STATE.activeJid : window._currentOverlayJid;
     if (!jid) return;
-    const j = (typeof STATE !== 'undefined' && STATE.junctions) ? STATE.junctions[jid] : null;
-    if (!j || !j.khcm) return; // 아직 도로조건(KHCM) 데이터가 초기화되지 않았으면 lazy sync에 위임
 
     const kData = window.KHCM.getJunctionData(jid);
     if (!kData || !kData[khcmDirId]) return;
@@ -1665,9 +1684,11 @@ function syncOptDirToKhcm(dir) {
     }
 
     window.KHCM.saveJunctionData(jid);
-    const activeTabEl = document.querySelector('.detail-tab-content.active');
-    if (activeTabEl && activeTabEl.id === 'overlay-tab-khcm-road' && typeof window.KHCM.renderTab === 'function') {
+    const roadTabEl = document.getElementById('overlay-tab-khcm-road');
+    if (roadTabEl && typeof window.KHCM.renderTab === 'function') {
         window.KHCM.renderTab('khcm-road', jid);
+    } else if (typeof window.KHCM.refreshReportOnly === 'function') {
+        window.KHCM.refreshReportOnly(jid);
     }
 }
 

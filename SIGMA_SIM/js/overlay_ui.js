@@ -40,6 +40,11 @@ function openDetailOverlay(jid) {
     }
 
     modal.style.display = 'flex';
+    window._isOverlayOptFamily = false;
+    const mapArea = document.getElementById('overlay-map-area');
+    if (mapArea) mapArea.classList.remove('hide-overlay-signals');
+    const modeBtn = document.getElementById('btn-overlay-mode-toggle');
+    if (modeBtn) modeBtn.style.display = 'flex';
     
     // Google Satellite Map 초기화 및 이동
     if (!overlayMap) {
@@ -76,7 +81,7 @@ function openDetailOverlay(jid) {
                 fillOpacity: 0.9
             }).addTo(overlayMap);
 
-            if (typeof createOverlayArrows === 'function') {
+            if (typeof createOverlayArrows === 'function' && !window._isOverlayOptFamily) {
                 createOverlayArrows(jid, overlayMap);
                 if (typeof updateSim === 'function') updateSim();
             }
@@ -163,8 +168,32 @@ function switchOverlayTab(tabName) {
     const targetBtn = document.getElementById(`tab-btn-${tabName}`);
     if (targetBtn) targetBtn.classList.add('active');
 
-    // 운영통계 및 KHCM(도로조건, 교통조건, 신호조건) 탭일 때 SVG 및 통계요약 보이기
+    // 운영통계 및 KHCM(도로조건, 교통조건, 신호조건) 탭일 때 SVG 및 통계요약 보이기, 위성지도 신호등 숨김
     const isOptFamily = ['optstats', 'khcm-road', 'khcm-traffic', 'khcm-signal'].includes(tabName);
+    window._isOverlayOptFamily = isOptFamily;
+
+    if (!document.getElementById('overlay-hide-signals-css')) {
+        const st = document.createElement('style');
+        st.id = 'overlay-hide-signals-css';
+        st.textContent = `
+            #overlay-map-area.hide-overlay-signals .compass-overlay-container,
+            #overlay-map-area.hide-overlay-signals .leaflet-marker-icon {
+                display: none !important;
+            }
+        `;
+        document.head.appendChild(st);
+    }
+
+    const mapArea = document.getElementById('overlay-map-area');
+    if (mapArea) mapArea.classList.toggle('hide-overlay-signals', isOptFamily);
+    const modeBtn = document.getElementById('btn-overlay-mode-toggle');
+    if (modeBtn) modeBtn.style.display = isOptFamily ? 'none' : 'flex';
+
+    if (!isOptFamily && typeof overlayMap !== 'undefined' && overlayMap && window._currentOverlayJid && typeof createOverlayArrows === 'function') {
+        createOverlayArrows(window._currentOverlayJid, overlayMap);
+        if (typeof updateSim === 'function') updateSim();
+    }
+
     const svgArea = document.getElementById('overlay-svg-area');
     const summaryArea = document.getElementById('overlay-summary-area');
     if (svgArea) svgArea.style.display = isOptFamily ? 'flex' : 'none';
@@ -249,6 +278,11 @@ function openStatsOverlay(jid) {
     }
 
     modal.style.display = 'flex';
+    window._isOverlayOptFamily = true;
+    const mapArea = document.getElementById('overlay-map-area');
+    if (mapArea) mapArea.classList.add('hide-overlay-signals');
+    const modeBtn = document.getElementById('btn-overlay-mode-toggle');
+    if (modeBtn) modeBtn.style.display = 'none';
     
     // Google Satellite Map 초기화 및 이동
     if (!overlayMap) {
@@ -285,7 +319,7 @@ function openStatsOverlay(jid) {
                 fillOpacity: 0.9
             }).addTo(overlayMap);
 
-            if (typeof createOverlayArrows === 'function') {
+            if (typeof createOverlayArrows === 'function' && !window._isOverlayOptFamily) {
                 createOverlayArrows(jid, overlayMap);
                 if (typeof updateSim === 'function') updateSim();
             }
