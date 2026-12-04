@@ -909,8 +909,8 @@
                 margin-bottom: 5px;
             }
             .khcm-unified-table.is-expanded-8 {
-                width: 1920px;
-                min-width: 1920px;
+                width: 1620px;
+                min-width: 1620px;
                 table-layout: fixed;
             }
             .khcm-unified-table th {

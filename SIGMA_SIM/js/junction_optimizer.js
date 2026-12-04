@@ -577,9 +577,20 @@ function renderOptimizerStats() {
         return list.join(', ') || '-';
     };
 
-    const getActivePushBtn = () => {
-        const dirs = activeDirs.filter(id => opt_state[id].op && (opt_state[id].op.pedPushBtn || (opt_state[id].op.act?.ped?.sType > 0 && opt_state[id].op.act?.ped?.sType !== 'none')));
-        return dirs.length > 0 ? dirs.join(', ') : '-';
+    const getActiveAux = () => {
+        const auxDefs = [
+            { label: '압버튼', check: s => !!(s.op && (s.op.pedPushBtn || (s.op.act?.ped?.sType > 0 && s.op.act?.ped?.sType !== 'none'))) },
+            { label: '잔여녹색', check: s => !!(s.op && s.op.residGreen) },
+            { label: '잔여적색', check: s => !!(s.op && s.op.residRed) },
+            { label: '바닥신호', check: s => !!(s.op && s.op.floorSig) }
+        ];
+        const activeList = auxDefs
+            .map(item => {
+                const dirs = activeDirs.filter(id => opt_state[id] && item.check(opt_state[id]));
+                return dirs.length > 0 ? `${item.label}(${dirs.join(',')})` : null;
+            })
+            .filter(Boolean);
+        return activeList.length > 0 ? activeList.join(', ') : '-';
     };
 
     const flashItems = ['항시녹색', '항시점멸', '시간제점멸'].map(val => {
@@ -600,7 +611,7 @@ function renderOptimizerStats() {
         { cells: [{ content: '접근로', style: 'color:#999;' }, { content: activeCount >= 6 ? `${activeCount}지` : (accessMap[activeCount] || (activeCount === 1 ? '단일' : '-')), style: 'color:var(--accent); font-weight:bold;' }] },
         { cells: [{ content: '보호구역', style: 'color:#999;' }, { content: getActiveSafety(), style: 'color:#f1c40f;' }] },
         { cells: [{ content: '보행신호', style: 'color:#999;' }, { content: getActivePedSig(), style: 'color:#2ecc71;' }] },
-        { cells: [{ content: '압버튼', style: 'color:#999;' }, { content: getActivePushBtn(), style: 'color:#2ecc71;' }] },
+        { cells: [{ content: '보조장치', style: 'color:#999;' }, { content: getActiveAux(), style: 'color:#2ecc71;' }] },
         { cells: [{ content: '좌회전신호', style: 'color:#999;' }, { content: getActiveLeftRight('left'), style: 'color:var(--accent);' }] },
         { cells: [{ content: '우회전신호', style: 'color:#999;' }, { content: getActiveLeftRight('right'), style: 'color:#e67e22;' }] },
         { cells: [{ content: '점멸신호', style: 'color:#999; vertical-align:top;' }, { content: `<div class="j-input-group" style="display:grid; grid-template-columns: 1fr 1fr; gap:2px;">${flashItems}</div>` }] },
@@ -1439,7 +1450,7 @@ function renderTemplatePanel() {
     let rowMatrix = `<tr><td class="th-sub-label" style="width:102px;">차로 진행방향</td>`;
     let rowChan = `<tr><td class="th-sub-label" style="width:102px;">도류화시설</td>`;
     let rowCw = `<tr><td class="th-sub-label" style="width:102px;">횡단보도 (좌/직/우)</td>`;
-    let rowPushBtn = `<tr><td class="th-sub-label" style="width:102px;">압버튼</td>`;
+    let rowAux = `<tr><td class="th-sub-label" style="width:102px;">보조장치</td>`;
 
     targetDirs.forEach(d => {
         if (!opt_state[d.id]) return;
@@ -1454,7 +1465,7 @@ function renderTemplatePanel() {
         const islOn = !!(ch.hasIsland || opt_state[d.id].trafficIsland);
         const boundHint = boundHintMap[d.id] ? ` <span style="font-size:10px; color:#94a3b8; font-weight:normal;">(${boundHintMap[d.id]})</span>` : '';
 
-        theadRow += `<th class="col-app-header" ${showAllDirs ? 'style="min-width:215px;"' : ''}>
+        theadRow += `<th class="col-app-header" ${showAllDirs ? 'style="width:186px;"' : ''}>
             <label style="cursor:pointer; display:inline-flex; flex-direction:row; align-items:center; justify-content:center; gap:5px;">
                 <input type="checkbox" id="chk-preset-${d.id}" style="accent-color:#38bdf8;" onchange="toggleOptActiveFromPanel('${d.id}')">
                 ${d.label} (${d.id})${boundHint}
@@ -1543,15 +1554,26 @@ function renderTemplatePanel() {
                 </div>
             </td>`;
 
-        const isPushBtn = !!(opt_state[d.id].op && (opt_state[d.id].op.pedPushBtn || (opt_state[d.id].op.act?.ped?.sType > 0 && opt_state[d.id].op.act?.ped?.sType !== 'none')));
-        rowPushBtn += `
-            <td id="opt-cell-pushbtn-${d.id}">
-                <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-size:11px; color:#e2e8f0; justify-content:center;">
-                    <input type="checkbox" id="opt-pushbtn-${d.id}" style="accent-color:#2ecc71; cursor:pointer;"
-                        ${isPushBtn ? 'checked' : ''}
-                        onchange="toggleOptPushBtn('${d.id}', this.checked)">
-                    <span>압버튼</span>
-                </label>
+        const opObj = opt_state[d.id].op || {};
+        const isPushBtn = !!(opObj.pedPushBtn || (opObj.act?.ped?.sType > 0 && opObj.act?.ped?.sType !== 'none'));
+        const auxItems = [
+            { id: `opt-pushbtn-${d.id}`, key: 'pedPushBtn', label: '압버튼', checked: isPushBtn, color: '#2ecc71' },
+            { id: `opt-resid-green-${d.id}`, key: 'residGreen', label: '잔여_녹색', checked: !!opObj.residGreen, color: '#10b981' },
+            { id: `opt-resid-red-${d.id}`, key: 'residRed', label: '잔여_적색', checked: !!opObj.residRed, color: '#ef4444' },
+            { id: `opt-floorsig-${d.id}`, key: 'floorSig', label: '바닥신호', checked: !!opObj.floorSig, color: '#38bdf8' }
+        ];
+        rowAux += `
+            <td id="opt-cell-aux-${d.id}" style="padding:4px 6px;">
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:3px 6px; text-align:left; font-size:10.5px;">
+                    ${auxItems.map(item => `
+                        <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer; color:#e2e8f0; white-space:nowrap;">
+                            <input type="checkbox" id="${item.id}" style="accent-color:${item.color}; cursor:pointer; margin:0;"
+                                ${item.checked ? 'checked' : ''}
+                                onchange="toggleOptAuxDevice('${d.id}', '${item.key}', this.checked)">
+                            <span>${item.label}</span>
+                        </label>
+                    `).join('')}
+                </div>
             </td>`;
     });
 
@@ -1563,7 +1585,7 @@ function renderTemplatePanel() {
             </button>
         </div>
         <div style="width: 100%; overflow-x: auto; padding-bottom: 5px;" class="custom-scroll">
-            <table class="khcm-unified-table" style="${showAllDirs ? 'width:1840px; table-layout:fixed;' : 'width:100%; min-width:0; table-layout:fixed;'}">
+            <table class="khcm-unified-table" style="${showAllDirs ? 'width:1620px; min-width:1620px; table-layout:fixed;' : 'width:100%; min-width:0; table-layout:fixed;'}">
                 <thead>
                     <tr>${theadRow}</tr>
                 </thead>
@@ -1573,7 +1595,7 @@ function renderTemplatePanel() {
                     ${rowMatrix}</tr>
                     ${rowChan}</tr>
                     ${rowCw}</tr>
-                    ${rowPushBtn}</tr>
+                    ${rowAux}</tr>
                 </tbody>
             </table>
         </div>
@@ -1912,14 +1934,22 @@ window.updateTemplatePanelUI = function() {
         if (cwT) { cwT.value = (s.A && s.A.CW) || 0; cwT.disabled = !isActive; cwT.closest('td').style.opacity = isActive ? '1' : '0.4'; }
         if (cwR) { cwR.value = (s.A && s.A.CW_D) || 0; cwR.disabled = !isActive; cwR.closest('td').style.opacity = isActive ? '1' : '0.4'; }
 
-        const pushBtn = document.getElementById(`opt-pushbtn-${d.id}`);
-        if (pushBtn) {
-            const isPushBtn = !!(s.op && (s.op.pedPushBtn || (s.op.act?.ped?.sType > 0 && s.op.act?.ped?.sType !== 'none')));
-            pushBtn.checked = isPushBtn;
-            pushBtn.disabled = !isActive;
-            const td = pushBtn.closest('td');
-            if (td) td.style.opacity = isActive ? '1' : '0.4';
-        }
+        const opObj = s.op || {};
+        const auxMappings = [
+            { id: `opt-pushbtn-${d.id}`, checked: !!(opObj.pedPushBtn || (opObj.act?.ped?.sType > 0 && opObj.act?.ped?.sType !== 'none')) },
+            { id: `opt-resid-green-${d.id}`, checked: !!opObj.residGreen },
+            { id: `opt-resid-red-${d.id}`, checked: !!opObj.residRed },
+            { id: `opt-floorsig-${d.id}`, checked: !!opObj.floorSig }
+        ];
+        const auxTd = document.getElementById(`opt-cell-aux-${d.id}`);
+        if (auxTd) auxTd.style.opacity = isActive ? '1' : '0.4';
+        auxMappings.forEach(item => {
+            const el = document.getElementById(item.id);
+            if (el) {
+                el.checked = item.checked;
+                el.disabled = !isActive;
+            }
+        });
 
         const spd = document.getElementById(`preset-spd-${d.id}`);
         if (spd) { spd.value = (s.A && s.A.SPD) || 50; spd.disabled = !isActive; spd.closest('td').style.opacity = isActive ? '1' : '0.4'; }
@@ -1940,18 +1970,22 @@ window.applyLanePresetComposite = function(dir) {
     commitOptMatrixChange(dir);
 };
 
-window.toggleOptPushBtn = function(dir, checked) {
+window.toggleOptAuxDevice = function(dir, key, checked) {
     if (!opt_state[dir]) return;
     if (checked) opt_state[dir].active = true;
     if (!opt_state[dir].op) opt_state[dir].op = {};
-    opt_state[dir].op.pedPushBtn = !!checked;
-    if (opt_state[dir].op.act && opt_state[dir].op.act.ped) {
+    opt_state[dir].op[key] = !!checked;
+    if (key === 'pedPushBtn' && opt_state[dir].op.act && opt_state[dir].op.act.ped) {
         opt_state[dir].op.act.ped.sType = checked ? 1 : 0;
     }
     renderOptimizer();
     renderOptimizerStats();
     if (typeof updateTemplatePanelUI === 'function') updateTemplatePanelUI();
     saveOptToActiveJunction();
+};
+
+window.toggleOptPushBtn = function(dir, checked) {
+    window.toggleOptAuxDevice(dir, 'pedPushBtn', checked);
 };
 
 window.applyCwLengthToDir = function(dir, type) {

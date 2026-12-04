@@ -28,15 +28,16 @@
         style.textContent = `
             .lane-draw-table {
                 width: 100%;
+                table-layout: fixed;
                 border-collapse: collapse;
-                font-size: 10px;
+                font-size: 9.5px;
                 user-select: none;
                 -webkit-user-select: none;
             }
             .lane-draw-table th,
             .lane-draw-table td {
                 border: 1px solid #3f4b5b;
-                padding: 2px;
+                padding: 1px;
                 text-align: center;
                 vertical-align: middle;
             }
@@ -44,27 +45,31 @@
                 background: rgba(255, 255, 255, 0.04);
                 color: #94a3b8;
                 font-weight: 700;
-                font-size: 10px;
-                height: 18px;
+                font-size: 9.5px;
+                height: 15px;
+                line-height: 13px;
             }
             .lane-draw-row-label {
-                width: 18px;
+                width: 14px;
                 font-weight: 800;
+                font-size: 9.5px;
                 color: #38bdf8;
                 background: rgba(15, 23, 42, 0.55);
             }
             .lane-draw-cell {
                 width: 100%;
-                min-width: 18px;
-                height: 19px;
+                min-width: 0;
+                max-width: 20px;
+                height: 14px;
                 margin: 0 auto;
-                border-radius: 3px;
+                box-sizing: border-box;
+                border-radius: 2px;
                 border: 1px solid #475569;
                 background: #1e293b;
                 color: transparent;
-                font-size: 11px;
+                font-size: 9.5px;
                 font-weight: 900;
-                line-height: 17px;
+                line-height: 12px;
                 display: flex;
                 align-items: center;
                 justify-content: center;
@@ -287,7 +292,7 @@
 
         return `
             <table class="lane-draw-table" data-ld-grid-table="${gridId}">
-                <tr><th style="width:18px;"></th>${headerCols}</tr>
+                <tr><th style="width:14px;"></th>${headerCols}</tr>
                 ${bodyRows}
             </table>
         `;
