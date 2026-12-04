@@ -637,6 +637,10 @@
             data[dirId].signal.uTurnCondition.onPedSignal = false;
             shouldRerender = true;
         }
+        if ((path === 'signal.uTurnCondition.onLeftTurn' || path === 'signal.uTurnCondition.onPedSignal') && value) {
+            data[dirId].signal.uTurnAllowed = true;
+            shouldRerender = true;
+        }
         if (path === 'signal.signalHeadType' || path === 'signal.rightSignal') shouldRerender = true;
 
         setByPath(data[dirId], path, value);
@@ -1698,17 +1702,6 @@
 
         const j = (typeof STATE !== 'undefined' && STATE.junctions && jid) ? STATE.junctions[jid] : null;
         const todCtx = j ? resolveSignalContextForHour(j, curHour, curDayIdx >= 0 ? curDayIdx : null) : null;
-        const todHours = new Map();
-        if (todCtx && Array.isArray(todCtx.scheds)) {
-            todCtx.scheds.forEach(sc => {
-                if (sc && sc.h !== undefined && sc.h !== -1) {
-                    const hh = Math.max(0, Math.min(24, parseInt(sc.h, 10) || 0));
-                    if (!todHours.has(hh)) {
-                        todHours.set(hh, `${String(sc.h).padStart(2, '0')}:${String(sc.m || 0).padStart(2, '0')} (${sc.cycle || '-'}초)`);
-                    }
-                }
-            });
-        }
 
         const activeInfo = meta.activeTodInfo || (todCtx ? {
             startTime: (todCtx.sch && todCtx.sch.h !== undefined && todCtx.sch.h !== -1)
@@ -1733,22 +1726,6 @@
             { v: 4, l: '일계획 5' }
         ].map(o => `<option value="${o.v}" ${curDayIdx === o.v ? 'selected' : ''}>${o.l}</option>`).join('');
 
-        const hourButtons = Array.from({ length: 25 }, (_, h) => {
-            const isActive = (curHour === h);
-            const todNote = todHours.get(h);
-            const bg = isActive
-                ? 'background:linear-gradient(135deg,#0ea5e9,#0284c7); border-color:#7dd3fc; color:#fff; font-weight:800;'
-                : (todNote
-                    ? 'background:rgba(56,189,248,0.12); border-color:rgba(56,189,248,0.4); color:#bae6fd;'
-                    : 'background:rgba(15,23,42,0.85); border-color:#334155; color:#94a3b8;');
-            const dot = todNote ? '<span style="position:absolute; top:2px; right:2px; width:4px; height:4px; border-radius:50%; background:#34d399;"></span>' : '';
-            return `<button type="button" id="khcm-hour-btn-${h}" onclick="KHCM.selectAnalysisHour(${h})"
-                title="${h}시 선택${todNote ? ' · TOD 시작 ' + todNote : ''}"
-                style="position:relative; flex:1; min-width:30px; height:24px; border:1px solid; border-radius:4px; font-size:10.5px; cursor:pointer; padding:0 2px; ${bg}">
-                ${h}시${dot}
-            </button>`;
-        }).join('');
-
         const statusBadge = activeInfo
             ? `<span style="padding:3px 9px; border-radius:999px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); color:#6ee7b7; font-size:10.5px; font-weight:600;">
                 적용 TOD: ${activeInfo.startTime} 시작 · 플랜 #${activeInfo.todNo} · 주기 ${meta.cycle || activeInfo.cycle}초 (${activeInfo.phaseCount || 0}현시)
@@ -1758,7 +1735,7 @@
                </span>`;
 
         return `
-            <div id="khcm-analysis-time-bar" style="margin-bottom:10px; padding:10px 12px; background:rgba(15,23,42,0.75); border:1px solid rgba(56,189,248,0.35); border-radius:6px; display:flex; flex-direction:column; gap:8px;">
+            <div id="khcm-analysis-time-bar" style="margin-bottom:10px; padding:10px 12px; background:rgba(15,23,42,0.75); border:1px solid rgba(56,189,248,0.35); border-radius:6px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                         <span style="color:#38bdf8; font-weight:800; font-size:11.5px;">🕒 분석시간 선택 (0시 ~ 24시 · 신호조건 자동반영)</span>
@@ -1772,9 +1749,6 @@
                         </select>
                     </div>
                     ${statusBadge}
-                </div>
-                <div style="display:flex; gap:3px; flex-wrap:wrap; align-items:center;">
-                    ${hourButtons}
                 </div>
             </div>
         `;
