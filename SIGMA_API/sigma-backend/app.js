@@ -1045,6 +1045,51 @@ app.get('/api/sim/data', async (req, res) => {
             try { if (res.flush && !res.writableEnded) res.flush(); } catch(e) {}
             await new Promise(r => setTimeout(r, 5));
           }
+          // [UTIC API 연동 폴백] junctions 테이블에 해당 지자체 데이터가 없을 경우(예: L29 대구시), utic_intersections 테이블에서 복원 서빙
+          if (rowCount === 0) {
+            let uticFrom = 0;
+            const uticStep = 1000;
+            const seenIntNos = new Set();
+            while (true) {
+              const { data: uData, error: uErr } = await supabase
+                .from('utic_intersections')
+                .select('region_cd, int_no, int_nm, x_coord, y_coord, origin_type')
+                .eq('region_cd', regionCode)
+                .order('int_no', { ascending: true })
+                .range(uticFrom, uticFrom + uticStep - 1);
+              if (uErr || !uData || uData.length === 0) break;
+
+              let chunk = "";
+              uData.forEach(u => {
+                if (!u || u.int_no === null || u.int_no === undefined) return;
+                if (seenIntNos.has(u.int_no)) return;
+                seenIntNos.add(u.int_no);
+                rowCount++;
+                const jid = `${regionCode}-${u.int_no}`;
+                const lat = parseFloat(u.y_coord) || 0;
+                const lng = parseFloat(u.x_coord) || 0;
+                const line = [
+                  jid, regionCode, u.int_nm || `교차로 ${u.int_no}`,
+                  lat, lng, u.int_no,
+                  '', '', 0, '', '', '',
+                  u.origin_type || 'UTIC', '', '1;1;1;1;1;2;3', u.int_no
+                ].map(v => {
+                  let s = String(v ?? "");
+                  if (s.includes(",") || s.includes('"')) s = '"' + s.replace(/"/g, '""') + '"';
+                  return s;
+                }).join(",");
+                chunk += line + "\n";
+              });
+              if (chunk) {
+                cacheStream.write(chunk);
+                if (!res.writableEnded) res.write(chunk);
+                try { if (res.flush && !res.writableEnded) res.flush(); } catch(e) {}
+              }
+              if (uData.length < uticStep) break;
+              uticFrom += uticStep;
+              await new Promise(r => setTimeout(r, 5));
+            }
+          }
           cacheStream.end(() => {
             if (rowCount === 0) {
                 try { if (fs.existsSync(cacheFilePath)) fs.unlinkSync(cacheFilePath); } catch(e) {}

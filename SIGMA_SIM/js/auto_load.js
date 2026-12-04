@@ -73,7 +73,7 @@ async function autoLoadFiles() {
     }
 
     // Helper function to load a single file with Cache API
-    async function fetchAndProcess(baseUrl, type, processFunc, label, isGroup = false, retries = 1) {
+    async function fetchAndProcess(baseUrl, type, processFunc, label, isGroup = false, retries = 1, silent = false) {
         try {
             if (!processFunc) return null;
             const ft0 = performance.now();
@@ -101,9 +101,13 @@ async function autoLoadFiles() {
             
             if (!fromCache) {
                 res = await fetch(url);
+                if (res.status === 404 || res.status === 410) {
+                    console.log(`[Auto-load] Optional dataset absent (${res.status}): ${label}`);
+                    return null;
+                }
                 if (!res.ok) {
                     if (retries > 0) throw new Error("HTTP Error " + res.status);
-                    console.warn(`[Auto-load] ${label} file not found (${url}).`);
+                    console.warn(`[Auto-load] ${label} fetch failed (${res.status}).`);
                     return null;
                 }
                 buf = await res.arrayBuffer();
@@ -158,9 +162,9 @@ async function autoLoadFiles() {
             
             if (retries > 0) {
                 console.warn(`[Auto-load] Error fetching ${label}, retrying in 5 seconds...`, e);
-                updateLoading(`${label} 연결 재시도 중...`);
+                if (!silent) updateLoading(`${label} 연결 재시도 중...`);
                 await new Promise(r => setTimeout(r, 5000));
-                return fetchAndProcess(baseUrl, type, processFunc, label, isGroup, retries - 1);
+                return fetchAndProcess(baseUrl, type, processFunc, label, isGroup, retries - 1, silent);
             }
             console.error(`[Auto-load] Error loading ${label}`, e);
         }
@@ -180,6 +184,7 @@ async function autoLoadFiles() {
         const sb = document.getElementById('left-search-sidebar'); 
         if (sb) sb.classList.remove('hidden'); 
         document.body.classList.add('left-sidebar-open');
+        if (typeof scrollToRegionInList === 'function') scrollToRegionInList(regionCode);
     }
 
     if (window.map && STATE && STATE.junctions) {
@@ -220,8 +225,8 @@ async function autoLoadFiles() {
             if (window.SIGMA_LOAD_SESSION_ID !== currentSessionId) return;
             console.log(`SIGMA - Background lazy streaming started for Session #${currentSessionId}...`);
 
-            // 1) 그룹 정보 및 연동선
-            await fetchAndProcess(`/api/sim/data?file=db_${regionCode}_groups.csv`, 'groups', typeof processGroupCSV === 'function' ? processGroupCSV : null, '그룹정보 마스터', true);
+            // 1) 그룹 정보 및 연동선 (백그라운드 무음 실행)
+            await fetchAndProcess(`/api/sim/data?file=db_${regionCode}_groups.csv`, 'groups', typeof processGroupCSV === 'function' ? processGroupCSV : null, '그룹정보 마스터', true, 1, true);
             if (window.SIGMA_LOAD_SESSION_ID !== currentSessionId) return;
             if (window.SIGMA_LOADING_STATUS) {
                 window.SIGMA_LOADING_STATUS.groupsLoaded = true;
@@ -229,15 +234,15 @@ async function autoLoadFiles() {
             }
             if (typeof renderStats === 'function') renderStats();
             
-            // 2) 행정경계 & 연동구간
+            // 2) 행정경계 & 연동구간 (선택 파일: 404 시 재시도 안함)
             await Promise.all([
-                fetchAndProcess(`/api/sim/data?file=db_${regionCode}_coordlink.geojson`, 'links', typeof processGeoJSON === 'function' ? processGeoJSON : null, '연동구간'),
-                fetchAndProcess(`/api/sim/data?file=db_${regionCode}_poly.geojson`, 'poly', typeof processBoundaryGeoJSON === 'function' ? processBoundaryGeoJSON : null, '행정경계')
+                fetchAndProcess(`/api/sim/data?file=db_${regionCode}_coordlink.geojson`, 'links', typeof processGeoJSON === 'function' ? processGeoJSON : null, '연동구간', false, 0, true),
+                fetchAndProcess(`/api/sim/data?file=db_${regionCode}_poly.geojson`, 'poly', typeof processBoundaryGeoJSON === 'function' ? processBoundaryGeoJSON : null, '행정경계', false, 0, true)
             ]);
 
             if (window.SIGMA_LOAD_SESSION_ID !== currentSessionId) return;
             // 3) 대용량 신호맵 및 TOD 운영계획 백그라운드 스트리밍
-            await fetchAndProcess(`/api/sim/data?file=db_${regionCode}_signal_maps.csv`, 'maps', typeof processSignalMapCSV === 'function' ? processSignalMapCSV : null, '신호맵데이터');
+            await fetchAndProcess(`/api/sim/data?file=db_${regionCode}_signal_maps.csv`, 'maps', typeof processSignalMapCSV === 'function' ? processSignalMapCSV : null, '신호맵데이터', false, 1, true);
             if (window.SIGMA_LOAD_SESSION_ID !== currentSessionId) return;
             if (window.SIGMA_LOADING_STATUS) {
                 window.SIGMA_LOADING_STATUS.mapsLoaded = true;
@@ -245,7 +250,7 @@ async function autoLoadFiles() {
             }
             if (typeof renderStats === 'function') renderStats();
 
-            await fetchAndProcess(`/api/sim/data?file=db_${regionCode}_tod_plans.csv`, 'plans', typeof processTodPlanCSV === 'function' ? processTodPlanCSV : null, '운영계획');
+            await fetchAndProcess(`/api/sim/data?file=db_${regionCode}_tod_plans.csv`, 'plans', typeof processTodPlanCSV === 'function' ? processTodPlanCSV : null, '운영계획', false, 1, true);
             if (window.SIGMA_LOAD_SESSION_ID !== currentSessionId) return;
             if (window.SIGMA_LOADING_STATUS) {
                 window.SIGMA_LOADING_STATUS.plansLoaded = true;
@@ -258,10 +263,10 @@ async function autoLoadFiles() {
             });
             if (typeof renderStats === 'function') renderStats();
 
-            // 4) 기타 통계 및 연보
+            // 4) 기타 통계 및 연보 (선택 파일: 404 시 재시도 안함)
             await Promise.all([
-                fetchAndProcess(`/api/sim/data?file=db_${regionCode}_stats.csv`, 'stats', typeof _loadStatsCsv === 'function' ? _loadStatsCsv : null, '접근로 통계'),
-                fetchAndProcess(`/api/sim/data?file=db_${regionCode}_yearbook.csv`, 'yearbook', typeof processCivilCSV === 'function' ? processCivilCSV : null, '신호운영연보')
+                fetchAndProcess(`/api/sim/data?file=db_${regionCode}_stats.csv`, 'stats', typeof _loadStatsCsv === 'function' ? _loadStatsCsv : null, '접근로 통계', false, 0, true),
+                fetchAndProcess(`/api/sim/data?file=db_${regionCode}_yearbook.csv`, 'yearbook', typeof processCivilCSV === 'function' ? processCivilCSV : null, '신호운영연보', false, 0, true)
             ]);
             if (window.SIGMA_LOAD_SESSION_ID !== currentSessionId) return;
             if (window.SIGMA_LOADING_STATUS) {

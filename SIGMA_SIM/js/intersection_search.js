@@ -97,17 +97,13 @@ window.renderModalRegionCards = function() {
     let html = '';
     window.REGION_ORDER.forEach(code => {
         const name = window.REGION_MAP[code] || code;
-        const sub = (window.REGION_SUBTITLE && window.REGION_SUBTITLE[code]) || '신호 제어망';
         const isSelected = (code === savedRegion);
         const borderStyle = isSelected ? 'border: 1px solid #38bdf8; box-shadow: 0 0 15px rgba(56, 189, 248, 0.4); background: rgba(56, 189, 248, 0.18);' : 'border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.04);';
 
         html += `
-            <button class="region-card-btn" data-region="${code}" onclick="selectRegion('${code}')" style="display: flex; flex-direction: column; align-items: flex-start; padding: 11px 13px; border-radius: 10px; ${borderStyle} color: #fff; cursor: pointer; transition: all 0.2s; text-align: left;">
-                <div style="display: flex; justify-content: space-between; width: 100%; align-items: center; margin-bottom: 4px;">
-                    <span style="font-weight: 800; font-size: 14px; color: #f8fafc;">${name}</span>
-                    <span style="font-size: 10px; background: rgba(56,189,248,0.2); color: #38bdf8; padding: 2px 6px; border-radius: 4px; font-weight: bold; border: 1px solid rgba(56,189,248,0.3);">${code}</span>
-                </div>
-                <span style="font-size: 11px; color: #94a3b8;">${sub}</span>
+            <button class="region-card-btn" data-region="${code}" onclick="selectRegion('${code}')" style="display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 11px 14px; border-radius: 10px; ${borderStyle} color: #fff; cursor: pointer; transition: all 0.2s; text-align: left;">
+                <span style="font-weight: 800; font-size: 14px; color: #f8fafc;">${name}</span>
+                <span style="font-size: 10px; background: rgba(56,189,248,0.2); color: #38bdf8; padding: 2px 6px; border-radius: 4px; font-weight: bold; border: 1px solid rgba(56,189,248,0.3);">${code}</span>
             </button>
         `;
     });
@@ -511,6 +507,16 @@ function updateVirtualListDOM() {
     
     _scrollContent.innerHTML = html;
 }
+
+function scrollToRegionInList(regionCode) {
+    if (!_scrollContainer || !regionCode) return;
+    const hdr = _virtualListItems.find(it => it.type === 'header' && it.rCode === regionCode);
+    if (hdr) {
+        _scrollContainer.scrollTop = Math.max(0, hdr.top);
+        updateVirtualListDOM();
+    }
+}
+window.scrollToRegionInList = scrollToRegionInList;
 
 function renderJunctionList() {
     const listEl = document.getElementById('accordion-container');
