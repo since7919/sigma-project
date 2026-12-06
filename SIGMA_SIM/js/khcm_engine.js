@@ -1363,7 +1363,7 @@
         const meta = jData._meta || { analysisPeriod: 0.25, cycle: 100, upstreamSat: 'auto' };
         const approaches = {};
         const allAppIds = ['NB', 'EB', 'SB', 'WB', 'NEB', 'SEB', 'SWB', 'NWB'];
-        const activeSumIds = Array.isArray(meta.activeIntersectionAppIds) && meta.activeIntersectionAppIds.length > 0
+        const activeSumIds = Array.isArray(meta.activeIntersectionAppIds)
             ? meta.activeIntersectionAppIds
             : ['NB', 'EB', 'SB', 'WB'];
 

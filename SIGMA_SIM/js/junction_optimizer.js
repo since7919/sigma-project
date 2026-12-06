@@ -491,7 +491,17 @@ function toggleOptActive(id) {
     if (typeof renderTemplatePanel === 'function') renderTemplatePanel();
     if (typeof updateTemplatePanelUI === 'function') updateTemplatePanelUI();
     saveOptToActiveJunction();
+    const khcmDirId = OPT_TO_KHCM_DIR[id];
+    if (typeof window.KHCM !== 'undefined' && typeof window.KHCM.clearApproachOverride === 'function') {
+        window.KHCM.clearApproachOverride(khcmDirId || null, { syncTabs: true });
+    } else if (typeof window.KHCM !== 'undefined' && typeof window.KHCM.syncExpandedTabs === 'function') {
+        window.KHCM.syncExpandedTabs();
+    }
 }
+
+window.isOptDirActive = function(dir) {
+    return !!(opt_state && opt_state[dir] && opt_state[dir].active);
+};
 
 /**
  * 통계 확장 토글 (운영통계 ↔ 도로·교통·신호조건 8지 확장 일괄 동기화)
@@ -1629,7 +1639,11 @@ window.applyJunctionTemplate = function(activeDirs) {
     if (typeof renderTemplatePanel === 'function') renderTemplatePanel();
     if (typeof updateTemplatePanelUI === 'function') updateTemplatePanelUI();
     saveOptToActiveJunction();
-    window.updateTemplatePanelUI();
+    if (typeof window.KHCM !== 'undefined' && typeof window.KHCM.clearApproachOverride === 'function') {
+        window.KHCM.clearApproachOverride(null, { syncTabs: true });
+    } else if (typeof window.KHCM !== 'undefined' && typeof window.KHCM.syncExpandedTabs === 'function') {
+        window.KHCM.syncExpandedTabs();
+    }
 
     // 첫 번째 활성화된 노드 선택
     const firstActive = OPT_DIRS.find(d => activeDirs.includes(d.id));
@@ -1682,11 +1696,7 @@ window.applyLanePresetToDir = function(dir, presetValue) {
 };
 
 window.toggleOptActiveFromPanel = function(dir) {
-    toggleOptActive(dir); // 기존 함수 재사용
-    window.updateTemplatePanelUI();
-    if (typeof window.KHCM !== 'undefined' && typeof window.KHCM.syncExpandedTabs === 'function') {
-        window.KHCM.syncExpandedTabs();
-    }
+    toggleOptActive(dir); // 기존 함수 재사용 (내부에서 UI 갱신 및 KHCM 동기화 수행)
 };
 
 function ensureOptLaneMatrix(dir) {
@@ -1768,7 +1778,7 @@ function syncOptDirToKhcm(dir) {
 
 window.syncKhcmApproachToOptimizer = function(khcmDirId, appData) {
     const optDir = KHCM_TO_OPT_DIR[khcmDirId];
-    if (!optDir || !opt_state[optDir] || !appData || !appData.geom) return;
+    if (!optDir || !opt_state[optDir] || !opt_state[optDir].active || !appData || !appData.geom) return;
     const g = appData.geom;
     const ch = g.channelization || {};
 

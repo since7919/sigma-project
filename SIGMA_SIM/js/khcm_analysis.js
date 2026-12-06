@@ -35,6 +35,65 @@
     KHCM.APPROACHES = [...KHCM.BASE_APPROACHES, ...KHCM.DIAG_APPROACHES];
 
     const OPT_TO_KHCM_MAP = { N: 'SB', E: 'WB', S: 'NB', W: 'EB', NE: 'SWB', SE: 'NWB', SW: 'NEB', NW: 'SEB' };
+    const KHCM_TO_OPT_DIR = {
+        NB: 'S', EB: 'W', SB: 'N', WB: 'E',
+        NEB: 'SW', SEB: 'NW', SWB: 'NE', NWB: 'SE'
+    };
+
+    function getOptDirActive(jid, dirId) {
+        const optLeg = KHCM_TO_OPT_DIR[dirId];
+        if (!optLeg) return false;
+        const targetJid = jid || KHCM.currentJid || (typeof STATE !== 'undefined' ? STATE.activeJid : null);
+        if ((typeof STATE === 'undefined' || !targetJid || STATE.activeJid === targetJid) && typeof window.isOptDirActive === 'function') {
+            return !!window.isOptDirActive(optLeg);
+        }
+        const j = (typeof STATE !== 'undefined' && STATE.junctions && targetJid) ? STATE.junctions[targetJid] : null;
+        if (j && j.optimizerState && j.optimizerState[optLeg]) {
+            return !!j.optimizerState[optLeg].active;
+        }
+        return KHCM.BASE_APPROACHES.some(a => a.id === dirId);
+    }
+
+    KHCM.isApproachActive = function (jid, dirId, data) {
+        const targetJid = jid || KHCM.currentJid;
+        const jData = data || (targetJid ? KHCM.getJunctionData(targetJid) : null);
+        const d = jData && jData[dirId];
+        if (d && typeof d.activeOverride === 'boolean') {
+            return d.activeOverride;
+        }
+        return getOptDirActive(targetJid, dirId);
+    };
+
+    KHCM.toggleApproachActive = function (dirId, checked) {
+        const jid = KHCM.currentJid || (typeof STATE !== 'undefined' ? STATE.activeJid : null);
+        if (!jid) return;
+        const data = KHCM.getJunctionData(jid);
+        if (!data || !data[dirId]) return;
+
+        const optActive = getOptDirActive(jid, dirId);
+        data[dirId].activeOverride = (!!checked === optActive) ? null : !!checked;
+        KHCM.saveJunctionData(jid);
+        KHCM.syncExpandedTabs(jid);
+    };
+
+    KHCM.clearApproachOverride = function (dirId, opts) {
+        const jid = (opts && opts.jid) || KHCM.currentJid || (typeof STATE !== 'undefined' ? STATE.activeJid : null);
+        if (!jid) return;
+        const data = KHCM.getJunctionData(jid);
+        if (!data) return;
+
+        if (dirId && data[dirId]) {
+            data[dirId].activeOverride = null;
+        } else if (!dirId) {
+            KHCM.APPROACHES.forEach(app => {
+                if (data[app.id]) data[app.id].activeOverride = null;
+            });
+        }
+        KHCM.saveJunctionData(jid);
+        if (opts && opts.syncTabs) {
+            KHCM.syncExpandedTabs(jid);
+        }
+    };
 
     KHCM.isExpanded = function (jid) {
         if (typeof window.isOptStatsExpanded === 'function' && window.isOptStatsExpanded()) return true;
@@ -52,25 +111,16 @@
     };
 
     KHCM.getActiveIntersectionAppIds = function (jid) {
-        const base = KHCM.BASE_APPROACHES.map(a => a.id);
         const targetJid = jid || KHCM.currentJid;
-        const opt = (typeof STATE !== 'undefined' && STATE.junctions && targetJid && STATE.junctions[targetJid])
-            ? STATE.junctions[targetJid].optimizerState
-            : null;
-        if (opt) {
-            ['NE', 'SE', 'SW', 'NW'].forEach(d => {
-                if (opt[d] && opt[d].active && OPT_TO_KHCM_MAP[d]) {
-                    base.push(OPT_TO_KHCM_MAP[d]);
-                }
-            });
-        }
-        return base;
+        const jData = targetJid ? KHCM.getJunctionData(targetJid) : null;
+        return KHCM.getActiveDirIds(targetJid).filter(id => KHCM.isApproachActive(targetJid, id, jData));
     };
 
     // 기본 접근로 데이터 팩토리
     KHCM.createDefaultApproachData = function (dirId) {
         const isEastOrWest = (dirId === 'EB' || dirId === 'WB');
         return {
+            activeOverride: null,     // null: 운영통계 활성 여부 연동, true/false: KHCM 전용 수동 활성/비활성 오버라이드
             geom: {
                 grade: 0.0,              // 접근경사 (%)
                 crosswalk: true,          // 횡단보도 (있음: true, 없음: false)
@@ -181,6 +231,7 @@
             if (!jData[app.id]) jData[app.id] = KHCM.createDefaultApproachData(app.id);
             const d = jData[app.id];
             const def = KHCM.createDefaultApproachData(app.id);
+            if (d.activeOverride !== true && d.activeOverride !== false) d.activeOverride = null;
             d.geom = Object.assign({}, def.geom, d.geom);
             d.geom.channelization = Object.assign({}, def.geom.channelization, d.geom.channelization);
             if (d.geom.channelization.uTurnAuxLength > 0 && d.geom.channelization.uTurnAuxEnabled === undefined) {
@@ -933,11 +984,24 @@
                 font-weight: bold;
                 padding: 6px 4px;
             }
+            .khcm-unified-table th.col-app-header.is-inactive-col {
+                opacity: 0.65;
+                color: #64748b;
+            }
             .khcm-unified-table td {
                 border: 1px solid #444;
                 padding: 4px;
                 text-align: center;
                 background: rgba(0, 0, 0, 0.1);
+            }
+            .khcm-unified-table td.is-inactive-col {
+                opacity: 0.35;
+                background: rgba(15, 23, 42, 0.35);
+            }
+            .khcm-unified-table td.is-inactive-col input,
+            .khcm-unified-table td.is-inactive-col select,
+            .khcm-unified-table td.is-inactive-col label {
+                cursor: not-allowed;
             }
             .khcm-unified-table td.sec-label {
                 background: rgba(0, 0, 0, 0.3);
@@ -1037,11 +1101,12 @@
     };
 
     /**
-     * 운영통계 스타일 4개 접근로 thead 생성
+     * 운영통계 스타일 접근로 thead 생성 (방향별 KHCM 독립 활성화 체크박스 포함)
      */
-    function getAppTableHeaderHtml(dirIds) {
+    function getAppTableHeaderHtml(dirIds, data) {
         const appInfoMap = {};
         KHCM.APPROACHES.forEach(a => { appInfoMap[a.id] = a; });
+        const jid = KHCM.currentJid;
         let html = `
             <thead>
                 <tr>
@@ -1049,9 +1114,18 @@
         `;
         dirIds.forEach(dirId => {
             const info = appInfoMap[dirId];
+            const optActive = getOptDirActive(jid, dirId);
+            const active = KHCM.isApproachActive(jid, dirId, data);
+            const badge = (!optActive && active)
+                ? ` <span style="font-size:9px; padding:1px 4px; border-radius:3px; background:rgba(56,189,248,0.18); color:#7dd3fc; border:1px solid rgba(56,189,248,0.35); font-weight:600;">KHCM</span>`
+                : (!active ? ` <span style="font-size:9.5px; color:#64748b; font-weight:normal;">(비활성)</span>` : '');
             html += `
-                <th class="col-app-header" style="border:1px solid #444;">
-                    ${info.icon} ${info.name}
+                <th class="col-app-header${active ? '' : ' is-inactive-col'}" style="border:1px solid #444;">
+                    <label style="cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:5px;" title="운영통계와 별도로 이 접근로의 KHCM 입력·분석을 활성화/비활성화합니다">
+                        <input type="checkbox" class="khcm-dir-active-chk" data-dir="${dirId}" style="accent-color:#38bdf8; cursor:pointer; margin:0;" ${active ? 'checked' : ''}
+                            onchange="KHCM.toggleApproachActive('${dirId}', this.checked)">
+                        <span>${info.icon} ${info.name}${badge}</span>
+                    </label>
                 </th>
             `;
         });
@@ -1074,13 +1148,25 @@
         </button>`;
     }
 
+    function buildActiveColHelpers(dirIds, data) {
+        const activeMap = {};
+        dirIds.forEach(id => { activeMap[id] = KHCM.isApproachActive(KHCM.currentJid, id, data); });
+        return {
+            activeMap,
+            dis: (id) => activeMap[id] ? '' : 'disabled',
+            tdCls: (id) => activeMap[id] ? '' : 'class="is-inactive-col"'
+        };
+    }
+
     /**
      * [1. 도로조건] 전용 테이블 렌더러 (운영통계 스타일)
      */
     KHCM.renderRoadTableHtml = function (data, dirIds) {
+        const { activeMap, dis, tdCls } = buildActiveColHelpers(dirIds, data);
+
         let html = `
             <table class="${getUnifiedTableClass(dirIds)}">
-                ${getAppTableHeaderHtml(dirIds)}
+                ${getAppTableHeaderHtml(dirIds, data)}
                 <tbody>
                     <!-- 접근경사 -->
                     <tr>
@@ -1090,9 +1176,9 @@
         dirIds.forEach(dirId => {
             const geom = data[dirId].geom;
             html += `
-                <td>
+                <td ${tdCls(dirId)}>
                     <div style="display:inline-flex; align-items:center; gap:3px;">
-                        <input type="number" step="0.1" class="khcm-unified-input" style="width:50px;" value="${geom.grade}" 
+                        <input type="number" step="0.1" class="khcm-unified-input" style="width:50px;" value="${geom.grade}" ${dis(dirId)}
                             onchange="KHCM.updateField('${dirId}', 'geom.grade', parseFloat(this.value))">
                         <span style="font-size:10px; color:#aaa;">%</span>
                     </div>
@@ -1109,13 +1195,13 @@
         dirIds.forEach(dirId => {
             const geom = data[dirId].geom;
             html += `
-                <td>
+                <td ${tdCls(dirId)}>
                     <label style="display:inline-flex; align-items:center; gap:3px; font-size:11px; color:#cbd5e1; cursor:pointer;">
-                        <input type="radio" name="crosswalk_${dirId}" style="accent-color:#38bdf8;" ${geom.crosswalk ? 'checked' : ''} 
+                        <input type="radio" name="crosswalk_${dirId}" style="accent-color:#38bdf8;" ${geom.crosswalk ? 'checked' : ''} ${dis(dirId)}
                             onchange="KHCM.updateField('${dirId}', 'geom.crosswalk', true)"> 있음
                     </label>
                     <label style="display:inline-flex; align-items:center; gap:3px; font-size:11px; color:#cbd5e1; cursor:pointer; margin-left:8px;">
-                        <input type="radio" name="crosswalk_${dirId}" style="accent-color:#38bdf8;" ${!geom.crosswalk ? 'checked' : ''} 
+                        <input type="radio" name="crosswalk_${dirId}" style="accent-color:#38bdf8;" ${!geom.crosswalk ? 'checked' : ''} ${dis(dirId)}
                             onchange="KHCM.updateField('${dirId}', 'geom.crosswalk', false)"> 없음
                     </label>
                 </td>
@@ -1131,8 +1217,8 @@
         dirIds.forEach(dirId => {
             const geom = data[dirId].geom;
             html += `
-                <td>
-                    <input type="number" min="1" max="7" class="khcm-unified-input" style="width:45px;" value="${geom.lanes}" 
+                <td ${tdCls(dirId)}>
+                    <input type="number" min="1" max="7" class="khcm-unified-input" style="width:45px;" value="${geom.lanes}" ${dis(dirId)}
                         onchange="KHCM.updateField('${dirId}', 'geom.lanes', parseInt(this.value, 10))">
                 </td>
             `;
@@ -1146,15 +1232,16 @@
         `;
         dirIds.forEach(dirId => {
             const geom = data[dirId].geom;
+            const active = activeMap[dirId];
             html += `
-                <td>
+                <td ${tdCls(dirId)}>
                     <div style="display:grid; grid-template-columns:repeat(7, 1fr); gap:1px; font-size:9.5px;">
                         ${[1, 2, 3, 4, 5, 6, 7].map(lane => `<div style="color:#888; font-weight:600;">${lane}</div>`).join('')}
                         ${[0, 1, 2, 3, 4, 5, 6].map(idx => `
                             <div>
                                 <input type="number" step="0.1" class="khcm-unified-input" style="padding:1px 0; font-size:10px; width:100%; max-width:28px;" 
                                     value="${geom.laneWidths[idx] !== undefined ? geom.laneWidths[idx] : 3.0}" 
-                                    ${idx >= geom.lanes ? 'disabled style="opacity:0.2;"' : ''}
+                                    ${(!active || idx >= geom.lanes) ? 'disabled' : ''} ${active && idx >= geom.lanes ? 'style="opacity:0.2;"' : ''}
                                     onchange="KHCM.updateArrayField('${dirId}', 'geom.laneWidths', ${idx}, parseFloat(this.value))">
                             </div>
                         `).join('')}
@@ -1171,17 +1258,18 @@
         `;
         dirIds.forEach(dirId => {
             const geom = data[dirId].geom;
+            const active = activeMap[dirId];
             const gridHtml = (typeof window.SIGMA_LANE_DRAW !== 'undefined' && typeof window.SIGMA_LANE_DRAW.renderGridHtml === 'function')
                 ? window.SIGMA_LANE_DRAW.renderGridHtml({
                     gridId: `khcm-${dirId}`,
                     dirId,
                     movements: geom.movements,
-                    disabled: false
+                    disabled: !active
                 })
                 : '';
 
             html += `
-                <td>
+                <td ${tdCls(dirId)}>
                     ${gridHtml}
                 </td>
             `;
@@ -1196,10 +1284,10 @@
         dirIds.forEach(dirId => {
             const geom = data[dirId].geom;
             html += `
-                <td style="text-align:center;">
+                <td ${tdCls(dirId)} style="text-align:center;">
                     <div style="font-size:9.5px; color:#888;">(유·좌 공용차로)</div>
                     <div style="display:inline-flex; align-items:center; gap:3px;">
-                        <input type="number" class="khcm-unified-input" style="width:50px;" value="${geom.uTurnPocketLength || ''}" placeholder="0"
+                        <input type="number" class="khcm-unified-input" style="width:50px;" value="${geom.uTurnPocketLength || ''}" placeholder="0" ${dis(dirId)}
                             onchange="KHCM.updateField('${dirId}', 'geom.uTurnPocketLength', parseFloat(this.value) || 0)">
                         <span style="font-size:10px; color:#aaa;">m</span>
                     </div>
@@ -1218,31 +1306,31 @@
             const uOn = !!(ch.uTurnAuxEnabled || ch.uTurnAuxLength > 0);
             const rOn = !!(ch.rightTurnAuxEnabled || ch.rightTurnAuxLanes > 0 || ch.rightTurnAuxLength > 0);
             html += `
-                <td style="text-align:left; padding:4px 8px; font-size:10.5px;">
+                <td ${tdCls(dirId)} style="text-align:left; padding:4px 8px; font-size:10.5px;">
                     <div style="margin-bottom:2px; display:flex; align-items:center; gap:4px;">
                         <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer;">
-                            <input type="checkbox" style="accent-color:#38bdf8;" ${uOn ? 'checked' : ''}
+                            <input type="checkbox" style="accent-color:#38bdf8;" ${uOn ? 'checked' : ''} ${dis(dirId)}
                                 onchange="KHCM.updateField('${dirId}', 'geom.channelization.uTurnAuxEnabled', this.checked)"> 유턴부가
                         </label>
-                        <input type="number" class="khcm-unified-input" style="width:42px;" value="${ch.uTurnAuxLength || ''}" placeholder="0"
+                        <input type="number" class="khcm-unified-input" style="width:42px;" value="${ch.uTurnAuxLength || ''}" placeholder="0" ${dis(dirId)}
                             onchange="KHCM.updateField('${dirId}', 'geom.channelization.uTurnAuxLength', parseFloat(this.value) || 0)"> m
                     </div>
                     <div style="margin-bottom:2px; display:flex; align-items:center; gap:3px; flex-wrap:wrap;">
                         <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer;">
-                            <input type="checkbox" style="accent-color:#38bdf8;" ${rOn ? 'checked' : ''}
+                            <input type="checkbox" style="accent-color:#38bdf8;" ${rOn ? 'checked' : ''} ${dis(dirId)}
                                 onchange="KHCM.updateField('${dirId}', 'geom.channelization.rightTurnAuxEnabled', this.checked)"> 우회전부가
                         </label>
-                        <input type="number" min="0" max="3" class="khcm-unified-input" style="width:30px;" value="${ch.rightTurnAuxLanes || ''}" placeholder="0"
+                        <input type="number" min="0" max="3" class="khcm-unified-input" style="width:30px;" value="${ch.rightTurnAuxLanes || ''}" placeholder="0" ${dis(dirId)}
                             onchange="KHCM.updateField('${dirId}', 'geom.channelization.rightTurnAuxLanes', parseInt(this.value, 10) || 0)"> 차로 /
-                        <input type="number" min="0" class="khcm-unified-input" style="width:42px;" value="${ch.rightTurnAuxLength || ''}" placeholder="0"
+                        <input type="number" min="0" class="khcm-unified-input" style="width:42px;" value="${ch.rightTurnAuxLength || ''}" placeholder="0" ${dis(dirId)}
                             onchange="KHCM.updateField('${dirId}', 'geom.channelization.rightTurnAuxLength', parseFloat(this.value) || 0)"> m
                     </div>
                     <div style="display:flex; align-items:center; gap:3px;">
                         <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer;">
-                            <input type="checkbox" style="accent-color:#38bdf8;" ${ch.hasIsland ? 'checked' : ''}
+                            <input type="checkbox" style="accent-color:#38bdf8;" ${ch.hasIsland ? 'checked' : ''} ${dis(dirId)}
                                 onchange="KHCM.updateField('${dirId}', 'geom.channelization.hasIsland', this.checked)"> 교통섬
                         </label>
-                        (대기: <input type="number" min="0" class="khcm-unified-input" style="width:42px;" value="${ch.islandPocketLength || ''}" placeholder="0"
+                        (대기: <input type="number" min="0" class="khcm-unified-input" style="width:42px;" value="${ch.islandPocketLength || ''}" placeholder="0" ${dis(dirId)}
                             onchange="KHCM.updateField('${dirId}', 'geom.channelization.islandPocketLength', parseFloat(this.value) || 0)"> m)
                     </div>
                 </td>
@@ -1259,12 +1347,12 @@
             const op = data[dirId].geom.opposing;
             const oppLanes = (op.opposingLanes !== undefined && op.opposingLanes !== null) ? op.opposingLanes : 2;
             html += `
-                <td style="text-align:center; font-size:10.5px;">
+                <td ${tdCls(dirId)} style="text-align:center; font-size:10.5px;">
                     곡선반경: 
-                    <input type="number" min="0" class="khcm-unified-input" style="width:45px;" value="${op.curveRadius || ''}" placeholder="0"
+                    <input type="number" min="0" class="khcm-unified-input" style="width:45px;" value="${op.curveRadius || ''}" placeholder="0" ${dis(dirId)}
                         onchange="KHCM.updateField('${dirId}', 'geom.opposing.curveRadius', parseFloat(this.value) || 0)"> m
                     &nbsp;차로수: 
-                    <input type="number" min="0" max="6" class="khcm-unified-input" style="width:34px;" value="${oppLanes}"
+                    <input type="number" min="0" max="6" class="khcm-unified-input" style="width:34px;" value="${oppLanes}" ${dis(dirId)}
                         onchange="KHCM.updateField('${dirId}', 'geom.opposing.opposingLanes', Math.max(0, parseInt(this.value, 10) || 0))">
                 </td>
             `;
@@ -1280,9 +1368,10 @@
      * [2. 교통조건] 전용 테이블 렌더러 (운영통계 스타일)
      */
     KHCM.renderTrafficTableHtml = function (data, dirIds) {
+        const { activeMap, dis, tdCls } = buildActiveColHelpers(dirIds, data);
         let html = `
             <table class="${getUnifiedTableClass(dirIds)}">
-                ${getAppTableHeaderHtml(dirIds)}
+                ${getAppTableHeaderHtml(dirIds, data)}
                 <tbody>
                     <!-- 첨두시간계수 -->
                     <tr>
@@ -1292,8 +1381,8 @@
         dirIds.forEach(dirId => {
             const tr = data[dirId].traffic;
             html += `
-                <td>
-                    PHF = <input type="number" step="0.01" min="0.5" max="1.0" class="khcm-unified-input" value="${tr.phf}" style="width:52px;"
+                <td ${tdCls(dirId)}>
+                    PHF = <input type="number" step="0.01" min="0.5" max="1.0" class="khcm-unified-input" value="${tr.phf}" style="width:52px;" ${dis(dirId)}
                         onchange="KHCM.updateField('${dirId}', 'traffic.phf', parseFloat(this.value))">
                 </td>
             `;
@@ -1308,7 +1397,7 @@
         dirIds.forEach(dirId => {
             const vols = data[dirId].traffic.volumes;
             html += `
-                <td>
+                <td ${tdCls(dirId)}>
                     <table style="width:100%; border-collapse:collapse; font-size:10px;">
                         <tr style="background:rgba(255,255,255,0.03);">
                             <th style="padding:1px; color:#888; border:1px solid #444;"></th>
@@ -1319,17 +1408,17 @@
                         </tr>
                         <tr>
                             <td style="padding:1px; font-weight:600; color:#cbd5e1; border:1px solid #444;">승용</td>
-                            <td style="border:1px solid #444;"><input type="number" class="khcm-unified-input" style="width:36px; padding:1px;" value="${vols.car.u || ''}" placeholder="-" onchange="KHCM.updateField('${dirId}', 'traffic.volumes.car.u', parseInt(this.value, 10) || 0)"></td>
-                            <td style="border:1px solid #444;"><input type="number" class="khcm-unified-input" style="width:36px; padding:1px;" value="${vols.car.l || ''}" onchange="KHCM.updateField('${dirId}', 'traffic.volumes.car.l', parseInt(this.value, 10) || 0)"></td>
-                            <td style="border:1px solid #444;"><input type="number" class="khcm-unified-input" style="width:36px; padding:1px;" value="${vols.car.t || ''}" onchange="KHCM.updateField('${dirId}', 'traffic.volumes.car.t', parseInt(this.value, 10) || 0)"></td>
-                            <td style="border:1px solid #444;"><input type="number" class="khcm-unified-input" style="width:36px; padding:1px;" value="${vols.car.r || ''}" onchange="KHCM.updateField('${dirId}', 'traffic.volumes.car.r', parseInt(this.value, 10) || 0)"></td>
+                            <td style="border:1px solid #444;"><input type="number" class="khcm-unified-input" style="width:36px; padding:1px;" value="${vols.car.u || ''}" placeholder="-" ${dis(dirId)} onchange="KHCM.updateField('${dirId}', 'traffic.volumes.car.u', parseInt(this.value, 10) || 0)"></td>
+                            <td style="border:1px solid #444;"><input type="number" class="khcm-unified-input" style="width:36px; padding:1px;" value="${vols.car.l || ''}" ${dis(dirId)} onchange="KHCM.updateField('${dirId}', 'traffic.volumes.car.l', parseInt(this.value, 10) || 0)"></td>
+                            <td style="border:1px solid #444;"><input type="number" class="khcm-unified-input" style="width:36px; padding:1px;" value="${vols.car.t || ''}" ${dis(dirId)} onchange="KHCM.updateField('${dirId}', 'traffic.volumes.car.t', parseInt(this.value, 10) || 0)"></td>
+                            <td style="border:1px solid #444;"><input type="number" class="khcm-unified-input" style="width:36px; padding:1px;" value="${vols.car.r || ''}" ${dis(dirId)} onchange="KHCM.updateField('${dirId}', 'traffic.volumes.car.r', parseInt(this.value, 10) || 0)"></td>
                         </tr>
                         <tr>
                             <td style="padding:1px; font-weight:600; color:#cbd5e1; border:1px solid #444;">중차</td>
-                            <td style="border:1px solid #444;"><input type="number" class="khcm-unified-input" style="width:36px; padding:1px;" value="${vols.heavy.u || ''}" placeholder="-" onchange="KHCM.updateField('${dirId}', 'traffic.volumes.heavy.u', parseInt(this.value, 10) || 0)"></td>
-                            <td style="border:1px solid #444;"><input type="number" class="khcm-unified-input" style="width:36px; padding:1px;" value="${vols.heavy.l || ''}" onchange="KHCM.updateField('${dirId}', 'traffic.volumes.heavy.l', parseInt(this.value, 10) || 0)"></td>
-                            <td style="border:1px solid #444;"><input type="number" class="khcm-unified-input" style="width:36px; padding:1px;" value="${vols.heavy.t || ''}" onchange="KHCM.updateField('${dirId}', 'traffic.volumes.heavy.t', parseInt(this.value, 10) || 0)"></td>
-                            <td style="border:1px solid #444;"><input type="number" class="khcm-unified-input" style="width:36px; padding:1px;" value="${vols.heavy.r || ''}" onchange="KHCM.updateField('${dirId}', 'traffic.volumes.heavy.r', parseInt(this.value, 10) || 0)"></td>
+                            <td style="border:1px solid #444;"><input type="number" class="khcm-unified-input" style="width:36px; padding:1px;" value="${vols.heavy.u || ''}" placeholder="-" ${dis(dirId)} onchange="KHCM.updateField('${dirId}', 'traffic.volumes.heavy.u', parseInt(this.value, 10) || 0)"></td>
+                            <td style="border:1px solid #444;"><input type="number" class="khcm-unified-input" style="width:36px; padding:1px;" value="${vols.heavy.l || ''}" ${dis(dirId)} onchange="KHCM.updateField('${dirId}', 'traffic.volumes.heavy.l', parseInt(this.value, 10) || 0)"></td>
+                            <td style="border:1px solid #444;"><input type="number" class="khcm-unified-input" style="width:36px; padding:1px;" value="${vols.heavy.t || ''}" ${dis(dirId)} onchange="KHCM.updateField('${dirId}', 'traffic.volumes.heavy.t', parseInt(this.value, 10) || 0)"></td>
+                            <td style="border:1px solid #444;"><input type="number" class="khcm-unified-input" style="width:36px; padding:1px;" value="${vols.heavy.r || ''}" ${dis(dirId)} onchange="KHCM.updateField('${dirId}', 'traffic.volumes.heavy.r', parseInt(this.value, 10) || 0)"></td>
                         </tr>
                     </table>
                 </td>
@@ -1345,10 +1434,10 @@
         dirIds.forEach(dirId => {
             const tr = data[dirId].traffic;
             html += `
-                <td>
+                <td ${tdCls(dirId)}>
                     <div style="display:inline-flex; align-items:center; gap:3px;">
                         <i>P<sub>G</sub></i> = 
-                        <input type="number" step="0.01" min="0" max="1.0" class="khcm-unified-input" style="width:52px;" value="${tr.pGreen}" 
+                        <input type="number" step="0.01" min="0" max="1.0" class="khcm-unified-input" style="width:52px;" value="${tr.pGreen}" ${dis(dirId)}
                             onchange="KHCM.updateField('${dirId}', 'traffic.pGreen', parseFloat(this.value))">
                         <span style="font-size:10px; color:#888;">(G/C)</span>
                     </div>
@@ -1365,15 +1454,16 @@
         dirIds.forEach(dirId => {
             const q = data[dirId].traffic.initialQueue || [0, 0, 0, 0, 0, 0, 0];
             const lanes = data[dirId].geom.lanes;
+            const active = activeMap[dirId];
             html += `
-                <td>
+                <td ${tdCls(dirId)}>
                     <div style="display:grid; grid-template-columns:repeat(7, 1fr); gap:1px; font-size:9.5px;">
                         ${[1, 2, 3, 4, 5, 6, 7].map(lane => `<div style="color:#888; font-weight:600;">${lane}</div>`).join('')}
                         ${[0, 1, 2, 3, 4, 5, 6].map(idx => `
                             <div>
                                 <input type="number" min="0" step="0.1" class="khcm-unified-input" style="padding:1px 0; font-size:10px; width:100%; max-width:28px;" 
                                     value="${q[idx] !== undefined ? q[idx] : 0}" 
-                                    ${idx >= lanes ? 'disabled style="opacity:0.2;"' : ''}
+                                    ${(!active || idx >= lanes) ? 'disabled' : ''} ${active && idx >= lanes ? 'style="opacity:0.2;"' : ''}
                                     onchange="KHCM.updateArrayField('${dirId}', 'traffic.initialQueue', ${idx}, parseFloat(this.value) || 0)">
                             </div>
                         `).join('')}
@@ -1392,9 +1482,10 @@
      * [3. 신호조건] 전용 테이블 렌더러 (운영통계 스타일)
      */
     KHCM.renderSignalTableHtml = function (data, dirIds) {
+        const { dis, tdCls } = buildActiveColHelpers(dirIds, data);
         let html = `
             <table class="${getUnifiedTableClass(dirIds)}">
-                ${getAppTableHeaderHtml(dirIds)}
+                ${getAppTableHeaderHtml(dirIds, data)}
                 <tbody>
                     <!-- 차량신호등 -->
                     <tr>
@@ -1404,28 +1495,28 @@
         dirIds.forEach(dirId => {
             const sig = data[dirId].signal;
             html += `
-                <td style="text-align:left; padding-left:10px;">
+                <td ${tdCls(dirId)} style="text-align:left; padding-left:10px;">
                     <div style="display:flex; flex-direction:column; gap:4px; font-size:11px;">
                         <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
-                            <input type="radio" name="sighead_${dirId}" style="accent-color:#38bdf8;" ${sig.signalHeadType === '4color' ? 'checked' : ''}
+                            <input type="radio" name="sighead_${dirId}" style="accent-color:#38bdf8;" ${sig.signalHeadType === '4color' ? 'checked' : ''} ${dis(dirId)}
                                 onchange="KHCM.updateField('${dirId}', 'signal.signalHeadType', '4color')"> 4색 차량신호등
                         </label>
                         <div style="display:flex; align-items:center; gap:8px;">
                             <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
-                                <input type="radio" name="sighead_${dirId}" style="accent-color:#38bdf8;" ${sig.signalHeadType === '3color' ? 'checked' : ''}
+                                <input type="radio" name="sighead_${dirId}" style="accent-color:#38bdf8;" ${sig.signalHeadType === '3color' ? 'checked' : ''} ${dis(dirId)}
                                     onchange="KHCM.updateField('${dirId}', 'signal.signalHeadType', '3color')"> 3색
                             </label>
                             <label style="font-size:10px; color:#94a3b8; display:inline-flex; align-items:center; gap:2px; cursor:pointer;">
-                                <input type="checkbox" style="accent-color:#38bdf8;" ${sig.threeColorDetail.circleGreen ? 'checked' : ''}
+                                <input type="checkbox" style="accent-color:#38bdf8;" ${sig.threeColorDetail.circleGreen ? 'checked' : ''} ${dis(dirId)}
                                     onchange="KHCM.updateField('${dirId}', 'signal.threeColorDetail.circleGreen', this.checked)"> 원형
                             </label>
                             <label style="font-size:10px; color:#94a3b8; display:inline-flex; align-items:center; gap:2px; cursor:pointer;">
-                                <input type="checkbox" style="accent-color:#38bdf8;" ${sig.threeColorDetail.arrowGreen ? 'checked' : ''}
+                                <input type="checkbox" style="accent-color:#38bdf8;" ${sig.threeColorDetail.arrowGreen ? 'checked' : ''} ${dis(dirId)}
                                     onchange="KHCM.updateField('${dirId}', 'signal.threeColorDetail.arrowGreen', this.checked)"> 화살표
                             </label>
                         </div>
                         <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
-                            <input type="radio" name="sighead_${dirId}" style="accent-color:#38bdf8;" ${sig.signalHeadType === 'other' ? 'checked' : ''}
+                            <input type="radio" name="sighead_${dirId}" style="accent-color:#38bdf8;" ${sig.signalHeadType === 'other' ? 'checked' : ''} ${dis(dirId)}
                                 onchange="KHCM.updateField('${dirId}', 'signal.signalHeadType', 'other')"> 기타
                         </label>
                     </div>
@@ -1442,13 +1533,13 @@
         dirIds.forEach(dirId => {
             const sig = data[dirId].signal;
             html += `
-                <td>
+                <td ${tdCls(dirId)}>
                     <label style="display:inline-flex; align-items:center; gap:3px; font-size:11px; cursor:pointer;">
-                        <input type="radio" name="pedsig_${dirId}" style="accent-color:#38bdf8;" ${sig.pedSignal ? 'checked' : ''} 
+                        <input type="radio" name="pedsig_${dirId}" style="accent-color:#38bdf8;" ${sig.pedSignal ? 'checked' : ''} ${dis(dirId)}
                             onchange="KHCM.updateField('${dirId}', 'signal.pedSignal', true)"> 있음
                     </label>
                     <label style="display:inline-flex; align-items:center; gap:3px; font-size:11px; cursor:pointer; margin-left:8px;">
-                        <input type="radio" name="pedsig_${dirId}" style="accent-color:#38bdf8;" ${!sig.pedSignal ? 'checked' : ''} 
+                        <input type="radio" name="pedsig_${dirId}" style="accent-color:#38bdf8;" ${!sig.pedSignal ? 'checked' : ''} ${dis(dirId)}
                             onchange="KHCM.updateField('${dirId}', 'signal.pedSignal', false)"> 없음
                     </label>
                 </td>
@@ -1464,13 +1555,13 @@
         dirIds.forEach(dirId => {
             const sig = data[dirId].signal;
             html += `
-                <td>
+                <td ${tdCls(dirId)}>
                     <label style="display:inline-flex; align-items:center; gap:3px; font-size:11px; cursor:pointer;">
-                        <input type="radio" name="rightsig_${dirId}" style="accent-color:#38bdf8;" ${sig.rightSignal ? 'checked' : ''} 
+                        <input type="radio" name="rightsig_${dirId}" style="accent-color:#38bdf8;" ${sig.rightSignal ? 'checked' : ''} ${dis(dirId)}
                             onchange="KHCM.updateField('${dirId}', 'signal.rightSignal', true)"> 있음
                     </label>
                     <label style="display:inline-flex; align-items:center; gap:3px; font-size:11px; cursor:pointer; margin-left:8px;">
-                        <input type="radio" name="rightsig_${dirId}" style="accent-color:#38bdf8;" ${!sig.rightSignal ? 'checked' : ''} 
+                        <input type="radio" name="rightsig_${dirId}" style="accent-color:#38bdf8;" ${!sig.rightSignal ? 'checked' : ''} ${dis(dirId)}
                             onchange="KHCM.updateField('${dirId}', 'signal.rightSignal', false)"> 없음
                     </label>
                 </td>
@@ -1486,19 +1577,19 @@
         dirIds.forEach(dirId => {
             const sig = data[dirId].signal;
             html += `
-                <td style="text-align:left; padding-left:10px;">
+                <td ${tdCls(dirId)} style="text-align:left; padding-left:10px;">
                     <div style="display:flex; align-items:center; gap:10px;">
                         <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer; font-size:11px;">
-                            <input type="checkbox" style="accent-color:#38bdf8;" ${sig.uTurnAllowed ? 'checked' : ''} 
+                            <input type="checkbox" style="accent-color:#38bdf8;" ${sig.uTurnAllowed ? 'checked' : ''} ${dis(dirId)}
                                 onchange="KHCM.updateField('${dirId}', 'signal.uTurnAllowed', this.checked)"> 허용
                         </label>
                         <div style="display:flex; flex-direction:column; gap:2px; font-size:10px;">
                             <label style="display:inline-flex; align-items:center; gap:2px; cursor:pointer;">
-                                <input type="checkbox" style="accent-color:#38bdf8;" ${sig.uTurnCondition.onLeftTurn ? 'checked' : ''} 
+                                <input type="checkbox" style="accent-color:#38bdf8;" ${sig.uTurnCondition.onLeftTurn ? 'checked' : ''} ${dis(dirId)}
                                     onchange="KHCM.updateField('${dirId}', 'signal.uTurnCondition.onLeftTurn', this.checked)"> 좌회전시
                             </label>
                             <label style="display:inline-flex; align-items:center; gap:2px; cursor:pointer;">
-                                <input type="checkbox" style="accent-color:#38bdf8;" ${sig.uTurnCondition.onPedSignal ? 'checked' : ''} 
+                                <input type="checkbox" style="accent-color:#38bdf8;" ${sig.uTurnCondition.onPedSignal ? 'checked' : ''} ${dis(dirId)}
                                     onchange="KHCM.updateField('${dirId}', 'signal.uTurnCondition.onPedSignal', this.checked)"> 보행신호시
                             </label>
                         </div>
@@ -1516,22 +1607,22 @@
         dirIds.forEach(dirId => {
             const signs = data[dirId].signal.safetySigns;
             html += `
-                <td style="text-align:left; padding:4px 8px;">
+                <td ${tdCls(dirId)} style="text-align:left; padding:4px 8px;">
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:3px; font-size:10px;">
                         <label style="display:inline-flex; align-items:center; gap:2px; cursor:pointer;">
-                            <input type="checkbox" style="accent-color:#38bdf8;" ${signs.noLeftTurn ? 'checked' : ''} 
+                            <input type="checkbox" style="accent-color:#38bdf8;" ${signs.noLeftTurn ? 'checked' : ''} ${dis(dirId)}
                                 onchange="KHCM.updateField('${dirId}', 'signal.safetySigns.noLeftTurn', this.checked)"> 좌회전 금지
                         </label>
                         <label style="display:inline-flex; align-items:center; gap:2px; cursor:pointer;">
-                            <input type="checkbox" style="accent-color:#38bdf8;" ${signs.unprotectedLeft ? 'checked' : ''} 
+                            <input type="checkbox" style="accent-color:#38bdf8;" ${signs.unprotectedLeft ? 'checked' : ''} ${dis(dirId)}
                                 onchange="KHCM.updateField('${dirId}', 'signal.safetySigns.unprotectedLeft', this.checked)"> 비보호좌회전
                         </label>
                         <label style="display:inline-flex; align-items:center; gap:2px; cursor:pointer;">
-                            <input type="checkbox" style="accent-color:#38bdf8;" ${signs.noRightTurn ? 'checked' : ''} 
+                            <input type="checkbox" style="accent-color:#38bdf8;" ${signs.noRightTurn ? 'checked' : ''} ${dis(dirId)}
                                 onchange="KHCM.updateField('${dirId}', 'signal.safetySigns.noRightTurn', this.checked)"> 우회전 금지
                         </label>
                         <label style="display:inline-flex; align-items:center; gap:2px; cursor:pointer;">
-                            <input type="checkbox" style="accent-color:#38bdf8;" ${signs.noRightOnRed ? 'checked' : ''} 
+                            <input type="checkbox" style="accent-color:#38bdf8;" ${signs.noRightOnRed ? 'checked' : ''} ${dis(dirId)}
                                 onchange="KHCM.updateField('${dirId}', 'signal.safetySigns.noRightOnRed', this.checked)"> 적신호우회전금지
                         </label>
                     </div>
@@ -1599,6 +1690,7 @@
      * [3-2. 교차로 신호시간 & 현시순서] 테이블 렌더러
      */
     KHCM.renderSignalTimingTableHtml = function (data, dirIds) {
+        const { activeMap, dis, tdCls } = buildActiveColHelpers(dirIds, data);
         const meta = data._meta || KHCM.createDefaultMeta();
         const cycle = meta.cycle || 100;
         const seqOptions = [
@@ -1621,15 +1713,15 @@
                 </div>
             </div>
             <table class="${getUnifiedTableClass(dirIds)}">
-                ${getAppTableHeaderHtml(dirIds)}
+                ${getAppTableHeaderHtml(dirIds, data)}
                 <tbody>
                     <tr>
                         <td rowspan="5" class="sec-label" style="color:#a78bfa;">신호시간</td>
                         <td class="th-sub-label">좌회전 현시순서</td>
                         ${dirIds.map(dirId => {
                             const curSeq = data[dirId].signal.phaseSeq || 'lead';
-                            return `<td>
-                                <select class="khcm-unified-input" style="max-width:135px; width:100%;"
+                            return `<td ${tdCls(dirId)}>
+                                <select class="khcm-unified-input" style="max-width:135px; width:100%;" ${dis(dirId)}
                                     onchange="KHCM.updateField('${dirId}', 'signal.phaseSeq', this.value, true)">
                                     ${seqOptions.map(o => `<option value="${o.v}" ${curSeq === o.v ? 'selected' : ''}>${o.l}</option>`).join('')}
                                 </select>
@@ -1640,10 +1732,10 @@
                         <td class="th-sub-label">직진·좌회전 녹색<br><span style="font-size:9.5px; color:#888;">(G / G<sub>LT</sub>)</span></td>
                         ${dirIds.map(dirId => {
                             const tm = data[dirId].signal.timing || {};
-                            return `<td style="font-size:10.5px;">
-                                G: <input type="number" min="0" class="khcm-unified-input" style="width:42px;" value="${tm.G ?? 25}"
+                            return `<td ${tdCls(dirId)} style="font-size:10.5px;">
+                                G: <input type="number" min="0" class="khcm-unified-input" style="width:42px;" value="${tm.G ?? 25}" ${dis(dirId)}
                                     onchange="KHCM.updateField('${dirId}', 'signal.timing.G', parseFloat(this.value) || 0)">
-                                &nbsp;G<sub>LT</sub>: <input type="number" min="0" class="khcm-unified-input" style="width:42px;" value="${tm.G_LT ?? 17}"
+                                &nbsp;G<sub>LT</sub>: <input type="number" min="0" class="khcm-unified-input" style="width:42px;" value="${tm.G_LT ?? 17}" ${dis(dirId)}
                                     onchange="KHCM.updateField('${dirId}', 'signal.timing.G_LT', parseFloat(this.value) || 0)">
                             </td>`;
                         }).join('')}
@@ -1652,10 +1744,10 @@
                         <td class="th-sub-label">황색·전적색<br><span style="font-size:9.5px; color:#888;">(Y / AR)</span></td>
                         ${dirIds.map(dirId => {
                             const tm = data[dirId].signal.timing || {};
-                            return `<td style="font-size:10.5px;">
-                                Y: <input type="number" min="0" step="0.5" class="khcm-unified-input" style="width:42px;" value="${tm.Y ?? 3}"
+                            return `<td ${tdCls(dirId)} style="font-size:10.5px;">
+                                Y: <input type="number" min="0" step="0.5" class="khcm-unified-input" style="width:42px;" value="${tm.Y ?? 3}" ${dis(dirId)}
                                     onchange="KHCM.updateField('${dirId}', 'signal.timing.Y', parseFloat(this.value) || 0)">
-                                &nbsp;AR: <input type="number" min="0" step="0.5" class="khcm-unified-input" style="width:42px;" value="${tm.allRed ?? 0}"
+                                &nbsp;AR: <input type="number" min="0" step="0.5" class="khcm-unified-input" style="width:42px;" value="${tm.allRed ?? 0}" ${dis(dirId)}
                                     onchange="KHCM.updateField('${dirId}', 'signal.timing.allRed', parseFloat(this.value) || 0)">
                             </td>`;
                         }).join('')}
@@ -1664,12 +1756,12 @@
                         <td class="th-sub-label">상충 보행·적색구간<br><span style="font-size:9.5px; color:#888;">(R1 / G<sub>ped</sub> / R2)</span></td>
                         ${dirIds.map(dirId => {
                             const tm = data[dirId].signal.timing || {};
-                            return `<td style="font-size:10px;">
-                                R1:<input type="number" min="0" class="khcm-unified-input" style="width:36px;" value="${tm.R1 ?? 0}"
+                            return `<td ${tdCls(dirId)} style="font-size:10px;">
+                                R1:<input type="number" min="0" class="khcm-unified-input" style="width:36px;" value="${tm.R1 ?? 0}" ${dis(dirId)}
                                     onchange="KHCM.updateField('${dirId}', 'signal.timing.R1', parseFloat(this.value) || 0)">
-                                Gp:<input type="number" min="0" class="khcm-unified-input" style="width:36px;" value="${tm.G_ped ?? 0}"
+                                Gp:<input type="number" min="0" class="khcm-unified-input" style="width:36px;" value="${tm.G_ped ?? 0}" ${dis(dirId)}
                                     onchange="KHCM.updateField('${dirId}', 'signal.timing.G_ped', parseFloat(this.value) || 0)">
-                                R2:<input type="number" min="0" class="khcm-unified-input" style="width:36px;" value="${tm.R2 ?? 0}"
+                                R2:<input type="number" min="0" class="khcm-unified-input" style="width:36px;" value="${tm.R2 ?? 0}" ${dis(dirId)}
                                     onchange="KHCM.updateField('${dirId}', 'signal.timing.R2', parseFloat(this.value) || 0)">
                             </td>`;
                         }).join('')}
@@ -1679,9 +1771,10 @@
                         ${dirIds.map(dirId => {
                             const sig = data[dirId].signal;
                             const tm = sig.timing || {};
-                            return `<td style="font-size:10.5px;">
+                            const active = activeMap[dirId];
+                            return `<td ${tdCls(dirId)} style="font-size:10.5px;">
                                 G<sub>RT</sub>: <input type="number" min="0" class="khcm-unified-input" style="width:45px;" value="${tm.G_RT ?? 0}"
-                                    ${!sig.rightSignal ? 'disabled style="opacity:0.35;"' : ''}
+                                    ${(!active || !sig.rightSignal) ? 'disabled' : ''} ${active && !sig.rightSignal ? 'style="opacity:0.35;"' : ''}
                                     onchange="KHCM.updateField('${dirId}', 'signal.timing.G_RT', parseFloat(this.value) || 0)"> 초
                             </td>`;
                         }).join('')}
@@ -1785,14 +1878,15 @@
 
     function registerKhcmRoadGrids(jid, dirIds) {
         if (typeof window.SIGMA_LANE_DRAW === 'undefined' || typeof window.SIGMA_LANE_DRAW.registerGrid !== 'function') return;
-        (dirIds || KHCM.getActiveDirIds(jid)).forEach(dirId => {
+        const targetJid = jid || KHCM.currentJid;
+        (dirIds || KHCM.getActiveDirIds(targetJid)).forEach(dirId => {
             window.SIGMA_LANE_DRAW.registerGrid(`khcm-${dirId}`, {
                 dirId,
                 getMovements: () => {
-                    const cur = KHCM.getJunctionData(jid || KHCM.currentJid);
+                    const cur = KHCM.getJunctionData(targetJid || KHCM.currentJid);
                     return (cur && cur[dirId] && cur[dirId].geom && cur[dirId].geom.movements) || [];
                 },
-                isDisabled: () => false,
+                isDisabled: () => !KHCM.isApproachActive(targetJid || KHCM.currentJid, dirId),
                 onApplyBatch: (dId, changes) => KHCM.updateMovementBatch(dId, changes)
             });
         });
@@ -1922,7 +2016,13 @@
         const reportIds = Array.isArray(dirIds) && dirIds.length > 0
             ? dirIds
             : KHCM.getActiveDirIds(KHCM.currentJid);
-        const reportApproaches = KHCM.APPROACHES.filter(app => reportIds.includes(app.id));
+        const reportApproaches = KHCM.APPROACHES.filter(app =>
+            reportIds.includes(app.id) && KHCM.isApproachActive(KHCM.currentJid, app.id)
+        );
+
+        if (reportApproaches.length === 0) {
+            html += `<tr><td colspan="13" style="padding:14px; color:#94a3b8;">활성화된 접근로가 없습니다. 상단 접근로 체크박스를 선택해 주십시오.</td></tr>`;
+        }
 
         reportApproaches.forEach(app => {
             const res = analysis.approaches[app.id];
