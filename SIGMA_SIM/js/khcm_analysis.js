@@ -19,18 +19,18 @@
     window.KHCM = window.KHCM || {};
     const KHCM = window.KHCM;
 
-    // 접근로 정의: 운영통계(N->E->S->W, NE->SE->SW->NW)와 동일한 순서(남향·서향·북향·동향 + 서남·서북·북동·동남)
+    // 접근로 정의: 운영통계(북(N)(남향), 동(E)(서향), 남(S)(북향), 서(W)(동향) + 대각 4지)와 순서·표기 완전 통일
     KHCM.BASE_APPROACHES = [
-        { id: 'SB', name: '남향 (Southbound)', shortName: '남향', icon: '⬇️' },
-        { id: 'WB', name: '서향 (Westbound)', shortName: '서향', icon: '⬅️' },
-        { id: 'NB', name: '북향 (Northbound)', shortName: '북향', icon: '⬆️' },
-        { id: 'EB', name: '동향 (Eastbound)', shortName: '동향', icon: '➡️' }
+        { id: 'SB', optId: 'N',  optLabel: '북 (N)',  boundLabel: '남향',  name: '북 (N) (남향)',  shortName: '북 (N) (남향)',  icon: '⬇️' },
+        { id: 'WB', optId: 'E',  optLabel: '동 (E)',  boundLabel: '서향',  name: '동 (E) (서향)',  shortName: '동 (E) (서향)',  icon: '⬅️' },
+        { id: 'NB', optId: 'S',  optLabel: '남 (S)',  boundLabel: '북향',  name: '남 (S) (북향)',  shortName: '남 (S) (북향)',  icon: '⬆️' },
+        { id: 'EB', optId: 'W',  optLabel: '서 (W)',  boundLabel: '동향',  name: '서 (W) (동향)',  shortName: '서 (W) (동향)',  icon: '➡️' }
     ];
     KHCM.DIAG_APPROACHES = [
-        { id: 'SWB', name: '서남향 (SWB)', shortName: '서남향', icon: '↙️' },
-        { id: 'NWB', name: '서북향 (NWB)', shortName: '서북향', icon: '↖️' },
-        { id: 'NEB', name: '북동향 (NEB)', shortName: '북동향', icon: '↗️' },
-        { id: 'SEB', name: '동남향 (SEB)', shortName: '동남향', icon: '↘️' }
+        { id: 'SWB', optId: 'NE', optLabel: '북동 (NE)', boundLabel: '서남향', name: '북동 (NE) (서남향)', shortName: '북동 (NE) (서남향)', icon: '↙️' },
+        { id: 'NWB', optId: 'SE', optLabel: '동남 (SE)', boundLabel: '서북향', name: '동남 (SE) (서북향)', shortName: '동남 (SE) (서북향)', icon: '↖️' },
+        { id: 'NEB', optId: 'SW', optLabel: '서남 (SW)', boundLabel: '북동향', name: '서남 (SW) (북동향)', shortName: '서남 (SW) (북동향)', icon: '↗️' },
+        { id: 'SEB', optId: 'NW', optLabel: '서북 (NW)', boundLabel: '동남향', name: '서북 (NW) (동남향)', shortName: '서북 (NW) (동남향)', icon: '↘️' }
     ];
     KHCM.APPROACHES = [...KHCM.BASE_APPROACHES, ...KHCM.DIAG_APPROACHES];
 
@@ -1100,6 +1100,13 @@
         `;
     };
 
+    function formatApproachLabelHtml(info) {
+        const hint = info.boundLabel
+            ? ` <span style="font-size:10px; color:#94a3b8; font-weight:normal;">(${info.boundLabel})</span>`
+            : '';
+        return `${info.optLabel || info.name}${hint}`;
+    }
+
     /**
      * 운영통계 스타일 접근로 thead 생성 (방향별 KHCM 독립 활성화 체크박스 포함)
      */
@@ -1124,7 +1131,7 @@
                     <label style="cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:5px;" title="운영통계와 별도로 이 접근로의 KHCM 입력·분석을 활성화/비활성화합니다">
                         <input type="checkbox" class="khcm-dir-active-chk" data-dir="${dirId}" style="accent-color:#38bdf8; cursor:pointer; margin:0;" ${active ? 'checked' : ''}
                             onchange="KHCM.toggleApproachActive('${dirId}', this.checked)">
-                        <span>${info.icon} ${info.name}${badge}</span>
+                        <span>${formatApproachLabelHtml(info)}${badge}</span>
                     </label>
                 </th>
             `;
@@ -2034,7 +2041,7 @@
                 html += `
                     <tr>
                         ${idx === 0 ? `<td rowspan="${groupCount}" style="background:rgba(0,0,0,0.3); font-weight:700; color:#cbd5e1; border:1px solid #444;">
-                            ${app.icon} ${app.shortName}<br>
+                            ${formatApproachLabelHtml(app)}<br>
                             <span style="font-size:10.5px; color:${KHCM.getLOSColor(res.los)};">${res.averageDelay}s (LOS ${res.los})</span><br>
                             <span style="font-size:9.5px; color:#888;">용량 ${res.totalCapacity} / X<sub>app</sub> ${res.xApp}</span>
                         </td>` : ''}
@@ -2076,7 +2083,7 @@
                         const laneTxt = res.lanes.map(l => `${l.laneNo}차로(${l.actualType})`).join(' · ');
                         const lgTxt = (res.laneGroupsDetail || []).map(g => `[${g.laneNumbers}차로:${g.name} X=${g.X_LG.toFixed(2)}]`).join(' ');
                         return `<div style="background:rgba(15,23,42,0.7); padding:5px 8px; border-radius:4px; border:1px solid #1e293b;">
-                            <div style="color:#38bdf8; font-weight:700; margin-bottom:2px;">${app.icon} ${app.shortName}</div>
+                            <div style="color:#38bdf8; font-weight:700; margin-bottom:2px;">${formatApproachLabelHtml(app)}</div>
                             <div style="color:#e2e8f0; font-size:10px;">실질이용: ${laneTxt}</div>
                             <div style="color:#94a3b8; font-size:9.5px; margin-top:1px;">차로군: ${lgTxt}</div>
                         </div>`;
