@@ -1362,10 +1362,10 @@
         if (!jData) return null;
         const meta = jData._meta || { analysisPeriod: 0.25, cycle: 100, upstreamSat: 'auto' };
         const approaches = {};
-        const allAppIds = ['NB', 'EB', 'SB', 'WB', 'NEB', 'SEB', 'SWB', 'NWB'];
+        const allAppIds = ['SB', 'WB', 'NB', 'EB', 'SWB', 'NWB', 'NEB', 'SEB'];
         const activeSumIds = Array.isArray(meta.activeIntersectionAppIds)
             ? meta.activeIntersectionAppIds
-            : ['NB', 'EB', 'SB', 'WB'];
+            : ['SB', 'WB', 'NB', 'EB'];
 
         let sumVD = 0, sumVPce = 0, sumRawVol = 0, sumCap = 0, maxVC = 0;
 

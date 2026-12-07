@@ -19,18 +19,18 @@
     window.KHCM = window.KHCM || {};
     const KHCM = window.KHCM;
 
-    // 접근로 정의: 기본 4지(북·동·남·서) + 확장 대각 4지(북동·동남·서남·서북)
+    // 접근로 정의: 운영통계(N->E->S->W, NE->SE->SW->NW)와 동일한 순서(남향·서향·북향·동향 + 서남·서북·북동·동남)
     KHCM.BASE_APPROACHES = [
-        { id: 'NB', name: '북향 (Northbound)', shortName: '북향', icon: '⬆️' },
-        { id: 'EB', name: '동향 (Eastbound)', shortName: '동향', icon: '➡️' },
         { id: 'SB', name: '남향 (Southbound)', shortName: '남향', icon: '⬇️' },
-        { id: 'WB', name: '서향 (Westbound)', shortName: '서향', icon: '⬅️' }
+        { id: 'WB', name: '서향 (Westbound)', shortName: '서향', icon: '⬅️' },
+        { id: 'NB', name: '북향 (Northbound)', shortName: '북향', icon: '⬆️' },
+        { id: 'EB', name: '동향 (Eastbound)', shortName: '동향', icon: '➡️' }
     ];
     KHCM.DIAG_APPROACHES = [
-        { id: 'NEB', name: '북동향 (NEB)', shortName: '북동향', icon: '↗️' },
-        { id: 'SEB', name: '동남향 (SEB)', shortName: '동남향', icon: '↘️' },
         { id: 'SWB', name: '서남향 (SWB)', shortName: '서남향', icon: '↙️' },
-        { id: 'NWB', name: '서북향 (NWB)', shortName: '서북향', icon: '↖️' }
+        { id: 'NWB', name: '서북향 (NWB)', shortName: '서북향', icon: '↖️' },
+        { id: 'NEB', name: '북동향 (NEB)', shortName: '북동향', icon: '↗️' },
+        { id: 'SEB', name: '동남향 (SEB)', shortName: '동남향', icon: '↘️' }
     ];
     KHCM.APPROACHES = [...KHCM.BASE_APPROACHES, ...KHCM.DIAG_APPROACHES];
 
