@@ -104,10 +104,19 @@
         document.head.appendChild(style);
     }
 
+    const MOV_KEYS = ['u', 'l', 't', 'r'];
+
+    /** Compute lane index span affected on hover/click when adding or removing a movement cell. */
     function computeHoverSpanCols(movements, movKey, targetLaneIdx) {
         const current = movements && movements[targetLaneIdx];
         if (current && current[movKey]) {
-            return [targetLaneIdx];
+            const cols = [targetLaneIdx];
+            const len = Array.isArray(movements) ? movements.length : 0;
+            for (let k = targetLaneIdx + 1; k < len; k++) {
+                const m = movements[k];
+                if (m && m[movKey]) cols.push(k);
+            }
+            return cols;
         }
         const cols = [targetLaneIdx];
         for (let k = targetLaneIdx - 1; k >= 0; k--) {
@@ -117,6 +126,32 @@
             cols.unshift(k);
         }
         return cols;
+    }
+
+    /** Build batch of uncheck operations when unchecking an active cell; cascades to higher lanes. */
+    function computeRemoveChanges(movements, movKey, targetLaneIdx) {
+        const changes = [];
+        const len = Array.isArray(movements) ? movements.length : 0;
+        let cascadeAllAfterEmpty = false;
+
+        for (let k = targetLaneIdx; k < len; k++) {
+            const m = movements[k];
+            if (!m) continue;
+            if (cascadeAllAfterEmpty) {
+                MOV_KEYS.forEach(mk => {
+                    if (m[mk]) changes.push({ laneIdx: k, movKey: mk, checked: false });
+                });
+                continue;
+            }
+            if (m[movKey]) {
+                changes.push({ laneIdx: k, movKey, checked: false });
+            }
+            const hasRemaining = MOV_KEYS.some(mk => mk !== movKey && !!m[mk]);
+            if (!hasRemaining) {
+                cascadeAllAfterEmpty = true;
+            }
+        }
+        return changes;
     }
 
     function clearGridPreview(gridEl) {
@@ -136,12 +171,20 @@
         if (!Array.isArray(movements)) return;
 
         const isActive = !!(movements[laneIdx] && movements[laneIdx][movKey]);
+        if (isActive) {
+            const removeChanges = computeRemoveChanges(movements, movKey, laneIdx);
+            removeChanges.forEach(c => {
+                const cell = gridEl.querySelector(`.lane-draw-cell[data-ld-lane="${c.laneIdx}"][data-ld-mov="${c.movKey}"]`);
+                if (cell) cell.classList.add('is-preview-remove');
+            });
+            return;
+        }
         const spanCols = computeHoverSpanCols(movements, movKey, laneIdx);
         spanCols.forEach(cIdx => {
             const cell = gridEl.querySelector(`.lane-draw-cell[data-ld-lane="${cIdx}"][data-ld-mov="${movKey}"]`);
             if (!cell) return;
-            cell.classList.add(isActive ? 'is-preview-remove' : 'is-preview-add');
-            if (!isActive) cell.textContent = '✓';
+            cell.classList.add('is-preview-add');
+            cell.textContent = '✓';
         });
     }
 
@@ -168,10 +211,10 @@
 
         if (state.touched.size === 1) {
             const movements = (typeof reg.getMovements === 'function') ? reg.getMovements() : [];
-            const cols = state.mode
+            const changes = state.mode
                 ? computeHoverSpanCols(movements, state.startMovKey, state.startLaneIdx)
-                : [state.startLaneIdx];
-            const changes = cols.map(cIdx => ({ laneIdx: cIdx, movKey: state.startMovKey, checked: state.mode }));
+                    .map(cIdx => ({ laneIdx: cIdx, movKey: state.startMovKey, checked: true }))
+                : computeRemoveChanges(movements, state.startMovKey, state.startLaneIdx);
             reg.onApplyBatch(reg.dirId, changes);
         } else {
             reg.onApplyBatch(reg.dirId, Array.from(state.touched.values()));
@@ -256,8 +299,10 @@
             if (Number.isNaN(laneIdx) || !movKey) return;
             const movements = (typeof reg.getMovements === 'function') ? reg.getMovements() : [];
             const wasActive = !!(movements[laneIdx] && movements[laneIdx][movKey]);
-            const cols = !wasActive ? computeHoverSpanCols(movements, movKey, laneIdx) : [laneIdx];
-            reg.onApplyBatch(reg.dirId, cols.map(cIdx => ({ laneIdx: cIdx, movKey, checked: !wasActive })));
+            const changes = !wasActive
+                ? computeHoverSpanCols(movements, movKey, laneIdx).map(cIdx => ({ laneIdx: cIdx, movKey, checked: true }))
+                : computeRemoveChanges(movements, movKey, laneIdx);
+            reg.onApplyBatch(reg.dirId, changes);
         });
     }
 
@@ -320,6 +365,7 @@
         registerGrid,
         renderGridHtml,
         syncGridVisual,
-        computeHoverSpanCols
+        computeHoverSpanCols,
+        computeRemoveChanges
     };
 })();

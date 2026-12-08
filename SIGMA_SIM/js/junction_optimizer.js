@@ -589,7 +589,7 @@ function renderOptimizerStats() {
 
     const getActiveAux = () => {
         const auxDefs = [
-            { label: '압버튼', check: s => !!(s.op && (s.op.pedPushBtn || (s.op.act?.ped?.sType > 0 && s.op.act?.ped?.sType !== 'none'))) },
+            { label: '보행자 작동 신호기', check: s => !!(s.op && (s.op.pedPushBtn || (s.op.act?.ped?.sType > 0 && s.op.act?.ped?.sType !== 'none'))) },
             { label: '잔여녹색', check: s => !!(s.op && s.op.residGreen) },
             { label: '잔여적색', check: s => !!(s.op && s.op.residRed) },
             { label: '바닥신호', check: s => !!(s.op && s.op.floorSig) }
@@ -1460,7 +1460,7 @@ function renderTemplatePanel() {
     let rowMatrix = `<tr><td class="th-sub-label" style="width:112px;">차로 진행방향</td>`;
     let rowChan = `<tr><td class="th-sub-label" style="width:112px;">도류화시설</td>`;
     let rowCw = `<tr><td class="th-sub-label" style="width:112px;">횡단보도</td>`;
-    let rowAux = `<tr><td class="th-sub-label" style="width:112px; white-space:nowrap;">보행신호 보조장치</td>`;
+    let rowAux = `<tr><td class="th-sub-label" style="width:112px; line-height:1.25;">보행신호<br>보조장치</td>`;
 
     targetDirs.forEach(d => {
         if (!opt_state[d.id]) return;
@@ -1573,14 +1573,14 @@ function renderTemplatePanel() {
         const opObj = opt_state[d.id].op || {};
         const isPushBtn = !!(opObj.pedPushBtn || (opObj.act?.ped?.sType > 0 && opObj.act?.ped?.sType !== 'none'));
         const auxItems = [
-            { id: `opt-pushbtn-${d.id}`, key: 'pedPushBtn', label: '압버튼', checked: isPushBtn, color: '#2ecc71' },
+            { id: `opt-pushbtn-${d.id}`, key: 'pedPushBtn', label: '보행자 작동 신호기', checked: isPushBtn, color: '#2ecc71' },
             { id: `opt-resid-green-${d.id}`, key: 'residGreen', label: '잔여_녹색', checked: !!opObj.residGreen, color: '#10b981' },
             { id: `opt-resid-red-${d.id}`, key: 'residRed', label: '잔여_적색', checked: !!opObj.residRed, color: '#ef4444' },
             { id: `opt-floorsig-${d.id}`, key: 'floorSig', label: '바닥신호', checked: !!opObj.floorSig, color: '#38bdf8' }
         ];
         rowAux += `
-            <td id="opt-cell-aux-${d.id}" style="padding:4px 6px;">
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:3px 6px; text-align:left; font-size:10.5px;">
+            <td id="opt-cell-aux-${d.id}" style="padding:4px;">
+                <div style="display:grid; grid-template-columns:max-content max-content; justify-content:center; gap:3px ${showAllDirs ? '5px' : '10px'}; text-align:left; font-size:${showAllDirs ? '9.5px' : '10.5px'};">
                     ${auxItems.map(item => `
                         <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer; color:#e2e8f0; white-space:nowrap;">
                             <input type="checkbox" id="${item.id}" style="accent-color:${item.color}; cursor:pointer; margin:0;"
@@ -1596,9 +1596,12 @@ function renderTemplatePanel() {
     const tableHtml = `
         <div class="sector-header-opt flex-row-between gap-10 mb-5 pb-5 border-b-1 mt-10" style="color:#38bdf8; border-bottom-color:#444;">
             <span class="fs-12 fw-800">🛣️ 접근로별 차로 설정 (도로조건 동일 인터페이스 · 실시간 연동)</span>
-            <button type="button" onclick="toggleStatsExpand()" style="background:rgba(56,189,248,0.12); color:#38bdf8; border:1px solid rgba(56,189,248,0.35); border-radius:4px; padding:2px 8px; font-size:10.5px; cursor:pointer; font-weight:600;">
-                ${showAllDirs ? '➖ 4지 기본 보기' : '➕ 8지 확장 (대각)'}
-            </button>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <button type="button" class="btn-neon magenta" style="height:24px; padding:0 12px; font-size:10.5px; font-weight:700; cursor:pointer;" onclick="updateActiveJunctionToDB();">☁️ 클라우드 저장</button>
+                <button type="button" onclick="toggleStatsExpand()" style="height:24px; background:rgba(56,189,248,0.12); color:#38bdf8; border:1px solid rgba(56,189,248,0.35); border-radius:4px; padding:2px 8px; font-size:10.5px; cursor:pointer; font-weight:600;">
+                    ${showAllDirs ? '➖ 4지 기본 보기' : '➕ 8지 확장 (대각)'}
+                </button>
+            </div>
         </div>
         <div style="width: 100%; overflow-x: auto; padding-bottom: 5px;" class="custom-scroll">
             <table class="khcm-unified-table" style="${showAllDirs ? 'width:1620px; min-width:1620px; table-layout:fixed;' : 'width:100%; min-width:0; table-layout:fixed;'}">
