@@ -617,11 +617,11 @@ function renderOptimizerStats() {
     }).join('');
 
     const jStatsRows = [
-        { cells: [{ content: '제어기', style: 'color:#999; width:70px;' }, { content: opt_junctionState.controller || '-', style: 'color:#fff; font-weight:bold;' }] },
+        { cells: [{ content: '제어기', style: 'color:#999; width:108px; white-space:nowrap;' }, { content: opt_junctionState.controller || '-', style: 'color:#fff; font-weight:bold;' }] },
         { cells: [{ content: '접근로', style: 'color:#999;' }, { content: activeCount >= 6 ? `${activeCount}지` : (accessMap[activeCount] || (activeCount === 1 ? '단일' : '-')), style: 'color:var(--accent); font-weight:bold;' }] },
         { cells: [{ content: '보호구역', style: 'color:#999;' }, { content: getActiveSafety(), style: 'color:#f1c40f;' }] },
         { cells: [{ content: '보행신호', style: 'color:#999;' }, { content: getActivePedSig(), style: 'color:#2ecc71;' }] },
-        { cells: [{ content: '보조장치', style: 'color:#999;' }, { content: getActiveAux(), style: 'color:#2ecc71;' }] },
+        { cells: [{ content: '보행신호 보조장치', style: 'color:#999; white-space:nowrap;' }, { content: getActiveAux(), style: 'color:#2ecc71;' }] },
         { cells: [{ content: '좌회전신호', style: 'color:#999;' }, { content: getActiveLeftRight('left'), style: 'color:var(--accent);' }] },
         { cells: [{ content: '우회전신호', style: 'color:#999;' }, { content: getActiveLeftRight('right'), style: 'color:#e67e22;' }] },
         { cells: [{ content: '점멸신호', style: 'color:#999; vertical-align:top;' }, { content: `<div class="j-input-group" style="display:grid; grid-template-columns: 1fr 1fr; gap:2px;">${flashItems}</div>` }] },
@@ -1454,13 +1454,13 @@ function renderTemplatePanel() {
         NE: '서남향', SE: '서북향', SW: '북동향', NW: '동남향'
     };
 
-    let theadRow = `<th colspan="2" style="${showAllDirs ? 'width:125px; min-width:125px;' : 'width:130px;'} text-align:center;">구분</th>`;
-    let rowSpd = `<tr><td rowspan="6" class="sec-label" style="width:28px; min-width:28px; padding:4px 2px;">차<br>로<br>설<br>정</td><td class="th-sub-label" style="width:102px;">제한속도 / 보호구역</td>`;
-    let rowLanes = `<tr><td class="th-sub-label" style="width:102px;">차로수 <span style="font-size:9px; color:#64748b; font-weight:normal;">(자동)</span></td>`;
-    let rowMatrix = `<tr><td class="th-sub-label" style="width:102px;">차로 진행방향</td>`;
-    let rowChan = `<tr><td class="th-sub-label" style="width:102px;">도류화시설</td>`;
-    let rowCw = `<tr><td class="th-sub-label" style="width:102px;">횡단보도 (좌/직/우)</td>`;
-    let rowAux = `<tr><td class="th-sub-label" style="width:102px;">보조장치</td>`;
+    let theadRow = `<th colspan="2" style="${showAllDirs ? 'width:136px; min-width:136px;' : 'width:140px;'} text-align:center;">구분</th>`;
+    let rowSpd = `<tr><td rowspan="6" class="sec-label" style="width:28px; min-width:28px; padding:4px 2px;">차<br>로<br>설<br>정</td><td class="th-sub-label" style="width:112px;">제한속도 / 보호구역</td>`;
+    let rowLanes = `<tr><td class="th-sub-label" style="width:112px;">차로수 <span style="font-size:9px; color:#64748b; font-weight:normal;">(자동)</span></td>`;
+    let rowMatrix = `<tr><td class="th-sub-label" style="width:112px;">차로 진행방향</td>`;
+    let rowChan = `<tr><td class="th-sub-label" style="width:112px;">도류화시설</td>`;
+    let rowCw = `<tr><td class="th-sub-label" style="width:112px;">횡단보도</td>`;
+    let rowAux = `<tr><td class="th-sub-label" style="width:112px; white-space:nowrap;">보행신호 보조장치</td>`;
 
     targetDirs.forEach(d => {
         if (!opt_state[d.id]) return;
@@ -1554,13 +1554,19 @@ function renderTemplatePanel() {
 
         rowCw += `
             <td>
-                <div style="display:inline-flex; align-items:center; gap:3px; justify-content:center; flex-wrap:nowrap; white-space:nowrap;">
-                    <span style="font-size:10px; color:#888;">좌</span>
-                    <input type="number" id="preset-cw-l-${d.id}" class="preset-cw-input khcm-unified-input" data-dir="${d.id}" onchange="applyCwLengthToDir('${d.id}', 'L')" style="width:30px; padding:1px;" min="0" placeholder="0"><span style="font-size:9.5px; color:#aaa;">m</span>
-                    <span style="font-size:10px; color:#888;">직</span>
-                    <input type="number" id="preset-cw-t-${d.id}" class="preset-cw-input khcm-unified-input" data-dir="${d.id}" onchange="applyCwLengthToDir('${d.id}', 'T')" style="width:30px; padding:1px;" min="0" placeholder="0"><span style="font-size:9.5px; color:#aaa;">m</span>
-                    <span style="font-size:10px; color:#888;">우</span>
-                    <input type="number" id="preset-cw-r-${d.id}" class="preset-cw-input khcm-unified-input" data-dir="${d.id}" onchange="applyCwLengthToDir('${d.id}', 'R')" style="width:30px; padding:1px;" min="0" placeholder="0"><span style="font-size:9.5px; color:#aaa;">m</span>
+                <div style="display:inline-flex; align-items:center; gap:3px 6px; justify-content:center; flex-wrap:wrap;">
+                    <span style="display:inline-flex; align-items:center; gap:2px; white-space:nowrap;">
+                        <span style="font-size:10px; color:#888;">횡단_1</span>
+                        <input type="number" id="preset-cw-t-${d.id}" class="preset-cw-input khcm-unified-input" data-dir="${d.id}" onchange="applyCwLengthToDir('${d.id}', 'T')" style="width:28px; padding:1px;" min="0" placeholder="0"><span style="font-size:9.5px; color:#aaa;">m</span>
+                    </span>
+                    <span style="display:inline-flex; align-items:center; gap:2px; white-space:nowrap;">
+                        <span style="font-size:10px; color:#888;">횡단_2</span>
+                        <input type="number" id="preset-cw-l-${d.id}" class="preset-cw-input khcm-unified-input" data-dir="${d.id}" onchange="applyCwLengthToDir('${d.id}', 'L')" style="width:28px; padding:1px;" min="0" placeholder="0"><span style="font-size:9.5px; color:#aaa;">m</span>
+                    </span>
+                    <span style="display:inline-flex; align-items:center; gap:2px; white-space:nowrap;">
+                        <span style="font-size:10px; color:#888;">횡단_도류</span>
+                        <input type="number" id="preset-cw-r-${d.id}" class="preset-cw-input khcm-unified-input" data-dir="${d.id}" onchange="applyCwLengthToDir('${d.id}', 'R')" style="width:28px; padding:1px;" min="0" placeholder="0"><span style="font-size:9.5px; color:#aaa;">m</span>
+                    </span>
                 </div>
             </td>`;
 
