@@ -297,6 +297,7 @@ function initOptimizer() {
  */
 function handleOptInput(e) {
     const t = e.target;
+    if (!t || (t.closest && t.closest('#opt-template-container'))) return;
     if (opt_selectedIds.length === 0) return;
 
     // 선택된 모든 ID에 대해 동일한 작업 수행
@@ -1620,8 +1621,11 @@ function renderTemplatePanel() {
         </div>
     `;
 
+    const scrollHost = document.getElementById('overlay-tab-optstats');
+    const prevScrollTop = scrollHost ? scrollHost.scrollTop : 0;
     container.innerHTML = templateHtml + tableHtml;
     registerOptMatrixGrids(targetDirs);
+    if (scrollHost) scrollHost.scrollTop = prevScrollTop;
 }
 
 function registerOptMatrixGrids(targetDirs) {
@@ -1959,9 +1963,9 @@ window.updateTemplatePanelUI = function() {
         const cwL = document.getElementById(`preset-cw-l-${d.id}`);
         const cwT = document.getElementById(`preset-cw-t-${d.id}`);
         const cwR = document.getElementById(`preset-cw-r-${d.id}`);
-        if (cwL) { cwL.value = (s.A && s.A.CW_L) || 0; cwL.disabled = !isActive; cwL.closest('td').style.opacity = isActive ? '1' : '0.4'; }
-        if (cwT) { cwT.value = (s.A && s.A.CW) || 0; cwT.disabled = !isActive; cwT.closest('td').style.opacity = isActive ? '1' : '0.4'; }
-        if (cwR) { cwR.value = (s.A && s.A.CW_D) || 0; cwR.disabled = !isActive; cwR.closest('td').style.opacity = isActive ? '1' : '0.4'; }
+        if (cwL) { if (document.activeElement !== cwL) cwL.value = (s.A && s.A.CW_L) || 0; cwL.disabled = !isActive; cwL.closest('td').style.opacity = isActive ? '1' : '0.4'; }
+        if (cwT) { if (document.activeElement !== cwT) cwT.value = (s.A && s.A.CW) || 0; cwT.disabled = !isActive; cwT.closest('td').style.opacity = isActive ? '1' : '0.4'; }
+        if (cwR) { if (document.activeElement !== cwR) cwR.value = (s.A && s.A.CW_D) || 0; cwR.disabled = !isActive; cwR.closest('td').style.opacity = isActive ? '1' : '0.4'; }
 
         const opObj = s.op || {};
         const auxMappings = [
