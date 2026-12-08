@@ -233,6 +233,12 @@
             const def = KHCM.createDefaultApproachData(app.id);
             if (d.activeOverride !== true && d.activeOverride !== false) d.activeOverride = null;
             d.geom = Object.assign({}, def.geom, d.geom);
+            if (!Array.isArray(d.geom.laneWidths) || d.geom.laneWidths.length < 7) {
+                d.geom.laneWidths = Array.from({ length: 7 }, (_, i) => {
+                    const v = d.geom.laneWidths && parseFloat(d.geom.laneWidths[i]);
+                    return (!Number.isNaN(v) && v > 0) ? Math.round(v * 10) / 10 : 3.0;
+                });
+            }
             d.geom.channelization = Object.assign({}, def.geom.channelization, d.geom.channelization);
             if (d.geom.channelization.uTurnAuxLength > 0 && d.geom.channelization.uTurnAuxEnabled === undefined) {
                 d.geom.channelization.uTurnAuxEnabled = true;
@@ -727,6 +733,41 @@
         KHCM.refreshReportOnly(jid);
     };
 
+    function sanitizeDecimalOneDigit(raw) {
+        let s = String(raw || '').replace(/,/g, '.').replace(/[^0-9.]/g, '');
+        const dotIdx = s.indexOf('.');
+        if (dotIdx !== -1) {
+            s = s.slice(0, dotIdx + 1) + s.slice(dotIdx + 1).replace(/\./g, '').slice(0, 1);
+        }
+        return s;
+    }
+
+    KHCM.sanitizeLaneWidthText = sanitizeDecimalOneDigit;
+
+    KHCM.onLaneWidthInput = function (el, dirId, idx) {
+        if (!el) return;
+        const sanitized = sanitizeDecimalOneDigit(el.value);
+        if (el.value !== sanitized) {
+            el.value = sanitized;
+        }
+        if (!sanitized || sanitized.endsWith('.')) return;
+        const parsed = parseFloat(sanitized);
+        if (!Number.isNaN(parsed) && parsed >= 1.0 && parsed <= 10.0) {
+            const rounded = Math.round(parsed * 10) / 10;
+            KHCM.updateArrayField(dirId, 'geom.laneWidths', idx, rounded);
+        }
+    };
+
+    KHCM.commitLaneWidthInput = function (el, dirId, idx) {
+        if (!el) return;
+        const sanitized = sanitizeDecimalOneDigit(el.value);
+        let val = parseFloat(sanitized);
+        if (Number.isNaN(val) || val <= 0) val = 3.0;
+        val = Math.max(1.5, Math.min(10.0, Math.round(val * 10) / 10));
+        el.value = val.toFixed(1);
+        KHCM.updateArrayField(dirId, 'geom.laneWidths', idx, val);
+    };
+
     KHCM.updateMovementBatch = function (dirId, changes) {
         const jid = KHCM.currentJid;
         if (!jid) return;
@@ -1038,6 +1079,13 @@
                 border-color: #38bdf8;
                 box-shadow: 0 0 5px rgba(56, 189, 248, 0.4);
             }
+            .khcm-unified-input:disabled {
+                opacity: 0.25;
+                background: #1e293b;
+                color: #64748b;
+                border-color: #334155;
+                cursor: not-allowed;
+            }
             .khcm-btn-compact {
                 height: 28px;
                 padding: 0 12px;
@@ -1244,14 +1292,27 @@
                 <td ${tdCls(dirId)}>
                     <div style="display:grid; grid-template-columns:repeat(7, 1fr); gap:1px; font-size:9.5px;">
                         ${[1, 2, 3, 4, 5, 6, 7].map(lane => `<div style="color:#888; font-weight:600;">${lane}</div>`).join('')}
-                        ${[0, 1, 2, 3, 4, 5, 6].map(idx => `
+                        ${[0, 1, 2, 3, 4, 5, 6].map(idx => {
+                            const rawW = geom.laneWidths[idx] !== undefined ? parseFloat(geom.laneWidths[idx]) : 3.0;
+                            const dispW = (!Number.isNaN(rawW) && rawW > 0 ? rawW : 3.0).toFixed(1);
+                            const isDisabled = (!active || idx >= geom.lanes);
+                            const tip = !active
+                                ? '비활성 접근로'
+                                : (idx >= geom.lanes
+                                    ? `차로 진행방향에서 ${idx + 1}차로를 선택하면 입력할 수 있습니다`
+                                    : `${idx + 1}차로 차로폭 (m, 소수 첫째자리까지 입력)`);
+                            return `
                             <div>
-                                <input type="number" step="0.1" class="khcm-unified-input" style="padding:1px 0; font-size:10px; width:100%; max-width:28px;" 
-                                    value="${geom.laneWidths[idx] !== undefined ? geom.laneWidths[idx] : 3.0}" 
-                                    ${(!active || idx >= geom.lanes) ? 'disabled' : ''} ${active && idx >= geom.lanes ? 'style="opacity:0.2;"' : ''}
-                                    onchange="KHCM.updateArrayField('${dirId}', 'geom.laneWidths', ${idx}, parseFloat(this.value))">
-                            </div>
-                        `).join('')}
+                                <input type="text" inputmode="decimal" class="khcm-unified-input khcm-lane-width-input"
+                                    data-dir="${dirId}" data-lane-idx="${idx}"
+                                    style="padding:1px 0; font-size:10px; width:100%; max-width:34px;"
+                                    value="${dispW}"
+                                    title="${tip}"
+                                    ${isDisabled ? 'disabled' : ''}
+                                    oninput="KHCM.onLaneWidthInput(this, '${dirId}', ${idx})"
+                                    onchange="KHCM.commitLaneWidthInput(this, '${dirId}', ${idx})">
+                            </div>`;
+                        }).join('')}
                     </div>
                 </td>
             `;
