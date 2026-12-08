@@ -116,6 +116,14 @@
         return KHCM.getActiveDirIds(targetJid).filter(id => KHCM.isApproachActive(targetJid, id, jData));
     };
 
+    KHCM.hasOptCrosswalkLength = function (legOpt) {
+        if (!legOpt) return false;
+        const A = legOpt.A || {};
+        const B = legOpt.B || {};
+        return (Number(A.CW || 0) + Number(A.CW_L || 0) + Number(A.CW_D || 0)
+            + Number(B.CW || 0) + Number(B.CW_L || 0) + Number(B.CW_D || 0)) > 0;
+    };
+
     // 기본 접근로 데이터 팩토리
     KHCM.createDefaultApproachData = function (dirId) {
         const isEastOrWest = (dirId === 'EB' || dirId === 'WB');
@@ -123,7 +131,7 @@
             activeOverride: null,     // null: 운영통계 활성 여부 연동, true/false: KHCM 전용 수동 활성/비활성 오버라이드
             geom: {
                 grade: 0.0,              // 접근경사 (%)
-                crosswalk: true,          // 횡단보도 (있음: true, 없음: false)
+                crosswalk: false,         // 횡단보도 (있음: true, 없음: false; 운영통계 횡단보도 길이 연동)
                 lanes: 3,                 // 차로수 (1~7)
                 laneWidths: [3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0], // 1~7차로 차로폭 (m)
                 // 1~7차로 진행방향 (유턴 u, 좌회전 l, 직진 t, 우회전 r)
@@ -607,13 +615,15 @@
                         }
                     }
                     if (legOpt.trafficIsland) appData.geom.channelization.hasIsland = true;
-                    if ((A.CW || 0) + (B.CW || 0) > 0) appData.geom.crosswalk = true;
+                    appData.geom.crosswalk = KHCM.hasOptCrosswalkLength(legOpt);
                 }
 
                 const lop = legOpt.op || {};
                 if (lop.leftUnprot || lop.leftPplt) appData.signal.safetySigns.unprotectedLeft = true;
                 if (lop.rightSig) appData.signal.rightSignal = true;
                 if (lop.uTurnSig) appData.signal.uTurnAllowed = true;
+            } else if (legOpt && !preserveGeometry) {
+                appData.geom.crosswalk = KHCM.hasOptCrosswalkLength(legOpt);
             }
         });
 
@@ -1121,7 +1131,8 @@
     /**
      * 운영통계 공통 상단 액션 바 렌더러
      */
-    KHCM.renderCommonActionBar = function (jid) {
+    KHCM.renderCommonActionBar = function (jid, options = {}) {
+        const showCloudSave = options.showCloudSave !== false;
         const data = KHCM.getJunctionData(jid);
         const activePreset = (data && data._meta && data._meta.activePreset) ? data._meta.activePreset : '';
         const presets = (typeof window.KHCM_PRESETS === 'object') ? Object.values(window.KHCM_PRESETS) : [];
@@ -1141,9 +1152,9 @@
                         ${presetOptions}
                     </select>
                 </div>
-                <button class="btn-neon magenta" style="height:32px; padding:0 20px; font-weight:bold; cursor:pointer;" onclick="if(typeof updateActiveJunctionToDB==='function') updateActiveJunctionToDB();">
+                ${showCloudSave ? `<button class="btn-neon magenta" style="height:32px; padding:0 20px; font-weight:bold; cursor:pointer;" onclick="if(typeof updateActiveJunctionToDB==='function') updateActiveJunctionToDB();">
                     ☁️ 클라우드 저장
-                </button>
+                </button>` : ''}
             </div>
         `;
     };
@@ -1198,7 +1209,7 @@
     function renderExpandedToggleBadge(dirIds) {
         const expanded = Array.isArray(dirIds) && dirIds.length > 4;
         return `<button type="button" class="khcm-expand-sync-btn" onclick="if(typeof toggleStatsExpand==='function') toggleStatsExpand()"
-            style="background:rgba(56,189,248,0.12); color:#38bdf8; border:1px solid rgba(56,189,248,0.35); border-radius:4px; padding:2px 8px; font-size:10.5px; cursor:pointer; font-weight:600;">
+            style="height:24px; background:rgba(56,189,248,0.12); color:#38bdf8; border:1px solid rgba(56,189,248,0.35); border-radius:4px; padding:2px 8px; font-size:10.5px; cursor:pointer; font-weight:600;">
             ${expanded ? '➖ 4지 기본 보기' : '➕ 8지 확장 (대각)'}
         </button>`;
     }
@@ -1709,11 +1720,14 @@
      */
     KHCM.renderRoadPageHtml = function (data, analysis, dirIds) {
         return `
-            ${KHCM.renderCommonActionBar(KHCM.currentJid)}
+            ${KHCM.renderCommonActionBar(KHCM.currentJid, { showCloudSave: false })}
             <div class="sigma-panel">
                 <div class="card-title" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                     <span>🛣️ 접근로 도로조건 (기하구조 / 차로폭 / 진행방향 / 도류화시설)</span>
-                    ${renderExpandedToggleBadge(dirIds)}
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <button type="button" class="btn-neon magenta" style="height:24px; padding:0 12px; font-size:10.5px; font-weight:700; cursor:pointer;" onclick="if(typeof updateActiveJunctionToDB==='function') updateActiveJunctionToDB();">☁️ 클라우드 저장</button>
+                        ${renderExpandedToggleBadge(dirIds)}
+                    </div>
                 </div>
                 <div class="foldable-content">
                     <div class="khcm-table-scroll custom-scroll">
@@ -2176,7 +2190,20 @@
             });
         }
 
-        // 3. 도로조건, 교통조건, 신호조건 3개 컨테이너에 각각 선제적 렌더링
+        // 3. 운영통계 횡단보도 길이 -> 도로조건 횡단보도 유무 동기화 (프리셋 제외)
+        const jObj = (typeof STATE !== 'undefined' && STATE.junctions && jid) ? STATE.junctions[jid] : null;
+        const mData = KHCM.getJunctionData(jid);
+        if (mData && jObj && jObj.optimizerState && !(mData._meta && mData._meta.activePreset)) {
+            KHCM.APPROACHES.forEach(app => {
+                const legOpt = jObj.optimizerState[app.optId];
+                if (mData[app.id] && mData[app.id].geom && legOpt) {
+                    mData[app.id].geom.crosswalk = KHCM.hasOptCrosswalkLength(legOpt);
+                }
+            });
+            KHCM.saveJunctionData(jid);
+        }
+
+        // 4. 도로조건, 교통조건, 신호조건 3개 컨테이너에 각각 선제적 렌더링
         KHCM.renderTab('khcm-road', jid);
         KHCM.renderTab('khcm-traffic', jid);
         KHCM.renderTab('khcm-signal', jid);

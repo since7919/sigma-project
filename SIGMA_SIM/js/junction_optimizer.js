@@ -1772,9 +1772,12 @@ function syncOptDirToKhcm(dir) {
     appGeom.lanes = Math.max(1, activeMovs.length);
     appGeom.movements = Array.from({ length: 7 }, (_, i) => activeMovs[i] || { u: false, l: false, t: false, r: false });
     appGeom.channelization = { ...appGeom.channelization, ...lm.channelization };
-    if ((opt_state[dir].A.CW || 0) + (opt_state[dir].B.CW || 0) > 0) {
-        appGeom.crosswalk = true;
-    }
+    const optDir = opt_state[dir];
+    const hasCwLen = (typeof window.KHCM !== 'undefined' && typeof window.KHCM.hasOptCrosswalkLength === 'function')
+        ? window.KHCM.hasOptCrosswalkLength(optDir)
+        : ((Number(optDir.A?.CW || 0) + Number(optDir.A?.CW_L || 0) + Number(optDir.A?.CW_D || 0)
+          + Number(optDir.B?.CW || 0) + Number(optDir.B?.CW_L || 0) + Number(optDir.B?.CW_D || 0)) > 0);
+    appGeom.crosswalk = hasCwLen;
 
     window.KHCM.saveJunctionData(jid);
     const roadTabEl = document.getElementById('overlay-tab-khcm-road');
@@ -1809,10 +1812,17 @@ window.syncKhcmApproachToOptimizer = function(khcmDirId, appData) {
     };
 
     if (typeof g.crosswalk === 'boolean') {
+        const hasCwLen = (typeof window.KHCM !== 'undefined' && typeof window.KHCM.hasOptCrosswalkLength === 'function')
+            ? window.KHCM.hasOptCrosswalkLength(opt_state[optDir])
+            : ((Number(opt_state[optDir].A?.CW || 0) + Number(opt_state[optDir].A?.CW_L || 0) + Number(opt_state[optDir].A?.CW_D || 0)) > 0);
         if (!g.crosswalk) {
             opt_state[optDir].A.CW = 0;
+            opt_state[optDir].A.CW_L = 0;
+            opt_state[optDir].A.CW_D = 0;
             opt_state[optDir].B.CW = 0;
-        } else if ((opt_state[optDir].A.CW || 0) + (opt_state[optDir].B.CW || 0) === 0) {
+            opt_state[optDir].B.CW_L = 0;
+            opt_state[optDir].B.CW_D = 0;
+        } else if (!hasCwLen) {
             opt_state[optDir].A.CW = 10;
         }
     }
@@ -2012,7 +2022,8 @@ window.applyCwLengthToDir = function(dir, type) {
     const input = document.getElementById(`preset-cw-${type.toLowerCase()}-${dir}`);
     if (!input) return;
     
-    const val = parseInt(input.value);
+    const rawTrim = String(input.value || '').trim();
+    const val = rawTrim === '' ? 0 : parseInt(rawTrim, 10);
     if (!isNaN(val) && val >= 0) {
         if (type === 'L') opt_state[dir].A.CW_L = val;
         else if (type === 'T') opt_state[dir].A.CW = val;
@@ -2093,7 +2104,8 @@ window.applySpdToDir = function(dir) {
     const input = document.getElementById(`preset-spd-${dir}`);
     if (!input) return;
     
-    const val = parseInt(input.value);
+    const rawTrim = String(input.value || '').trim();
+    const val = rawTrim === '' ? 0 : parseInt(rawTrim, 10);
     if (!isNaN(val) && val >= 0) {
         opt_state[dir].A.SPD = val;
         opt_state[dir].B.SPD = val;
