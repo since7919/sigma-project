@@ -638,7 +638,7 @@ function exportSingleJunctionCSV(jid) {
     // 1. 교차로 마스터 정보 (1줄, 헤더 제외)
     const interRow = [
         j.id || "", 
-        j.region || (j.id.startsWith("L02-") ? "L02" : "L01"),
+        j.region || (j.id && j.id.includes("-") ? j.id.split("-")[0] : "L01"),
         j.name || "Node", 
         (typeof j.lat === 'number' ? j.lat.toFixed(9) : "0"), 
         (typeof j.lng === 'number' ? j.lng.toFixed(9) : "0"), 
@@ -715,6 +715,9 @@ async function updateActiveJunctionToDB() {
 
     showLoading(`교차로 [${jName}] DB 저장 중...`);
     try {
+        if (typeof saveOptToActiveJunction === 'function' && STATE.activeJid === jid) {
+            saveOptToActiveJunction();
+        }
         const payload = exportSingleJunctionCSV(jid);
         if (!payload) {
             throw new Error("CSV 데이터 추출에 실패했습니다.");
@@ -743,6 +746,21 @@ async function updateActiveJunctionToDB() {
         }
 
         const resData = await response.json().catch(() => ({}));
+        if ('caches' in window) {
+            try {
+                const regionPrefix = (jid && jid.includes('-')) ? jid.split('-')[0] : 'L01';
+                const cache = await caches.open('sigma-data-cache');
+                const keys = await cache.keys();
+                for (const req of keys) {
+                    if (req.url.includes(`/api/sim/data?file=db_${regionPrefix}_`)) {
+                        await cache.delete(req);
+                    }
+                }
+            } catch (ce) {}
+        }
+        if (window.SigmaIDB && STATE.junctions[jid]) {
+            window.SigmaIDB.saveJunctions({ [jid]: STATE.junctions[jid] }).catch(() => {});
+        }
         hideLoading();
         if (Array.isArray(resData.warnings) && resData.warnings.length > 0) {
             alert(`교차로 [${jName}]의 기본·현시 설정이 DB에 반영되었습니다.\n\n[주의]\n${resData.warnings.join('\n')}`);

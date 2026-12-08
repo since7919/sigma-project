@@ -917,12 +917,13 @@ const STATS_CSV_HEADERS = [
 
 let _statsFileName = 'sigma_stats.csv';
 
+const STATS_TYPE_KEYS = ['C','U','LU','L','LT','T','TR','R','R_D','CW','CW_D','SPD','CW_L'];
+
 function _serializeLaneCell(dirState) {
     if (!dirState) return '';
     const act = dirState.active ? 1 : 0;
-    const typeKeys = ['C','U','LU','L','LT','T','TR','R','R_D','CW','CW_D','SPD'];
-    const aVals = typeKeys.map(k => (dirState.A ? (dirState.A[k] ?? 0) : 0)).join(',');
-    const bVals = typeKeys.map(k => (dirState.B ? (dirState.B[k] ?? 0) : 0)).join(',');
+    const aVals = STATS_TYPE_KEYS.map(k => (dirState.A ? (dirState.A[k] ?? 0) : 0)).join(',');
+    const bVals = STATS_TYPE_KEYS.map(k => (dirState.B ? (dirState.B[k] ?? 0) : 0)).join(',');
     let mBlock = '';
     const lm = dirState.laneMatrix;
     if (lm && Array.isArray(lm.movements)) {
@@ -943,10 +944,10 @@ function _serializeLaneCell(dirState) {
     if (dirState.op && (dirState.op.pedPushBtn || (dirState.op.act && dirState.op.act.ped && dirState.op.act.ped.sType > 0 && dirState.op.act.ped.sType !== 'none'))) {
         pBlock = '|P:1';
     }
-    return `act:${act}|A:${aVals}|B:${bVals}${mBlock}${pBlock}`;
+    const zBlock = dirState.adjacent ? '|Z:1' : '';
+    return `act:${act}|A:${aVals}|B:${bVals}${mBlock}${pBlock}${zBlock}`;
 }
 
-const STATS_TYPE_KEYS = ['C','U','LU','L','LT','T','TR','R','R_D','CW','CW_D','SPD'];
 function _deserializeLaneCell(cellVal) {
     if (!cellVal) return null;
     const parts = cellVal.split('|');
@@ -995,7 +996,9 @@ function _deserializeLaneCell(cellVal) {
     }
     const pPart = parts.find(p => p.startsWith('P:'));
     const pedPushBtn = pPart ? (pPart.substring(2) === '1') : false;
-    return { active: act, A: parseBlock('A'), B: parseBlock('B'), laneMatrix, pedPushBtn };
+    const zPart = parts.find(p => p.startsWith('Z:'));
+    const adjacent = zPart ? (zPart.substring(2) === '1') : false;
+    return { active: act, A: parseBlock('A'), B: parseBlock('B'), laneMatrix, pedPushBtn, adjacent };
 }
 
 function _junctionsToStatsRows() {
@@ -1102,27 +1105,25 @@ function _loadStatsCsv(csvText) {
                 if (parsed.laneMatrix) {
                     j.optimizerState[dir].laneMatrix = parsed.laneMatrix;
                 }
-                if (parsed.pedPushBtn) {
-                    if (!j.optimizerState[dir].op) j.optimizerState[dir].op = {};
-                    j.optimizerState[dir].op.pedPushBtn = true;
-                }
+                if (!j.optimizerState[dir].op) j.optimizerState[dir].op = {};
+                j.optimizerState[dir].op.pedPushBtn = !!parsed.pedPushBtn;
+                j.optimizerState[dir].adjacent = !!parsed.adjacent;
             }
         }
 
         for (let b = 0; b < boolIndices.length; b++) {
             const { mapping, idx } = boolIndices[b];
-            const cellVal = vals[idx];
-            if (!cellVal) continue;
-            
-            const activeDirs = cellVal.split(';');
+            if (idx === -1) continue;
+            const cellVal = vals[idx] || '';
+            const activeDirs = cellVal ? cellVal.split(';') : [];
             const dirMap = {};
             for (let k = 0; k < activeDirs.length; k++) {
-                dirMap[activeDirs[k]] = true;
+                if (activeDirs[k]) dirMap[activeDirs[k]] = true;
             }
             for (let d = 0; d < STATS_DIRS.length; d++) {
                 const dir = STATS_DIRS[d];
                 if (!j.optimizerState[dir]) j.optimizerState[dir] = {};
-                const hasDir = dirMap[dir] || false;
+                const hasDir = !!dirMap[dir];
                 if (mapping.path === 'top') {
                     j.optimizerState[dir][mapping.key] = hasDir;
                 } else {
@@ -1134,6 +1135,10 @@ function _loadStatsCsv(csvText) {
     }
     if (typeof loadOptStateFromJunction === 'function' && typeof STATE !== 'undefined' && STATE.activeJid && STATE.junctions && STATE.junctions[STATE.activeJid]) {
         loadOptStateFromJunction(STATE.junctions[STATE.activeJid]);
+        const detailModal = document.getElementById('detail-modal');
+        if (detailModal && detailModal.style.display !== 'none' && typeof KHCM !== 'undefined' && typeof KHCM.mountToOverlay === 'function') {
+            KHCM.mountToOverlay(STATE.activeJid);
+        }
     }
 }
 

@@ -1026,11 +1026,11 @@ function loadOptStateFromJunction(j) {
         });
 
         // 요약 정보 로드
-        if (j.optimizerState.summary) {
-            opt_junctionState = { ...opt_junctionState, ...j.optimizerState.summary };
-        }
-        // 제어기 정보는 교차로 기본 정보와 동기화
-        opt_junctionState.controller = j.controller || '';
+        opt_junctionState = {
+            flash: [], emgFireSt: false, emgFireTr: false, etcOper: false, etcSpare1: false,
+            controller: j.controller || '',
+            ...(j.optimizerState.summary || {})
+        };
     } else {
         opt_state = defaults;
         opt_junctionState = { flash: [], emgFireSt: false, emgFireTr: false, etcOper: false, etcSpare1: false, controller: '' };

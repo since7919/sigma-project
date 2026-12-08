@@ -761,17 +761,19 @@ app.get('/api/sim/db-version', async (req, res) => {
     let debugInfo = null;
     let errorInfo = null;
     try {
-      const [jRes, mRes, tRes] = await Promise.all([
+      const [jRes, mRes, tRes, sRes] = await Promise.all([
         supabase.from('junctions').select('updated_at').order('updated_at', { ascending: false }).limit(1),
         supabase.from('signal_maps').select('updated_at').order('updated_at', { ascending: false }).limit(1),
-        supabase.from('tod_plans').select('updated_at').order('updated_at', { ascending: false }).limit(1)
+        supabase.from('tod_plans').select('updated_at').order('updated_at', { ascending: false }).limit(1),
+        supabase.from('intersection_stats').select('updated_at').order('updated_at', { ascending: false }).limit(1)
       ]);
       const dates = [
         jRes.data?.[0]?.updated_at,
         mRes.data?.[0]?.updated_at,
-        tRes.data?.[0]?.updated_at
+        tRes.data?.[0]?.updated_at,
+        sRes.data?.[0]?.updated_at
       ].filter(d => d).map(d => new Date(d).getTime());
-      debugInfo = { j: jRes, m: mRes, t: tRes };
+      debugInfo = { j: jRes, m: mRes, t: tRes, s: sRes };
       
       if (dates.length > 0) {
         global.SIGMA_DB_VERSION = Math.max(...dates) + "_v5";
@@ -795,60 +797,104 @@ app.get('/api/sim/db-version', async (req, res) => {
 // 1-3. 시뮬레이터용 데이터 반환 API (RDB 테이블 실시간 쿼리 및 CSV 동적 변환 서빙)
 
 
+const STATS_CSV_HEADERS = [
+  'ID', 'Seq', 'PlanType',
+  'FlashGreen', 'FlashAll', 'FlashTimed', 'EmgFireSt', 'EmgFireTr', 'EtcOper', 'EtcSpare1',
+  'lane_N', 'lane_E', 'lane_S', 'lane_W', 'lane_NE', 'lane_SE', 'lane_SW', 'lane_NW',
+  'ZoneChild', 'ZoneOld', 'ZoneDis', 'cwDiag', 'cwTwo', 'cwIsland',
+  'ResRed', 'ResGreen', 'AuxLeft', 'AuxRight', 'FloorSignal',
+  'leftProt', 'leftPerm', 'leftPplt', 'leftPdlt', 'leftST', 'Leadlag', 'UtSig', 'rightSig', 'channelSig',
+  'PedEarly', 'pedLpi', 'pedSpd07', 'PedExtend', 'pedMulti', 'PedSync', 'PedAutoExtend', 'pedLag'
+];
+
+const csvHeaderToStatsDbCol = (h) => {
+  if (String(h).toUpperCase() === 'ID') return 'id';
+  return String(h).replace(/^([A-Z])/, m => m.toLowerCase()).replace(/([A-Z])/g, m => '_' + m.toLowerCase());
+};
+
+const escapeCsvCell = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+const STATS_DB_COLUMNS = STATS_CSV_HEADERS.map(csvHeaderToStatsDbCol);
+const dbStatsRowToCsvLine = (r) => STATS_DB_COLUMNS.map(col => escapeCsvCell(r[col] ?? '')).join(',');
+
+const stripCsvRowsByJid = (lines, jid) => {
+  const target = String(jid);
+  return lines.filter(l => {
+    const trimmed = l.replace(/^\ufeff/, '').trim();
+    if (!trimmed) return false;
+    const firstCol = trimmed.split(',')[0].trim().replace(/^"|"$/g, '');
+    return firstCol !== target;
+  });
+};
+
 const patchLocalCsvCache = async (updates) => {
     try {
         const scratchDir = path.join(__dirname, 'scratch');
-        if (!fs.existsSync(scratchDir)) return false;
-        
         let patchedAny = false;
-        const filesToPatch = ['db_L01_intersections.csv', 'db_L01_signal_maps.csv', 'db_L01_tod_plans.csv', 'db_L01_stats.csv'];
-        
-        for (const file of filesToPatch) {
-            const cacheFilePath = path.join(scratchDir, 'cache_' + file);
-            if (!fs.existsSync(cacheFilePath)) continue;
-            
-            let lines = fs.readFileSync(cacheFilePath, 'utf8').split(/\r?\n/);
-            
+        const patchedFiles = [];
+
+        if (fs.existsSync(scratchDir)) {
+            const updatesByRegion = new Map();
             for (const update of updates) {
-                const { jid, interCsvLine, mapCsvLines, todCsvLines, statsCsvLines } = update;
-                if (file === 'db_L01_intersections.csv' && interCsvLine) {
-                    lines = lines.filter(l => !l.startsWith(jid + ','));
-                    lines.push(interCsvLine);
-                } else if (file === 'db_L01_signal_maps.csv' && mapCsvLines) {
-                    lines = lines.filter(l => !l.startsWith(jid + ','));
-                    mapCsvLines.split(/\r?\n/).filter(l => l.trim()).forEach(l => lines.push(l));
-                } else if (file === 'db_L01_tod_plans.csv' && todCsvLines) {
-                    lines = lines.filter(l => !l.startsWith(jid + ','));
-                    todCsvLines.split(/\r?\n/).filter(l => l.trim()).forEach(l => lines.push(l));
-                } else if (file === 'db_L01_stats.csv' && statsCsvLines) {
-                    lines = lines.filter(l => !l.startsWith(jid + ','));
-                    const statLines = statsCsvLines.split(/\r?\n/).filter(l => l.trim());
-                    if (statLines.length > 1) {
-                        for (let i = 1; i < statLines.length; i++) {
-                            lines.push(statLines[i]);
-                        }
-                    }
-                }
+                const m = String(update.jid || '').match(/^([A-Za-z0-9]+)-/);
+                const regionCode = m ? m[1] : 'L01';
+                if (!updatesByRegion.has(regionCode)) updatesByRegion.set(regionCode, []);
+                updatesByRegion.get(regionCode).push(update);
             }
-            fs.writeFileSync(cacheFilePath, lines.join('\n'));
-            patchedAny = true;
-        }
-        
-        if (patchedAny) {
-            global.SIGMA_DB_VERSION = Date.now() + '_v3';
-            // 백그라운드에서 순차적으로 CDN 업로드 진행 (메모리 OOM 방지)
-            (async () => {
+
+            for (const [regionCode, regionUpdates] of updatesByRegion.entries()) {
+                const filesToPatch = [
+                    `db_${regionCode}_intersections.csv`,
+                    `db_${regionCode}_signal_maps.csv`,
+                    `db_${regionCode}_tod_plans.csv`,
+                    `db_${regionCode}_stats.csv`
+                ];
+
                 for (const file of filesToPatch) {
                     const cacheFilePath = path.join(scratchDir, 'cache_' + file);
+                    if (!fs.existsSync(cacheFilePath)) continue;
+
+                    let lines = fs.readFileSync(cacheFilePath, 'utf8').split(/\r?\n/);
+
+                    for (const update of regionUpdates) {
+                        const { jid, interCsvLine, mapCsvLines, todCsvLines, statsCsvLines } = update;
+                        if (file === `db_${regionCode}_intersections.csv` && interCsvLine) {
+                            lines = stripCsvRowsByJid(lines, jid);
+                            lines.push(interCsvLine);
+                        } else if (file === `db_${regionCode}_signal_maps.csv` && mapCsvLines) {
+                            lines = stripCsvRowsByJid(lines, jid);
+                            mapCsvLines.split(/\r?\n/).filter(l => l.trim()).forEach(l => lines.push(l));
+                        } else if (file === `db_${regionCode}_tod_plans.csv` && todCsvLines) {
+                            lines = stripCsvRowsByJid(lines, jid);
+                            todCsvLines.split(/\r?\n/).filter(l => l.trim()).forEach(l => lines.push(l));
+                        } else if (file === `db_${regionCode}_stats.csv` && statsCsvLines) {
+                            lines = stripCsvRowsByJid(lines, jid);
+                            const statLines = statsCsvLines.split(/\r?\n/).filter(l => l.trim());
+                            for (let i = 1; i < statLines.length; i++) {
+                                lines.push(statLines[i]);
+                            }
+                        }
+                    }
+                    fs.writeFileSync(cacheFilePath, lines.join('\n'));
+                    patchedAny = true;
+                    patchedFiles.push({ file, cacheFilePath });
+                }
+            }
+        }
+
+        global.SIGMA_DB_VERSION = Date.now() + '_v5';
+        if (patchedAny) {
+            (async () => {
+                for (const { file, cacheFilePath } of patchedFiles) {
                     if (fs.existsSync(cacheFilePath)) {
                         await uploadToCDN(cacheFilePath, `cache_${file}_latest.csv`).catch(console.error);
                     }
                 }
             })();
             console.log('[Cache] Successfully patched CSV cache and updated SIGMA_DB_VERSION to', global.SIGMA_DB_VERSION);
-            return true;
+        } else {
+            console.log('[Cache] Bumped SIGMA_DB_VERSION after DB update:', global.SIGMA_DB_VERSION);
         }
-        return false;
+        return true;
     } catch(e) {
         console.error('[Cache] Error patching cache:', e);
         return false;
@@ -1364,6 +1410,79 @@ app.get('/api/sim/data', async (req, res) => {
           });
           generationLocks[file] = false;
           return res.end();
+        }
+
+        // E. 운영통계(intersection_stats RDB + 기존 정적 CSV 베이스라인 병합 서빙)
+        if (type === 'stats') {
+          const rowMap = new Map();
+
+          const { data: baseCsvRow, error: baseCsvErr } = await supabase
+            .from('sim_csv_storage')
+            .select('file_content')
+            .eq('file_name', file)
+            .maybeSingle();
+
+          if (!baseCsvErr && baseCsvRow && baseCsvRow.file_content) {
+            const baseLines = baseCsvRow.file_content.replace(/^\ufeff/, '').split(/\r?\n/).filter(l => l.trim().length > 0);
+            if (baseLines.length > 1) {
+              const baseHeaders = parseCsvRow(baseLines[0]);
+              const headerIdxMap = STATS_CSV_HEADERS.map(h => baseHeaders.indexOf(h));
+              const idColIdx = baseHeaders.indexOf('ID');
+              if (idColIdx !== -1) {
+                for (let i = 1; i < baseLines.length; i++) {
+                  const cols = parseCsvRow(baseLines[i]);
+                  const rowJid = cols[idColIdx];
+                  if (!rowJid) continue;
+                  const normalizedLine = headerIdxMap.map(idx => escapeCsvCell(idx !== -1 ? (cols[idx] ?? '') : '')).join(',');
+                  rowMap.set(String(rowJid), normalizedLine);
+                }
+              }
+            }
+          }
+
+          let lastId = '';
+          while (true) {
+            let query = supabase
+              .from('intersection_stats')
+              .select('*')
+              .like('id', `${regionCode}-%`)
+              .order('id')
+              .limit(1000);
+            if (lastId) query = query.gt('id', lastId);
+
+            const { data: rdbRows, error: rdbErr } = await query;
+            if (rdbErr) {
+              console.warn(`[API/data] intersection_stats query warning for ${regionCode}:`, rdbErr.message);
+              break;
+            }
+            if (!rdbRows || rdbRows.length === 0) break;
+            rdbRows.forEach(r => {
+              if (r && r.id) rowMap.set(String(r.id), dbStatsRowToCsvLine(r));
+            });
+            lastId = rdbRows[rdbRows.length - 1].id;
+            if (rdbRows.length < 1000) break;
+          }
+
+          if (rowMap.size === 0) {
+            try { if (fs.existsSync(cacheFilePath)) fs.unlinkSync(cacheFilePath); } catch(e) {}
+            generationLocks[file] = false;
+            return res.status(404).json({ error: `통계 데이터를 찾을 수 없습니다: ${file}` });
+          }
+
+          const headerStr = '\ufeff' + STATS_CSV_HEADERS.map(escapeCsvCell).join(',') + '\n';
+          const fullCsv = headerStr + Array.from(rowMap.values()).join('\n') + '\n';
+          try {
+            fs.writeFileSync(cacheFilePath, fullCsv, 'utf8');
+            if (global.SIGMA_DB_VERSION) {
+              uploadToCDN(cacheFilePath, `cache_${file}_latest.csv`);
+            }
+          } catch (cwErr) {
+            console.warn('[API/data] stats cache write warning:', cwErr.message);
+          }
+
+          res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+          generationLocks[file] = false;
+          return res.send(fullCsv);
         }
       }
     }
@@ -2237,10 +2356,7 @@ app.post('/api/sim/update-junction', async (req, res) => {
         const payload = [];
         const lines = statsCsvLines.split(/\r?\n/).filter(l => l.trim().length > 0);
         if (lines.length > 1) {
-          const headers = parseCsvRow(lines[0]).map(h => {
-            if (h.toUpperCase() === 'ID') return 'id';
-            return h.replace(/^([A-Z])/, m => m.toLowerCase()).replace(/([A-Z])/g, m => '_' + m.toLowerCase());
-          });
+          const headers = parseCsvRow(lines[0]).map(csvHeaderToStatsDbCol);
           const now = new Date().toISOString();
           for (let i = 1; i < lines.length; i++) {
             const cols = parseCsvRow(lines[i]);
@@ -2302,7 +2418,9 @@ app.post('/api/sim/update-junction', async (req, res) => {
           global.SIGMA_DB_VERSION = null;
       }
 
-      return warnings.length > 0 ? { success: true, warnings } : { success: true };
+      return warnings.length > 0
+        ? { success: true, warnings, dbVersion: global.SIGMA_DB_VERSION }
+        : { success: true, dbVersion: global.SIGMA_DB_VERSION };
     });
 
     res.json(result);
@@ -2761,10 +2879,7 @@ app.post('/api/sim/batch-update-stats', async (req, res) => {
       const lines = statsCsvLines.split(/\r?\n/).filter(l => l.trim().length > 0);
       if (lines.length === 0) return { success: true, count: 0 };
       
-      const headers = parseCsvRow(lines[0]).map(h => {
-        if (h.toUpperCase() === 'ID') return 'id';
-        return h.replace(/^([A-Z])/, m => m.toLowerCase()).replace(/([A-Z])/g, m => '_' + m.toLowerCase());
-      });
+      const headers = parseCsvRow(lines[0]).map(csvHeaderToStatsDbCol);
       
       const now = new Date().toISOString();
 
@@ -2813,10 +2928,7 @@ app.post('/api/sim/batch-update-yearbook', async (req, res) => {
       const lines = yearbookCsvLines.split(/\r?\n/).filter(l => l.trim().length > 0);
       if (lines.length === 0) return { success: true, count: 0 };
       
-      const headers = parseCsvRow(lines[0]).map(h => {
-        if (h.toUpperCase() === 'ID') return 'id';
-        return h.replace(/^([A-Z])/, m => m.toLowerCase()).replace(/([A-Z])/g, m => '_' + m.toLowerCase());
-      });
+      const headers = parseCsvRow(lines[0]).map(csvHeaderToStatsDbCol);
       
       const now = new Date().toISOString();
 
