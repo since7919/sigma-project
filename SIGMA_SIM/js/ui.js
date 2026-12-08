@@ -1249,6 +1249,7 @@ window.importActiveJunctionUTIC = async function() {
         if (typeof renderWeeklyPlanTable === 'function') renderWeeklyPlanTable();
         if (typeof renderTodPlanInfoTable === 'function') renderTodPlanInfoTable();
         if (typeof renderSummaryTable === 'function') renderSummaryTable();
+        if (typeof updateJunctionDayUI === 'function') updateJunctionDayUI();
         if (typeof updateActiveJunctionDisplay === 'function') updateActiveJunctionDisplay();
         if (typeof renderOverlayPlanInfo === 'function') renderOverlayPlanInfo(j.id);
         if (typeof updateOverlayPhaseDiagram === 'function') updateOverlayPhaseDiagram(j.id);

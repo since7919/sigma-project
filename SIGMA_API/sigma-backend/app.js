@@ -761,19 +761,17 @@ app.get('/api/sim/db-version', async (req, res) => {
     let debugInfo = null;
     let errorInfo = null;
     try {
-      const [jRes, mRes, tRes, sRes] = await Promise.all([
+      const [jRes, sRes, metaRes] = await Promise.all([
         supabase.from('junctions').select('updated_at').order('updated_at', { ascending: false }).limit(1),
-        supabase.from('signal_maps').select('updated_at').order('updated_at', { ascending: false }).limit(1),
-        supabase.from('tod_plans').select('updated_at').order('updated_at', { ascending: false }).limit(1),
-        supabase.from('intersection_stats').select('updated_at').order('updated_at', { ascending: false }).limit(1)
+        supabase.from('intersection_stats').select('updated_at').order('updated_at', { ascending: false }).limit(1),
+        supabase.from('sim_csv_storage').select('updated_at').eq('file_name', '_db_meta_version.json').maybeSingle()
       ]);
       const dates = [
         jRes.data?.[0]?.updated_at,
-        mRes.data?.[0]?.updated_at,
-        tRes.data?.[0]?.updated_at,
-        sRes.data?.[0]?.updated_at
+        sRes.data?.[0]?.updated_at,
+        metaRes.data?.updated_at
       ].filter(d => d).map(d => new Date(d).getTime());
-      debugInfo = { j: jRes, m: mRes, t: tRes, s: sRes };
+      debugInfo = { j: jRes, s: sRes, meta: metaRes };
       
       if (dates.length > 0) {
         global.SIGMA_DB_VERSION = Math.max(...dates) + "_v5";
@@ -882,6 +880,16 @@ const patchLocalCsvCache = async (updates) => {
         }
 
         global.SIGMA_DB_VERSION = Date.now() + '_v5';
+        try {
+            const metaNow = new Date().toISOString();
+            await supabase.from('sim_csv_storage').upsert({
+                file_name: '_db_meta_version.json',
+                file_content: JSON.stringify({ updatedAt: metaNow, version: global.SIGMA_DB_VERSION }),
+                updated_at: metaNow
+            }, { onConflict: 'file_name' });
+        } catch (metaErr) {
+            console.warn('[Cache] _db_meta_version upsert warning:', metaErr.message);
+        }
         if (patchedAny) {
             (async () => {
                 for (const { file, cacheFilePath } of patchedFiles) {
@@ -1207,9 +1215,9 @@ app.get('/api/sim/data', async (req, res) => {
                             s = s.slice(1, -1);
                         }
                     }
-                    return s.replace(/,/g, ';').replace(/\s+/g, '');
+                    return s.replace(/,/g, ';').replace(/\s+/g, '').replace(/\bNaN\b/g, '0');
                 }
-                return String(val);
+                return String(val) === 'NaN' ? '0' : String(val);
             };
 
             let chunk = "";
@@ -2141,7 +2149,7 @@ app.post('/api/sim/update-junction', async (req, res) => {
   try {
     const result = await enqueueDBWrite(async () => {
       const region = jid.split('-')[0];
-      const targetRegion = (region === 'L01' || region === 'L02') ? region : 'L01';
+      const targetRegion = region || 'L01';
 
       // 1) junctions 교차로 마스터 정보 업데이트
       if (interCsvLine !== undefined && interCsvLine.trim()) {

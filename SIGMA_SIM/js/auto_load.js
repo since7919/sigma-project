@@ -241,6 +241,24 @@ async function autoLoadFiles() {
             ]);
 
             if (window.SIGMA_LOAD_SESSION_ID !== currentSessionId) return;
+            const refreshActiveJunctionAfterBgSync = () => {
+                if (typeof STATE === 'undefined' || !STATE.activeJid || !STATE.junctions || !STATE.junctions[STATE.activeJid]) return;
+                const activeJid = STATE.activeJid;
+                if (typeof renderRingTables === 'function') renderRingTables();
+                if (typeof renderSignalMapTab === 'function') renderSignalMapTab();
+                if (typeof renderWeeklyPlanTable === 'function') renderWeeklyPlanTable();
+                if (typeof renderTodPlanInfoTable === 'function') renderTodPlanInfoTable();
+                if (typeof renderSummaryTable === 'function') renderSummaryTable();
+                if (typeof updateJunctionDayUI === 'function') updateJunctionDayUI();
+                if (typeof drawJunction === 'function') drawJunction(activeJid);
+                const detailModal = document.getElementById('detail-modal');
+                if (detailModal && detailModal.style.display !== 'none') {
+                    if (typeof renderOverlayPlanInfo === 'function') renderOverlayPlanInfo(activeJid);
+                    if (typeof updateOverlayPhaseDiagram === 'function') updateOverlayPhaseDiagram(activeJid);
+                    if (typeof KHCM !== 'undefined' && typeof KHCM.mountToOverlay === 'function') KHCM.mountToOverlay(activeJid);
+                }
+            };
+
             // 3) 대용량 신호맵 및 TOD 운영계획 백그라운드 스트리밍
             await fetchAndProcess(`/api/sim/data?file=db_${regionCode}_signal_maps.csv`, 'maps', typeof processSignalMapCSV === 'function' ? processSignalMapCSV : null, '신호맵데이터', false, 1, true);
             if (window.SIGMA_LOAD_SESSION_ID !== currentSessionId) return;
@@ -249,6 +267,7 @@ async function autoLoadFiles() {
                 window.SIGMA_LOADING_STATUS.message = 'TOD 운영계획 주기 및 연동 통계 연산 중...';
             }
             if (typeof renderStats === 'function') renderStats();
+            refreshActiveJunctionAfterBgSync();
 
             await fetchAndProcess(`/api/sim/data?file=db_${regionCode}_tod_plans.csv`, 'plans', typeof processTodPlanCSV === 'function' ? processTodPlanCSV : null, '운영계획', false, 1, true);
             if (window.SIGMA_LOAD_SESSION_ID !== currentSessionId) return;
@@ -262,6 +281,7 @@ async function autoLoadFiles() {
                 j._detailLoaded = true;
             });
             if (typeof renderStats === 'function') renderStats();
+            refreshActiveJunctionAfterBgSync();
 
             // 4) 기타 통계 및 연보 (선택 파일: 404 시 재시도 안함)
             await Promise.all([
