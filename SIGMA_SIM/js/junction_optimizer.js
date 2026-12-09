@@ -604,18 +604,44 @@ function renderOptimizerStats() {
         return activeList.length > 0 ? activeList.join(', ') : '-';
     };
 
-    const flashItems = ['항시녹색', '항시점멸', '시간제점멸'].map(val => {
-        const isChecked = (opt_junctionState.flash || []).includes(val);
-        return `<label style="font-size:10px;"><input type="checkbox" data-j="flash" value="${val}" ${isChecked ? 'checked' : ''}> ${val}</label>`;
-    }).join('');
+    const jidForKhcm = (typeof STATE !== 'undefined' && STATE.activeJid) ? STATE.activeJid : window._currentOverlayJid;
+    const khcmAnalysis = (jidForKhcm && typeof window.KHCM !== 'undefined' && typeof window.KHCM.calculate === 'function')
+        ? window.KHCM.calculate(jidForKhcm)
+        : null;
 
-    const emgItems = [
-        { k: 'emgFireSt', l: '소방서' }, { k: 'emgFireTr', l: '소방차' },
-        { k: 'etcOper', l: '운영자' }, { k: 'etcSpare1', l: '예비1' }
-    ].map(item => {
-        const isChecked = !!opt_junctionState[item.k];
-        return `<label style="font-size:10px;"><input type="checkbox" data-j="${item.k}" ${isChecked ? 'checked' : ''}> ${item.l}</label>`;
-    }).join('');
+    let approachDelayHtml = '-';
+    let intersectionSummaryHtml = '-';
+
+    if (khcmAnalysis && khcmAnalysis.intersection) {
+        const dirOrder = [
+            { opt: 'N', khcm: 'SB', label: '북(N)' },
+            { opt: 'E', khcm: 'WB', label: '동(E)' },
+            { opt: 'S', khcm: 'NB', label: '남(S)' },
+            { opt: 'W', khcm: 'EB', label: '서(W)' },
+            { opt: 'NE', khcm: 'SWB', label: '북동(NE)' },
+            { opt: 'SE', khcm: 'NWB', label: '동남(SE)' },
+            { opt: 'SW', khcm: 'NEB', label: '서남(SW)' },
+            { opt: 'NW', khcm: 'SEB', label: '서북(NW)' }
+        ];
+        const appParts = dirOrder
+            .filter(item => opt_state[item.opt] && opt_state[item.opt].active && khcmAnalysis.approaches && khcmAnalysis.approaches[item.khcm])
+            .map(item => {
+                const res = khcmAnalysis.approaches[item.khcm];
+                const col = (typeof window.KHCM.getLOSColor === 'function') ? window.KHCM.getLOSColor(res.los) : '#38bdf8';
+                return `<span style="white-space:nowrap;">${item.label} <b style="color:${col};">${res.delay}s(${res.los})</b></span>`;
+            });
+        if (appParts.length > 0) {
+            approachDelayHtml = `<div style="display:flex; flex-wrap:wrap; gap:3px 8px; line-height:1.35;">${appParts.join('')}</div>`;
+        }
+
+        const intDelay = khcmAnalysis.intersection.weightedDelay;
+        const intLos = khcmAnalysis.intersection.los;
+        const losColor = (typeof window.KHCM.getLOSColor === 'function') ? window.KHCM.getLOSColor(intLos) : '#38bdf8';
+        intersectionSummaryHtml = `
+            <span style="color:#fff; font-weight:700;">${intDelay} 초/대</span>
+            <span style="display:inline-block; margin-left:6px; padding:1px 6px; border-radius:3px; font-size:10px; font-weight:800; background:${losColor}; color:#fff;">LOS ${intLos}</span>
+        `;
+    }
 
     const jStatsRows = [
         { cells: [{ content: '제어기', style: 'color:#999; width:108px; white-space:nowrap;' }, { content: opt_junctionState.controller || '-', style: 'color:#fff; font-weight:bold;' }] },
@@ -625,8 +651,8 @@ function renderOptimizerStats() {
         { cells: [{ content: '보행신호 보조장치', style: 'color:#999; white-space:nowrap;' }, { content: getActiveAux(), style: 'color:#2ecc71;' }] },
         { cells: [{ content: '좌회전신호', style: 'color:#999;' }, { content: getActiveLeftRight('left'), style: 'color:var(--accent);' }] },
         { cells: [{ content: '우회전신호', style: 'color:#999;' }, { content: getActiveLeftRight('right'), style: 'color:#e67e22;' }] },
-        { cells: [{ content: '점멸신호', style: 'color:#999; vertical-align:top;' }, { content: `<div class="j-input-group" style="display:grid; grid-template-columns: 1fr 1fr; gap:2px;">${flashItems}</div>` }] },
-        { cells: [{ content: '긴급/기타', style: 'color:#999; vertical-align:top;' }, { content: `<div class="j-input-group" style="display:grid; grid-template-columns: 1fr 1fr; gap:2px;">${emgItems}</div>` }] }
+        { cells: [{ content: '접근로별 지체', style: 'color:#999; vertical-align:top; white-space:nowrap;' }, { content: approachDelayHtml, style: 'color:#e2e8f0; font-size:10.5px;' }] },
+        { cells: [{ content: '교차로 평균 / LOS', style: 'color:#999; white-space:nowrap;' }, { content: intersectionSummaryHtml }] }
     ];
 
     SigmaUI.renderTable('j-stats-container', {
@@ -1068,7 +1094,10 @@ function saveOptToActiveJunction() {
     const j = STATE.junctions[jid];
     opt_junctionState.controller = j.controller || '';
 
-    opt_junctionState.flash = Array.from(document.querySelectorAll('input[data-j="flash"]:checked')).map(c => c.value);
+    const flashInputs = document.querySelectorAll('input[data-j="flash"]');
+    if (flashInputs.length > 0) {
+        opt_junctionState.flash = Array.from(document.querySelectorAll('input[data-j="flash"]:checked')).map(c => c.value);
+    }
     ['emgFireSt', 'emgFireTr', 'etcOper', 'etcSpare1'].forEach(k => {
         const c = document.querySelector(`input[data-j="${k}"]`);
         if (c) opt_junctionState[k] = c.checked;

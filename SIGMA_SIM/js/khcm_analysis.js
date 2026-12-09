@@ -843,6 +843,9 @@
         if (body && analysis) {
             body.innerHTML = KHCM.renderAnalysisReportHtml(analysis);
         }
+        if (typeof window.renderOptimizerStats === 'function') {
+            window.renderOptimizerStats();
+        }
     };
 
     /**
