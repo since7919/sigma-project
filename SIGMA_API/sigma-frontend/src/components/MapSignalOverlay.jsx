@@ -22,6 +22,8 @@ export default function MapSignalOverlay({ intersection, uticUpdateTick, onMapSi
     return intersection.origin_type?.toLowerCase().includes('tdata') || false;
   }, [intersection]);
 
+  const isConnecting = !isSeoul && !cropData;
+
   const updatedPhases = useSignalPhases({ 
     intersection, 
     isSeoul, 
@@ -67,10 +69,17 @@ export default function MapSignalOverlay({ intersection, uticUpdateTick, onMapSi
 
       if (!htmlContent.trim()) return null;
 
+      const connectingBadge = isConnecting
+        ? `<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(15, 23, 42, 0.92); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.7); border-radius: 10px; padding: 2px 7px; font-size: 10px; font-weight: 700; white-space: nowrap; z-index: 10002; box-shadow: 0 0 8px rgba(56,189,248,0.4);">⏳ 연결중</div>`
+        : '';
+
       return `
         <div class="directions-wrapper" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); zoom: var(--compass-scale, 1); width: 180px; height: 180px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.5);">
-          <div class="center-box" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 16px; height: 16px; background: #333; border: 2px solid #555; border-radius: 4px;"></div>
-          ${htmlContent}
+          <div style="width: 100%; height: 100%; opacity: ${isConnecting ? '0.4' : '1'};">
+            <div class="center-box" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 16px; height: 16px; background: #333; border: 2px solid #555; border-radius: 4px;"></div>
+            ${htmlContent}
+          </div>
+          ${connectingBadge}
         </div>
       `;
     }
@@ -83,9 +92,13 @@ export default function MapSignalOverlay({ intersection, uticUpdateTick, onMapSi
     const hasAnyData = compassStates.some(s => s.vehHasData || s.pedHasData);
     if (!hasAnyData) return null;
 
+    const connectingBadge = isConnecting
+      ? `<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(15, 23, 42, 0.92); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.7); border-radius: 10px; padding: 2px 7px; font-size: 10px; font-weight: 700; white-space: nowrap; z-index: 10002; box-shadow: 0 0 8px rgba(56,189,248,0.4);">⏳ 연결중</div>`
+      : '';
+
     return `
       <div class="compass-center-overlay-wrapper" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); zoom: var(--compass-scale-11, 1.1); transform-origin: center; pointer-events: none; z-index: 9999; width: 180px; height: 180px;">
-        <div class="compass-center-overlay">
+        <div class="compass-center-overlay" style="opacity: ${isConnecting ? '0.4' : '1'}; transition: opacity 0.25s ease;">
           ${compassStates.map(({ key, deg, customAngle, vehHasData, pedHasData, carCountdown, pedCountdown, crOn, cyOn, caOn, cgOn, prOn, pgOn, carColor, pedColor, dirLabel }) => {
             if (!vehHasData && !pedHasData) return '';
 
@@ -121,6 +134,7 @@ export default function MapSignalOverlay({ intersection, uticUpdateTick, onMapSi
             `;
           }).join('')}
         </div>
+        ${connectingBadge}
       </div>
     `;
   }, [intersection, cropData, phaseA, phaseB, remainA, remainB, sigMapData, isSeoul, displayMode, isSeoul ? uticUpdateTick : 0]);
