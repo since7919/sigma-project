@@ -1186,9 +1186,20 @@ function applyUticDataToJunction(j, resData) {
         });
     }
 
-    // 4. 주현시(Main Phase) 정보 반영
+    // 4. 주현시(Main Phase) 정보 반영 -> 각 시그널맵 mainMovements 동기화
     if (resData.mainPhase !== undefined && resData.mainPhase !== null) {
         j.mainPhase = resData.mainPhase;
+        const phaseNum = parseInt(String(resData.mainPhase).replace(/[^0-9]/g, ''), 10);
+        if (!Number.isNaN(phaseNum) && phaseNum >= 1 && phaseNum <= 8) {
+            const pIdx = phaseNum - 1;
+            const mainMovs = [`A${pIdx}`, `B${pIdx}`];
+            j.mainMovements = [...mainMovs];
+            if (Array.isArray(j.signalMaps)) {
+                j.signalMaps.forEach(sm => {
+                    if (sm) sm.mainMovements = [...mainMovs];
+                });
+            }
+        }
     }
 
     j._detailLoaded = true;
