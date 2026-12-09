@@ -170,27 +170,8 @@
 
         const rAuxEnabled = !!(ch.rightTurnAuxEnabled || ch.rightTurnAuxLanes > 0 || ch.rightTurnAuxLength > 0);
         if (rAuxEnabled && (ch.rightTurnAuxLanes > 0 || ch.rightTurnAuxLength > 0)) {
-            const auxCount = Math.max(1, ch.rightTurnAuxLanes || 1);
-            // 우측 끝의 우회전 전용 부가차로 제거
-            let removed = 0;
-            while (removed < auxCount && lanes.length > 1) {
-                const last = lanes[lanes.length - 1];
-                if (last.r && !last.t && !last.l && !last.u) {
-                    lanes.pop();
-                    removed++;
-                } else {
-                    break;
-                }
-            }
-            // 남은 최우측 직진차로를 직·우 공용차로로 보정
-            if (lanes.length > 0 && !lanes[lanes.length - 1].r) {
-                lanes[lanes.length - 1].r = true;
-            }
             S_SR_TH = Math.max(ch.rightTurnAuxLength || 0, ch.hasIsland ? (ch.islandPocketLength || 0) : 0) / KHCM_CONST.L_PC;
         } else if (ch.hasIsland) {
-            if (lanes.length > 0 && !lanes[lanes.length - 1].r && vPce.r > 0 && !(signal.safetySigns && signal.safetySigns.noRightTurn)) {
-                lanes[lanes.length - 1].r = true;
-            }
             S_SR_TH = (ch.islandPocketLength || 0) / KHCM_CONST.L_PC;
         }
 
