@@ -3509,12 +3509,17 @@ app.post('/api/sim/sync-utic-plan', async (req, res) => {
 
     // [최적화 1단계] 시그마API/Supabase에 이미 구축된 정제 신호데이터(주현시 포함) 우선 조회
     const parsedIntNo = (jid && jid.includes('-')) ? parseInt(jid.split('-')[1]) : null;
-    const [dbTod, dbMaps, dbJunc, dbMainPhase] = await Promise.all([
+    const [dbTod, dbMaps, dbJunc, dbUticRow] = await Promise.all([
       supabase.from('tod_plans').select('*').eq('id', jid).order('day_plan'),
       supabase.from('signal_maps').select('*').eq('id', jid).order('map_idx'),
       supabase.from('junctions').select('weekly_plan').eq('id', jid).maybeSingle(),
-      parsedIntNo ? supabase.from('intersection_main_phases').select('main_phase').eq('int_no', String(parsedIntNo)).maybeSingle() : Promise.resolve({ data: null })
+      parsedIntNo ? supabase.from('utic_intersections').select('id').eq('region_cd', targetRegion).eq('int_no', parsedIntNo).limit(1).maybeSingle() : Promise.resolve({ data: null })
     ]);
+    const mainPhaseKeys = [parsedIntNo ? String(parsedIntNo) : null, dbUticRow?.data?.id || null].filter(Boolean);
+    const dbMainPhase = mainPhaseKeys.length > 0
+      ? await supabase.from('intersection_main_phases').select('main_phase').in('int_no', mainPhaseKeys).limit(1).maybeSingle()
+      : { data: null };
+    const resolvedMainPhase = dbMainPhase.data?.main_phase || (targetRegion === 'L02' ? 2 : 1);
 
     if (dbTod.data && dbTod.data.length > 0 && dbMaps.data && dbMaps.data.length > 0) {
       // Supabase에 시그마API가 저장해둔 데이터가 존재하므로 외부 API 없이 즉시 반환 (~50ms)
@@ -3565,7 +3570,7 @@ app.post('/api/sim/sync-utic-plan', async (req, res) => {
         todPlans: cleanedTodPlans,
         signalMaps: dbMaps.data,
         signalMapsCount: dbMaps.data.filter(m => m.raw_steps && m.raw_steps.stepsA && m.raw_steps.stepsA.length > 0).length,
-        mainPhase: dbMainPhase.data?.main_phase || null,
+        mainPhase: resolvedMainPhase,
         source: 'supabase_sigma_api'
       });
     }
