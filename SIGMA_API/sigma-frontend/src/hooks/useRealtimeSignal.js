@@ -5,10 +5,52 @@ const API_BASE = (window.location.hostname === 'localhost' || window.location.ho
   ? 'http://localhost:4000' : 'https://sigma-project-245n.onrender.com';
 
 const requestCache = {};
+const MAX_CONCURRENT_REQUESTS = 6;
+let activeRequestCount = 0;
+const requestQueue = [];
+
+function enqueueClientGet(url) {
+  return new Promise((resolve, reject) => {
+    const run = async () => {
+      activeRequestCount++;
+      try {
+        let lastErr;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const res = await axios.get(url, { timeout: 25000 });
+            resolve(res);
+            return;
+          } catch (err) {
+            lastErr = err;
+            if (attempt === 0) {
+              await new Promise(r => setTimeout(r, 500));
+            }
+          }
+        }
+        reject(lastErr);
+      } finally {
+        activeRequestCount--;
+        if (requestQueue.length > 0) {
+          const next = requestQueue.shift();
+          next();
+        }
+      }
+    };
+
+    if (activeRequestCount < MAX_CONCURRENT_REQUESTS) {
+      run();
+    } else {
+      requestQueue.push(run);
+    }
+  });
+}
 
 async function cachedGet(url) {
   if (requestCache[url]) return requestCache[url];
-  const promise = axios.get(url);
+  const promise = enqueueClientGet(url).catch(err => {
+    delete requestCache[url];
+    throw err;
+  });
   requestCache[url] = promise;
   return promise;
 }

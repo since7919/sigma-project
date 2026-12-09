@@ -3833,10 +3833,10 @@ app.post('/api/sim/batch-sync-utic', async (req, res) => {
 });
 
 
-// 2. UTIC 실시간 신호정보 범용 프록시 라우트 (인메모리 캐싱 + 동시성 제어)
+// 2. UTIC 실시간 신호정보 범용 프록시 라우트 (인메모리 캐싱 + 동시성 제어 + 자동 재시도)
 const uticProxyCache = new Map();
-const UTIC_CACHE_TTL_MS = 15000; // 15초 캐싱
-const UTIC_MAX_CONCURRENT = 5;
+const UTIC_CACHE_TTL_MS = 5 * 60 * 1000; // 5분 캐싱 (CRWD/CROP/SigMap은 준정적 계획 데이터)
+const UTIC_MAX_CONCURRENT = 12;
 let uticActiveCount = 0;
 const uticWaitQueue = [];
 
@@ -3845,10 +3845,20 @@ function enqueueUticFetch(url) {
     const run = async () => {
       uticActiveCount++;
       try {
-        const res = await fetchUrl(url, 12000);
-        resolve(res);
-      } catch (err) {
-        reject(err);
+        let lastErr;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const res = await fetchUrl(url, 20000);
+            resolve(res);
+            return;
+          } catch (err) {
+            lastErr = err;
+            if (attempt === 0) {
+              await new Promise(r => setTimeout(r, 400));
+            }
+          }
+        }
+        reject(lastErr);
       } finally {
         uticActiveCount--;
         if (uticWaitQueue.length > 0) {
