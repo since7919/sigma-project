@@ -1819,6 +1819,7 @@ function syncOptDirToKhcm(dir) {
     } else if (typeof window.KHCM.refreshReportOnly === 'function') {
         window.KHCM.refreshReportOnly(jid);
     }
+    if (typeof renderOptimizerStats === 'function') renderOptimizerStats();
 }
 
 window.syncKhcmApproachToOptimizer = function(khcmDirId, appData) {
