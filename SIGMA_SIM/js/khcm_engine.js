@@ -1332,6 +1332,15 @@
             laneGroups: uiLaneGroups,
             lanes: laneOutputs,
             movements: mov,
+            correction: {
+                phf: corr.phf,
+                fg: corr.fg,
+                pHV: corr.pHV,
+                fHV: corr.fHV,
+                vPce: corr.vPce,
+                v: corr.v,
+                rightSignal: corr.rightSignal
+            },
             params: { fg: Number(corr.fg.toFixed(3)), cycle: C, T }
         };
     }

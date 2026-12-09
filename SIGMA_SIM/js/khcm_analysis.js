@@ -2149,23 +2149,66 @@
                 </table>
             </div>
 
-            <!-- 차로별 실질적 이용 및 차로군 분류 요약 -->
+            <!-- 2026 KHCM 5단계 상세 분석 프로세스 (공인 프로그램 수준 투명성 제공) -->
             <div style="margin-top:10px; padding:8px 10px; background:rgba(0,0,0,0.22); border:1px solid #334155; border-radius:5px;">
-                <div style="font-size:10.5px; font-weight:700; color:#94a3b8; margin-bottom:6px;">
-                    🔍 2026 KHCM 차로별 실질적 차로이용 및 차로군(Lane Group) 분류
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <div style="font-size:11px; font-weight:700; color:#38bdf8;">
+                        🔍 2026 KHCM 5단계 상세 분석 프로세스 (차로군 분류 · 단계별 산출 근거)
+                    </div>
+                    <button type="button" class="sigma-btn" style="padding:2px 8px; font-size:10px; background:#1e293b; border:1px solid #475569; color:#cbd5e1;"
+                        onclick="const el=document.getElementById('khcm-5stage-body'); if(el){ const show=el.style.display==='none'; el.style.display=show?'block':'none'; this.textContent=show?'접기 ▲':'상세 과정 펼치기 ▼'; }">
+                        접기 ▲
+                    </button>
                 </div>
-                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:6px; font-size:10.5px; color:#cbd5e1;">
-                    ${reportApproaches.map(app => {
-                        const res = analysis.approaches[app.id];
-                        if (!res || !res.lanes) return '';
-                        const laneTxt = res.lanes.map(l => `${l.laneNo}차로(${l.actualType})`).join(' · ');
-                        const lgTxt = (res.laneGroupsDetail || []).map(g => `[${g.laneNumbers}차로:${g.name} X=${g.X_LG.toFixed(2)}]`).join(' ');
-                        return `<div style="background:rgba(15,23,42,0.7); padding:5px 8px; border-radius:4px; border:1px solid #1e293b;">
-                            <div style="color:#38bdf8; font-weight:700; margin-bottom:2px;">${formatApproachLabelHtml(app)}</div>
-                            <div style="color:#e2e8f0; font-size:10px;">실질이용: ${laneTxt}</div>
-                            <div style="color:#94a3b8; font-size:9.5px; margin-top:1px;">차로군: ${lgTxt}</div>
-                        </div>`;
-                    }).join('')}
+                <div id="khcm-5stage-body" style="display:block;">
+                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap:8px; font-size:10px; color:#cbd5e1;">
+                        ${reportApproaches.map(app => {
+                            const res = analysis.approaches[app.id];
+                            if (!res || !res.lanes) return '';
+                            const corr = res.correction || {};
+                            const mov = res.movements || {};
+                            const dirs = res.directions || {};
+                            const activeDirs = ['u', 'l', 't', 'r'].filter(d => (dirs[d] && (dirs[d].vPce > 0 || dirs[d].cPce > 0)));
+                            const dirLabel = { u: '유턴', l: '좌회전', t: '직진', r: '우회전' };
+
+                            const s1Text = activeDirs.map(d => {
+                                const vp = corr.vPce ? (corr.vPce[d] || 0).toFixed(1) : (dirs[d].vPce || 0).toFixed(1);
+                                const phv = corr.pHV ? ((corr.pHV[d] || 0) * 100).toFixed(1) : ((dirs[d].pHV || 0) * 100).toFixed(1);
+                                return `${dirLabel[d]}(v<sub>pce</sub>=${vp}, p<sub>HV</sub>=${phv}%)`;
+                            }).join(' · ');
+
+                            const leftModeTxt = mov.leftMode === 'prot' ? `LTOG(g=${(mov.gLTOG || 0).toFixed(1)}s)` : `비보호(Perm)`;
+                            const rightModeTxt = corr.rightSignal ? `RTOG(g=${(mov.gRTOG || 0).toFixed(1)}s)` : `RTOR+RTOG`;
+                            const s2Text = `좌:${leftModeTxt} · 직:THOG(g=${(mov.gTHOG || 0).toFixed(1)}s) · 우:${rightModeTxt}`;
+
+                            const laneRows = res.lanes.map(l => {
+                                const vSum = ((l.v && (l.v.u + l.v.l + l.v.t + l.v.r)) || 0).toFixed(1);
+                                const cSum = ((l.cPce && (l.cPce.u + l.cPce.l + l.cPce.t + l.cPce.r)) || 0).toFixed(1);
+                                return `<span style="display:inline-block; background:#0f172a; border:1px solid #334155; border-radius:3px; padding:1px 5px; margin:1px 2px 1px 0;">
+                                    ${l.laneNo}차로[${l.rawType}→<b style="color:#38bdf8;">${l.actualType}</b>]: v=${vSum}, c=${cSum}
+                                </span>`;
+                            }).join('');
+
+                            const lgRows = (res.laneGroupsDetail || []).map(g => {
+                                return `<span style="display:inline-block; background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.35); border-radius:3px; padding:1px 5px; margin:1px 2px 1px 0; color:#e0f2fe;">
+                                    [${g.laneNumbers}차로: <b>${g.name}</b>] v<sub>pce</sub>=${g.vPce.toFixed(1)}, c<sub>pce</sub>=${g.cPce.toFixed(1)}, X=${g.X_LG.toFixed(2)}, d<sub>I</sub>=${g.dI.toFixed(1)}s
+                                </span>`;
+                            }).join('');
+
+                            const s5Text = `X<sub>app</sub>=${(res.xApp || 0).toFixed(2)}, 연동I=${(res.I || 1).toFixed(3)}, 평균지체=<b style="color:#fbbf24;">${res.averageDelay}초/대 (LOS ${res.los})</b>`;
+
+                            return `<div style="background:rgba(15,23,42,0.75); padding:7px 9px; border-radius:4px; border:1px solid #1e293b; line-height:1.45;">
+                                <div style="color:#38bdf8; font-weight:700; font-size:10.5px; margin-bottom:4px; border-bottom:1px solid #1e293b; padding-bottom:2px;">
+                                    ${formatApproachLabelHtml(app)}
+                                </div>
+                                <div><span style="color:#94a3b8; font-weight:600;">[1단계 입력보정]</span> ${s1Text || '교통량 없음'}</div>
+                                <div><span style="color:#94a3b8; font-weight:600;">[2단계 이동류]</span> ${s2Text}</div>
+                                <div style="margin-top:2px;"><span style="color:#94a3b8; font-weight:600;">[3·4단계 차로별 배분/용량]</span><div style="margin-top:1px;">${laneRows}</div></div>
+                                <div style="margin-top:2px;"><span style="color:#94a3b8; font-weight:600;">[차로군 분류 및 증분지체]</span><div style="margin-top:1px;">${lgRows}</div></div>
+                                <div style="margin-top:2px;"><span style="color:#94a3b8; font-weight:600;">[5단계 접근로 판정]</span> ${s5Text}</div>
+                            </div>`;
+                        }).join('')}
+                    </div>
                 </div>
             </div>
         `;
