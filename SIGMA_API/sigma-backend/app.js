@@ -3833,7 +3833,39 @@ app.post('/api/sim/batch-sync-utic', async (req, res) => {
 });
 
 
-// 2. UTIC 실시간 신호정보 범용 프록시 라우트
+// 2. UTIC 실시간 신호정보 범용 프록시 라우트 (인메모리 캐싱 + 동시성 제어)
+const uticProxyCache = new Map();
+const UTIC_CACHE_TTL_MS = 15000; // 15초 캐싱
+const UTIC_MAX_CONCURRENT = 5;
+let uticActiveCount = 0;
+const uticWaitQueue = [];
+
+function enqueueUticFetch(url) {
+  return new Promise((resolve, reject) => {
+    const run = async () => {
+      uticActiveCount++;
+      try {
+        const res = await fetchUrl(url, 12000);
+        resolve(res);
+      } catch (err) {
+        reject(err);
+      } finally {
+        uticActiveCount--;
+        if (uticWaitQueue.length > 0) {
+          const next = uticWaitQueue.shift();
+          next();
+        }
+      }
+    };
+
+    if (uticActiveCount < UTIC_MAX_CONCURRENT) {
+      run();
+    } else {
+      uticWaitQueue.push(run);
+    }
+  });
+}
+
 app.get('/api/proxy/utic', async (req, res) => {
   let { url, regionCode, itstNm } = req.query;
   const targetServiceKey = UTIC_SERVICE_KEY || UTIC_API_KEY;
@@ -3859,11 +3891,36 @@ app.get('/api/proxy/utic', async (req, res) => {
   if (!isValidProxyUrl(url)) {
     return res.status(400).json({ error: '허용되지 않은 외부 URL 요청입니다.' });
   }
+
+  const now = Date.now();
+  if (uticProxyCache.has(url)) {
+    const cached = uticProxyCache.get(url);
+    if (now - cached.timestamp < UTIC_CACHE_TTL_MS) {
+      try {
+        const data = await cached.promise;
+        return res.json(data);
+      } catch (err) {
+        uticProxyCache.delete(url);
+      }
+    } else {
+      uticProxyCache.delete(url);
+    }
+  }
+
+  const fetchPromise = enqueueUticFetch(url).then(r => r.data);
+  uticProxyCache.set(url, { timestamp: now, promise: fetchPromise });
+
+  // 캐시 크기 제한 (최대 500개)
+  if (uticProxyCache.size > 500) {
+    const oldestKey = uticProxyCache.keys().next().value;
+    uticProxyCache.delete(oldestKey);
+  }
   
   try {
-    const response = await fetchUrl(url);
-    res.json(response.data);
+    const data = await fetchPromise;
+    res.json(data);
   } catch (error) {
+    uticProxyCache.delete(url);
     sendErrorResponse(res, error, 'UTIC API 통신에 실패했습니다.');
   }
 });
