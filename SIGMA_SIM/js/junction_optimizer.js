@@ -628,7 +628,7 @@ function renderOptimizerStats() {
             .map(item => {
                 const res = khcmAnalysis.approaches[item.khcm];
                 const col = (typeof window.KHCM.getLOSColor === 'function') ? window.KHCM.getLOSColor(res.los) : '#38bdf8';
-                return `<span style="white-space:nowrap;">${item.label} <b style="color:${col};">${res.delay}s(${res.los})</b></span>`;
+                return `<span style="white-space:nowrap;">${item.label} <b style="color:${col};">${res.averageDelay}s(${res.los})</b></span>`;
             });
         if (appParts.length > 0) {
             approachDelayHtml = `<div style="display:flex; flex-wrap:wrap; gap:3px 8px; line-height:1.35;">${appParts.join('')}</div>`;
