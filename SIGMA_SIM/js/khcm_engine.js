@@ -177,9 +177,6 @@
 
         const uAuxEnabled = !!(ch.uTurnAuxEnabled || ch.uTurnAuxLength > 0);
         if (uAuxEnabled && ch.uTurnAuxLength > 0) {
-            if (lanes.length > 0 && lanes[0].l && !lanes[0].u) {
-                lanes[0].u = true;
-            }
             S_SU_LT = (ch.uTurnAuxLength || 0) / KHCM_CONST.L_PC;
         } else if (geom.uTurnPocketLength > 0) {
             S_SU_LT = geom.uTurnPocketLength / KHCM_CONST.L_PC;
