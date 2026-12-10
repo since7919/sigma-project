@@ -1420,6 +1420,91 @@
         });
         html += `</tr>`;
 
+        // 보정 차로구성 (차로 구성 + 유턴부가 + 우회전부가 + 교통섬 반영 결과, 읽기 전용)
+        html += `
+            <tr>
+                <td class="th-sub-label">보정 차로구성</td>
+        `;
+        dirIds.forEach(dirId => {
+            const g = data[dirId].geom;
+            const ch = g.channelization || {};
+            const laneCount = Math.max(1, Math.min(7, g.laneCount || 2));
+            const dirsArr = Array.isArray(g.laneDirections) ? g.laneDirections : [];
+
+            const uOn = !!(ch.uTurnAuxEnabled || ch.uTurnAuxLength > 0);
+            const rOn = !!(ch.rightTurnAuxEnabled || ch.rightTurnAuxLanes > 0 || ch.rightTurnAuxLength > 0);
+            const hasIsland = !!(ch.hasIsland || ch.islandPocketLength > 0);
+            const rAuxCount = rOn ? Math.max(1, Math.min(3, ch.rightTurnAuxLanes || 1)) : (hasIsland ? 1 : 0);
+            const adjTotalLanes = Math.min(7, laneCount + rAuxCount);
+
+            const adjLanes = [];
+            for (let i = 0; i < 7; i++) {
+                if (i < laneCount) {
+                    const base = dirsArr[i] || { u: false, l: false, t: true, r: false };
+                    adjLanes.push({
+                        active: true,
+                        u: !!base.u || (i === 0 && uOn),
+                        l: !!base.l,
+                        t: !!base.t,
+                        r: !!base.r,
+                        isAuxU: (i === 0 && uOn && !base.u),
+                        isAuxR: false
+                    });
+                } else if (i < adjTotalLanes) {
+                    adjLanes.push({
+                        active: true,
+                        u: false,
+                        l: false,
+                        t: false,
+                        r: true,
+                        isAuxU: false,
+                        isAuxR: true
+                    });
+                } else {
+                    adjLanes.push({ active: false, u: false, l: false, t: false, r: false, isAuxU: false, isAuxR: false });
+                }
+            }
+
+            const movRows = [
+                { key: 'u', label: '유' },
+                { key: 'l', label: '좌' },
+                { key: 't', label: '직' },
+                { key: 'r', label: '우' }
+            ];
+
+            let gridHtml = `<div style="display:inline-grid; grid-template-columns: 16px repeat(7, 1fr); gap:2px; align-items:center; width:100%; max-width:210px; margin:0 auto;">`;
+            gridHtml += `<span></span>` + [1, 2, 3, 4, 5, 6, 7].map(n =>
+                `<span style="font-size:9px; color:${n <= adjTotalLanes ? '#94a3b8' : '#475569'}; text-align:center;">${n}</span>`
+            ).join('');
+
+            movRows.forEach(mr => {
+                gridHtml += `<span style="font-size:9.5px; color:#94a3b8; text-align:center;">${mr.label}</span>`;
+                adjLanes.forEach((ln, idx) => {
+                    const checked = ln.active && ln[mr.key];
+                    const isAdded = (mr.key === 'u' && ln.isAuxU) || (mr.key === 'r' && ln.isAuxR);
+                    const boxBg = !ln.active
+                        ? 'rgba(15,23,42,0.35)'
+                        : checked
+                            ? (isAdded ? '#22c55e' : '#38bdf8')
+                            : 'rgba(15,23,42,0.75)';
+                    const boxBorder = !ln.active
+                        ? '#1e293b'
+                        : checked
+                            ? (isAdded ? '#4ade80' : '#7dd3fc')
+                            : '#334155';
+                    gridHtml += `<span title="${idx + 1}차로 ${mr.label}${isAdded ? ' (도류화 보정)' : ''}" style="display:inline-flex; align-items:center; justify-content:center; width:16px; height:14px; margin:0 auto; border-radius:2px; background:${boxBg}; border:1px solid ${boxBorder}; font-size:9px; color:#0f172a; font-weight:800;">${checked ? '✓' : ''}</span>`;
+                });
+            });
+            gridHtml += `</div>`;
+
+            html += `
+                <td ${tdCls(dirId)} style="padding:4px 6px; text-align:center; opacity:0.95;">
+                    ${gridHtml}
+                </td>
+            `;
+        });
+        html += `</tr>`;
+
         // 대향진출로 (곡선반경, 대향차로수)
         html += `
             <tr>
