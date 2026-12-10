@@ -797,11 +797,7 @@
         if (typeof window.syncKhcmApproachToOptimizer === 'function') {
             window.syncKhcmApproachToOptimizer(dirId, data[dirId]);
         }
-        if (data[dirId].geom.lanes !== prevLanes) {
-            rerenderActiveKhcmTab();
-        } else {
-            KHCM.refreshReportOnly(jid);
-        }
+        rerenderActiveKhcmTab();
     };
 
     KHCM.updateMovementMatrix = function (dirId, laneIdx, movKey, checked) {
@@ -1429,7 +1425,7 @@
             const g = data[dirId].geom;
             const ch = g.channelization || {};
             const movArr = Array.isArray(g.movements) ? g.movements : [];
-            const laneCount = Math.max(1, Math.min(7, g.laneCount || movArr.length || 2));
+            const laneCount = Math.max(1, Math.min(7, g.lanes || g.laneCount || movArr.length || 2));
 
             const uOn = !!(ch.uTurnAuxEnabled || ch.uTurnAuxLength > 0);
             const rOn = !!(ch.rightTurnAuxEnabled || ch.rightTurnAuxLanes > 0 || ch.rightTurnAuxLength > 0);
@@ -1440,11 +1436,11 @@
             const adjLanes = [];
             for (let i = 0; i < 7; i++) {
                 if (i < laneCount) {
-                    const movStr = String(movArr[i] || '').toUpperCase();
-                    const baseU = movStr.includes('U');
-                    const baseL = movStr.includes('L');
-                    const baseT = movStr.includes('T');
-                    const baseR = movStr.includes('R');
+                    const mObj = movArr[i] || {};
+                    const baseU = typeof mObj === 'string' ? mObj.toUpperCase().includes('U') : !!mObj.u;
+                    const baseL = typeof mObj === 'string' ? mObj.toUpperCase().includes('L') : !!mObj.l;
+                    const baseT = typeof mObj === 'string' ? mObj.toUpperCase().includes('T') : !!mObj.t;
+                    const baseR = typeof mObj === 'string' ? mObj.toUpperCase().includes('R') : !!mObj.r;
                     adjLanes.push({
                         active: true,
                         u: baseU || (i === 0 && uOn),
