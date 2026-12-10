@@ -1428,8 +1428,8 @@
         dirIds.forEach(dirId => {
             const g = data[dirId].geom;
             const ch = g.channelization || {};
-            const laneCount = Math.max(1, Math.min(7, g.laneCount || 2));
-            const dirsArr = Array.isArray(g.laneDirections) ? g.laneDirections : [];
+            const movArr = Array.isArray(g.movements) ? g.movements : [];
+            const laneCount = Math.max(1, Math.min(7, g.laneCount || movArr.length || 2));
 
             const uOn = !!(ch.uTurnAuxEnabled || ch.uTurnAuxLength > 0);
             const rOn = !!(ch.rightTurnAuxEnabled || ch.rightTurnAuxLanes > 0 || ch.rightTurnAuxLength > 0);
@@ -1440,14 +1440,18 @@
             const adjLanes = [];
             for (let i = 0; i < 7; i++) {
                 if (i < laneCount) {
-                    const base = dirsArr[i] || { u: false, l: false, t: true, r: false };
+                    const movStr = String(movArr[i] || '').toUpperCase();
+                    const baseU = movStr.includes('U');
+                    const baseL = movStr.includes('L');
+                    const baseT = movStr.includes('T');
+                    const baseR = movStr.includes('R');
                     adjLanes.push({
                         active: true,
-                        u: !!base.u || (i === 0 && uOn),
-                        l: !!base.l,
-                        t: !!base.t,
-                        r: !!base.r,
-                        isAuxU: (i === 0 && uOn && !base.u),
+                        u: baseU || (i === 0 && uOn),
+                        l: baseL,
+                        t: baseT,
+                        r: baseR,
+                        isAuxU: (i === 0 && uOn && !baseU),
                         isAuxR: false
                     });
                 } else if (i < adjTotalLanes) {
