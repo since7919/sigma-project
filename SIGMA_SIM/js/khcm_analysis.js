@@ -708,7 +708,7 @@
             data[dirId].signal.uTurnAllowed = true;
             shouldRerender = true;
         }
-        if (path === 'signal.signalHeadType' || path === 'signal.rightSignal') shouldRerender = true;
+        if (path === 'signal.signalHeadType' || path === 'signal.rightSignal' || path.startsWith('geom.channelization.')) shouldRerender = true;
 
         setByPath(data[dirId], path, value);
 
@@ -1419,49 +1419,46 @@
         // 보정 차로구성 (차로 구성 + 유턴부가 + 우회전부가 + 교통섬 반영 결과, 읽기 전용)
         html += `
             <tr>
-                <td class="th-sub-label">보정 차로구성</td>
+                <td class="th-sub-label">보정 차로구성<br><span style="font-size:9px; color:#94a3b8;">(v9.0 연계판정)</span></td>
         `;
         dirIds.forEach(dirId => {
             const g = data[dirId].geom;
-            const ch = g.channelization || {};
+            const appRes = analysis && analysis.approaches ? analysis.approaches[dirId] : null;
+            const v9App = appRes && appRes.v9 ? appRes.v9 : null;
+            const v9Step1 = v9App && v9App.step1 ? v9App.step1 : null;
+            const laneNames = (v9Step1 && Array.isArray(v9Step1.laneNames)) ? v9Step1.laneNames : null;
+            const valInfo = (v9App && v9App.laneValidation) ? v9App.laneValidation : null;
             const movArr = Array.isArray(g.movements) ? g.movements : [];
-            const laneCount = Math.max(1, Math.min(7, g.lanes || g.laneCount || movArr.length || 2));
-
-            const uOn = !!(ch.uTurnAuxEnabled || ch.uTurnAuxLength > 0);
-            const rOn = !!(ch.rightTurnAuxEnabled || ch.rightTurnAuxLanes > 0 || ch.rightTurnAuxLength > 0);
-            const hasIsland = !!(ch.hasIsland || ch.islandPocketLength > 0);
-            const rAuxCount = rOn ? Math.max(1, Math.min(3, ch.rightTurnAuxLanes || 1)) : (hasIsland ? 1 : 0);
-            const adjTotalLanes = Math.min(7, laneCount + rAuxCount);
+            const rawLaneCount = Math.max(1, Math.min(7, g.lanes || g.laneCount || movArr.length || 2));
 
             const adjLanes = [];
+            let adjActiveCount = 0;
             for (let i = 0; i < 7; i++) {
-                if (i < laneCount) {
-                    const mObj = movArr[i] || {};
-                    const baseU = typeof mObj === 'string' ? mObj.toUpperCase().includes('U') : !!mObj.u;
-                    const baseL = typeof mObj === 'string' ? mObj.toUpperCase().includes('L') : !!mObj.l;
-                    const baseT = typeof mObj === 'string' ? mObj.toUpperCase().includes('T') : !!mObj.t;
-                    const baseR = typeof mObj === 'string' ? mObj.toUpperCase().includes('R') : !!mObj.r;
+                if (laneNames) {
+                    const nm = laneNames[i] || '-';
+                    const active = nm !== '-';
+                    if (active) adjActiveCount = i + 1;
+                    const baseM = (i < rawLaneCount && movArr[i]) ? movArr[i] : {};
+                    const bU = typeof baseM === 'string' ? baseM.toUpperCase().includes('U') : !!baseM.u;
+                    const bL = typeof baseM === 'string' ? baseM.toUpperCase().includes('L') : !!baseM.l;
+                    const bT = typeof baseM === 'string' ? baseM.toUpperCase().includes('T') : !!baseM.t;
+                    const bR = typeof baseM === 'string' ? baseM.toUpperCase().includes('R') : !!baseM.r;
+                    const u = active && nm.includes('유');
+                    const l = active && nm.includes('좌');
+                    const t = active && nm.includes('직');
+                    const r = active && nm.includes('우');
                     adjLanes.push({
-                        active: true,
-                        u: baseU || (i === 0 && uOn),
-                        l: baseL,
-                        t: baseT,
-                        r: baseR,
-                        isAuxU: (i === 0 && uOn && !baseU),
-                        isAuxR: false
-                    });
-                } else if (i < adjTotalLanes) {
-                    adjLanes.push({
-                        active: true,
-                        u: false,
-                        l: false,
-                        t: false,
-                        r: true,
-                        isAuxU: false,
-                        isAuxR: true
+                        active, u, l, t, r,
+                        isModified: active && (u !== bU || l !== bL || t !== bT || r !== bR)
                     });
                 } else {
-                    adjLanes.push({ active: false, u: false, l: false, t: false, r: false, isAuxU: false, isAuxR: false });
+                    const mObj = i < rawLaneCount ? (movArr[i] || {}) : {};
+                    const u = i < rawLaneCount && (typeof mObj === 'string' ? mObj.toUpperCase().includes('U') : !!mObj.u);
+                    const l = i < rawLaneCount && (typeof mObj === 'string' ? mObj.toUpperCase().includes('L') : !!mObj.l);
+                    const t = i < rawLaneCount && (typeof mObj === 'string' ? mObj.toUpperCase().includes('T') : !!mObj.t);
+                    const r = i < rawLaneCount && (typeof mObj === 'string' ? mObj.toUpperCase().includes('R') : !!mObj.r);
+                    if (i < rawLaneCount) adjActiveCount = i + 1;
+                    adjLanes.push({ active: i < rawLaneCount, u, l, t, r, isModified: false });
                 }
             }
 
@@ -1474,14 +1471,14 @@
 
             let gridHtml = `<div style="display:inline-grid; grid-template-columns: 16px repeat(7, 1fr); gap:2px; align-items:center; width:100%; max-width:210px; margin:0 auto;">`;
             gridHtml += `<span></span>` + [1, 2, 3, 4, 5, 6, 7].map(n =>
-                `<span style="font-size:9px; color:${n <= adjTotalLanes ? '#94a3b8' : '#475569'}; text-align:center;">${n}</span>`
+                `<span style="font-size:9px; color:${n <= adjActiveCount ? '#94a3b8' : '#475569'}; text-align:center;">${n}</span>`
             ).join('');
 
             movRows.forEach(mr => {
                 gridHtml += `<span style="font-size:9.5px; color:#94a3b8; text-align:center;">${mr.label}</span>`;
                 adjLanes.forEach((ln, idx) => {
                     const checked = ln.active && ln[mr.key];
-                    const isAdded = (mr.key === 'u' && ln.isAuxU) || (mr.key === 'r' && ln.isAuxR);
+                    const isAdded = ln.isModified && checked;
                     const boxBg = !ln.active
                         ? 'rgba(15,23,42,0.35)'
                         : checked
@@ -1497,9 +1494,16 @@
             });
             gridHtml += `</div>`;
 
+            const badgeHtml = valInfo
+                ? `<div style="margin-top:4px; font-size:9.5px; color:${valInfo.isValid ? (valInfo.statusCode === 'INACTIVE' ? '#64748b' : '#4ade80') : '#f87171'}; font-weight:600;">
+                    ${valInfo.message}${v9Step1 && valInfo.statusCode === 'OK' ? ` · 보정 ${v9Step1.nAdj}차로` : ''}
+                </div>`
+                : '';
+
             html += `
                 <td ${tdCls(dirId)} style="padding:4px 6px; text-align:center; opacity:0.95;">
                     ${gridHtml}
+                    ${badgeHtml}
                 </td>
             `;
         });
@@ -2250,6 +2254,14 @@
                         ${reportApproaches.map(app => {
                             const res = analysis.approaches[app.id];
                             if (!res || !res.lanes) return '';
+                            const v9 = res.v9 || null;
+                            const s1 = v9 ? v9.step1 : null;
+                            const s2 = v9 ? v9.step2 : null;
+                            const s3 = v9 ? v9.step3 : null;
+                            const s4 = v9 ? v9.step4 : null;
+                            const s5 = v9 ? v9.step5 : null;
+                            const sr = v9 && v9.sharedRightTurn ? v9.sharedRightTurn : null;
+
                             const corr = res.correction || {};
                             const mov = res.movements || {};
                             const dirs = res.directions || {};
@@ -2261,18 +2273,32 @@
                                 const phv = corr.pHV ? ((corr.pHV[d] || 0) * 100).toFixed(1) : ((dirs[d].pHV || 0) * 100).toFixed(1);
                                 return `${dirLabel[d]}(v<sub>pce</sub>=${vp}, p<sub>HV</sub>=${phv}%)`;
                             }).join(' · ');
+                            const s1Extra = s1 ? ` · 보정차로=${s1.nAdj}차로[${s1.laneNames.filter(x => x !== '-').join(', ')}]${s1.sSrTh > 0 ? ` · 대기공간 S<sub>SR</sub>=${s1.sSrTh.toFixed(1)}대` : ''}` : '';
 
-                            const leftModeTxt = mov.leftMode === 'prot' ? `LTOG(g=${(mov.gLTOG || 0).toFixed(1)}s)` : `비보호(Perm)`;
-                            const rightModeTxt = corr.rightSignal ? `RTOG(g=${(mov.gRTOG || 0).toFixed(1)}s)` : `RTOR+RTOG`;
+                            const leftModeTxt = mov.leftMode === 'pplt'
+                                ? `겸용(LTOG=${(mov.gLTOG || 0).toFixed(1)}s, LTPM=${(mov.gLTPM || 0).toFixed(1)}s, t<sub>QC</sub>=${(mov.tQCO || 0).toFixed(1)}s)`
+                                : (mov.leftMode === 'prot' ? `LTOG(g=${(mov.gLTOG || 0).toFixed(1)}s)` : `비보호(LTPM=${(mov.gLTPM || 0).toFixed(1)}s)`);
+                            const rightModeTxt = corr.rightSignal
+                                ? `RTOG(g=${(mov.gRTOG || 0).toFixed(1)}s)`
+                                : `RTOR1=${(mov.gRTOR1 || 0).toFixed(1)}s / RTOR2=${(mov.gRTOR2 || 0).toFixed(1)}s / RTOG=${(mov.gRTOG || 0).toFixed(1)}s`;
                             const s2Text = `좌:${leftModeTxt} · 직:THOG(g=${(mov.gTHOG || 0).toFixed(1)}s) · 우:${rightModeTxt}`;
 
-                            const laneRows = res.lanes.map(l => {
-                                const vSum = ((l.v && (l.v.u + l.v.l + l.v.t + l.v.r)) || 0).toFixed(1);
-                                const cSum = ((l.cPce && (l.cPce.u + l.cPce.l + l.cPce.t + l.cPce.r)) || 0).toFixed(1);
-                                return `<span style="display:inline-block; background:#0f172a; border:1px solid #334155; border-radius:3px; padding:1px 5px; margin:1px 2px 1px 0;">
-                                    ${l.laneNo}차로[${l.rawType}→<b style="color:#38bdf8;">${l.actualType}</b>]: v=${vSum}, c=${cSum}
+                            const laneRows = res.lanes.map((l, idx) => {
+                                const li = l.laneNo - 1;
+                                const vSum = s3 ? (s3.v_pce_lane[li] || 0).toFixed(1) : (((l.v && (l.v.u + l.v.l + l.v.t + l.v.r)) || 0).toFixed(1));
+                                const cSum = s4 ? (s4.c_pce[li] || 0).toFixed(1) : (((l.cPce && (l.cPce.u + l.cPce.l + l.cPce.t + l.cPce.r)) || 0).toFixed(1));
+                                const sVal = s4 ? Math.round(s4.s_pce[li] || 0) : '-';
+                                const dVal = s5 ? (s5.d_lane[li] || 0).toFixed(1) : '-';
+                                const pfVal = s5 && s5.PF_lane[li] !== undefined ? s5.PF_lane[li].toFixed(3) : '-';
+                                return `<span style="display:inline-block; background:#0f172a; border:1px solid #334155; border-radius:3px; padding:2px 6px; margin:1px 3px 2px 0;">
+                                    ${l.laneNo}차로[${l.rawType}→<b style="color:#38bdf8;">${l.actualType}</b>]: v=${vSum}, s=${sVal}, c=${cSum}, X=${(l.X || 0).toFixed(2)}, PF=${pfVal}, d=${dVal}s
                                 </span>`;
                             }).join('');
+
+                            const nonNegTxt = s3 ? `<span style="font-size:9.5px; color:${s3.nonNegativityOk ? '#4ade80' : '#f59e0b'};">(${s3.nonNegativityMsg})</span>` : '';
+                            const srTxt = (sr && sr.hasSharedRightTurn)
+                                ? `<div style="font-size:9.5px; color:#94a3b8; margin-top:1px;">[직·우 공용 8회 반복해] V<sub>RTOG</sub>=${sr.V_RTOG.toFixed(1)}, v<sub>TH,SR</sub>=${sr.v_TH_SR.toFixed(1)}, V<sub>RTOR1</sub>=${sr.V_RTOR1.toFixed(1)}, V<sub>RTOR2</sub>=${sr.V_RTOR2.toFixed(1)}</div>`
+                                : '';
 
                             const lgRows = (res.laneGroupsDetail || []).map(g => {
                                 return `<span style="display:inline-block; background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.35); border-radius:3px; padding:1px 5px; margin:1px 2px 1px 0; color:#e0f2fe;">
@@ -2280,15 +2306,15 @@
                                 </span>`;
                             }).join('');
 
-                            const s5Text = `X<sub>app</sub>=${(res.xApp || 0).toFixed(2)}, 연동I=${(res.I || 1).toFixed(3)}, 평균지체=<b style="color:#fbbf24;">${res.averageDelay}초/대 (LOS ${res.los})</b>`;
+                            const s5Text = `X<sub>app</sub>=${(res.xApp || 0).toFixed(2)}, 연동I=${(res.I || 1).toFixed(3)}, f<sub>g</sub>=${res.params ? res.params.fg : 1}, 평균지체=<b style="color:#fbbf24;">${res.averageDelay}초/대 (LOS ${res.los})</b>`;
 
                             return `<div style="background:rgba(15,23,42,0.75); padding:7px 9px; border-radius:4px; border:1px solid #1e293b; line-height:1.45;">
                                 <div style="color:#38bdf8; font-weight:700; font-size:10.5px; margin-bottom:4px; border-bottom:1px solid #1e293b; padding-bottom:2px;">
                                     ${formatApproachLabelHtml(app)}
                                 </div>
-                                <div><span style="color:#94a3b8; font-weight:600;">[1단계 입력보정]</span> ${s1Text || '교통량 없음'}</div>
-                                <div><span style="color:#94a3b8; font-weight:600;">[2단계 이동류]</span> ${s2Text}</div>
-                                <div style="margin-top:2px;"><span style="color:#94a3b8; font-weight:600;">[3·4단계 차로별 배분/용량]</span><div style="margin-top:1px;">${laneRows}</div></div>
+                                <div><span style="color:#94a3b8; font-weight:600;">[1단계 입력보정]</span> ${s1Text || '교통량 없음'}${s1Extra}</div>
+                                <div><span style="color:#94a3b8; font-weight:600;">[2단계 이동류/신호]</span> ${s2Text}</div>
+                                <div style="margin-top:2px;"><span style="color:#94a3b8; font-weight:600;">[3·4단계 차로별 수요·용량·지체]</span> ${nonNegTxt}<div style="margin-top:1px;">${laneRows}</div>${srTxt}</div>
                                 <div style="margin-top:2px;"><span style="color:#94a3b8; font-weight:600;">[차로군 분류 및 증분지체]</span><div style="margin-top:1px;">${lgRows}</div></div>
                                 <div style="margin-top:2px;"><span style="color:#94a3b8; font-weight:600;">[5단계 접근로 판정]</span> ${s5Text}</div>
                             </div>`;
