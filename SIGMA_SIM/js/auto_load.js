@@ -210,10 +210,12 @@ async function autoLoadFiles() {
     const t1 = performance.now();
     console.log(`[Perf] Phase 1: Core Map & Junctions opened in ${(t1-t0).toFixed(1)}ms`);
 
-    // [3단계 연동] 교차로 기본 데이터 IndexedDB 동기화
-    if (window.SigmaIDB && STATE.junctions) {
-        window.SigmaIDB.saveJunctions(STATE.junctions).catch(() => {});
-    }
+    // [3단계 연동] 교차로 기본 데이터 IndexedDB 동기화는 Phase 2 종료 후 유휴 시간에 수행하도록 지연
+    const tEndIdbSchedule = () => {
+        if (window.SIGMA_LOAD_SESSION_ID === currentSessionId && window.SigmaIDB && STATE.junctions) {
+            window.SigmaIDB.saveJunctions(STATE.junctions).catch(() => {});
+        }
+    };
 
     // [중요] 사용자가 즉시 조작할 수 있도록 로딩 스피너 즉시 해제!
     if (typeof hideLoading === 'function') hideLoading();
@@ -324,6 +326,7 @@ async function autoLoadFiles() {
                     statsLoaded: true
                 };
                 if (typeof renderStats === 'function') renderStats();
+                setTimeout(tEndIdbSchedule, 500);
             }
         }
     })();

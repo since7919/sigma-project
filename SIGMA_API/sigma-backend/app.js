@@ -752,44 +752,47 @@ app.get('/api/sim/logs', (req, res) => {
     res.json(logHistory);
 });
 
+async function ensureDbVersion(force = false) {
+  if (global.SIGMA_DB_VERSION && !force) return global.SIGMA_DB_VERSION;
+  let debugInfo = null;
+  let errorInfo = null;
+  try {
+    const [jRes, sRes, metaRes] = await Promise.all([
+      supabase.from('junctions').select('updated_at').order('updated_at', { ascending: false }).limit(1),
+      supabase.from('intersection_stats').select('updated_at').order('updated_at', { ascending: false }).limit(1),
+      supabase.from('sim_csv_storage').select('updated_at').eq('file_name', '_db_meta_version.json').maybeSingle()
+    ]);
+    const dates = [
+      jRes.data?.[0]?.updated_at,
+      sRes.data?.[0]?.updated_at,
+      metaRes.data?.updated_at
+    ].filter(d => d).map(d => new Date(d).getTime());
+    debugInfo = { j: jRes, s: sRes, meta: metaRes };
+
+    if (dates.length > 0) {
+      global.SIGMA_DB_VERSION = Math.max(...dates) + "_v5";
+    } else {
+      global.SIGMA_DB_VERSION = null;
+    }
+  } catch (e) {
+    errorInfo = e.message;
+    global.SIGMA_DB_VERSION = null;
+  }
+  global.SIGMA_DB_DEBUG = { debugInfo, errorInfo };
+  return global.SIGMA_DB_VERSION;
+}
+
 app.get('/api/sim/db-version', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('Expires', '0');
 
-  if (!global.SIGMA_DB_VERSION || req.query.force === '1') {
-    let debugInfo = null;
-    let errorInfo = null;
-    try {
-      const [jRes, sRes, metaRes] = await Promise.all([
-        supabase.from('junctions').select('updated_at').order('updated_at', { ascending: false }).limit(1),
-        supabase.from('intersection_stats').select('updated_at').order('updated_at', { ascending: false }).limit(1),
-        supabase.from('sim_csv_storage').select('updated_at').eq('file_name', '_db_meta_version.json').maybeSingle()
-      ]);
-      const dates = [
-        jRes.data?.[0]?.updated_at,
-        sRes.data?.[0]?.updated_at,
-        metaRes.data?.updated_at
-      ].filter(d => d).map(d => new Date(d).getTime());
-      debugInfo = { j: jRes, s: sRes, meta: metaRes };
-      
-      if (dates.length > 0) {
-        global.SIGMA_DB_VERSION = Math.max(...dates) + "_v5";
-      } else {
-        // DB 조회 결과가 비어 있으면 영구 래치하지 않아 복구 즉시 재조회되도록 보장
-        global.SIGMA_DB_VERSION = null;
-        global.SIGMA_DB_DEBUG = { debugInfo, errorInfo };
-        return res.json({ version: Date.now() + "_empty", debug: global.SIGMA_DB_DEBUG });
-      }
-    } catch (e) {
-      errorInfo = e.message;
-      global.SIGMA_DB_VERSION = null;
-      global.SIGMA_DB_DEBUG = { debugInfo, errorInfo };
-      return res.json({ version: Date.now() + "_err", debug: global.SIGMA_DB_DEBUG });
-    }
-    global.SIGMA_DB_DEBUG = { debugInfo, errorInfo };
+  const ver = await ensureDbVersion(req.query.force === '1');
+  if (!ver) {
+    const suffix = global.SIGMA_DB_DEBUG?.errorInfo ? '_err' : '_empty';
+    return res.json({ version: Date.now() + suffix, debug: global.SIGMA_DB_DEBUG });
   }
-  res.json({ version: global.SIGMA_DB_VERSION, debug: global.SIGMA_DB_DEBUG });
+  res.json({ version: ver, debug: global.SIGMA_DB_DEBUG });
 });
 
 // 1-3. 시뮬레이터용 데이터 반환 API (RDB 테이블 실시간 쿼리 및 CSV 동적 변환 서빙)
@@ -1025,6 +1028,7 @@ app.get('/api/sim/data', async (req, res) => {
   }
 
 
+  await ensureDbVersion(false);
   const cdnFilename = `cache_${file}_${global.SIGMA_DB_VERSION}.csv`;
   const cdnUrl = `${process.env.SUPABASE_URL}/storage/v1/object/public/sigma-data/${cdnFilename}`;
   

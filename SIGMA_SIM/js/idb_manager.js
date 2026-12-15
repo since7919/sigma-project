@@ -67,26 +67,40 @@ const SigmaIDB = (function() {
     async function saveJunctions(junctionsMap) {
         const db = await openDB();
         if (!db) return;
-        return new Promise((resolve) => {
-            const tx = db.transaction('junctions', 'readwrite');
-            const store = tx.objectStore('junctions');
-            const list = Object.values(junctionsMap || {});
-            list.forEach(j => {
-                // Leaflet marker 등 순환 참조 및 DOM 엘리먼트 객체 제외하고 저장
-                const clean = { ...j };
-                delete clean.marker;
-                delete clean.arrows;
-                delete clean.overlayElemCache;
-                delete clean.popup;
+        const list = Object.values(junctionsMap || {});
+        if (list.length === 0) return true;
+
+        const CHUNK_SIZE = 200;
+        for (let offset = 0; offset < list.length; offset += CHUNK_SIZE) {
+            const slice = list.slice(offset, offset + CHUNK_SIZE);
+            await new Promise((resolve) => {
                 try {
-                    store.put(clean);
-                } catch (pe) {
-                    console.warn('[IDB] Skipping uncloneable junction:', j.id, pe);
+                    const tx = db.transaction('junctions', 'readwrite');
+                    const store = tx.objectStore('junctions');
+                    for (let i = 0; i < slice.length; i++) {
+                        const j = slice[i];
+                        const clean = { ...j };
+                        delete clean.marker;
+                        delete clean.arrows;
+                        delete clean.overlayElemCache;
+                        delete clean.popup;
+                        try {
+                            store.put(clean);
+                        } catch (pe) {
+                            console.warn('[IDB] Skipping uncloneable junction:', j.id, pe);
+                        }
+                    }
+                    tx.oncomplete = () => resolve(true);
+                    tx.onerror = () => resolve(false);
+                } catch (txErr) {
+                    resolve(false);
                 }
             });
-            tx.oncomplete = () => resolve(true);
-            tx.onerror = () => resolve(false);
-        });
+            if (offset + CHUNK_SIZE < list.length) {
+                await new Promise(r => setTimeout(r, 10));
+            }
+        }
+        return true;
     }
 
     async function getAllJunctions() {
