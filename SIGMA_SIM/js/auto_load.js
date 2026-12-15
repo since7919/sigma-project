@@ -259,19 +259,30 @@ async function autoLoadFiles() {
                 }
             };
 
-            // 3) 대용량 신호맵 및 TOD 운영계획 백그라운드 스트리밍
-            await fetchAndProcess(`/api/sim/data?file=db_${regionCode}_signal_maps.csv`, 'maps', typeof processSignalMapCSV === 'function' ? processSignalMapCSV : null, '신호맵데이터', false, 1, true);
+            // 3) 대용량 신호맵 및 TOD 운영계획 백그라운드 병렬 스트리밍
+            if (window.SIGMA_LOADING_STATUS) {
+                window.SIGMA_LOADING_STATUS.message = '신호맵 및 TOD 운영계획 병렬 수신·파싱 중...';
+                if (typeof _syncStatsLoadingBanner === 'function') _syncStatsLoadingBanner(window.SIGMA_LOADING_STATUS);
+            }
+            await Promise.all([
+                fetchAndProcess(`/api/sim/data?file=db_${regionCode}_signal_maps.csv`, 'maps', typeof processSignalMapCSV === 'function' ? processSignalMapCSV : null, '신호맵데이터', false, 1, true).then(res => {
+                    if (window.SIGMA_LOAD_SESSION_ID === currentSessionId && window.SIGMA_LOADING_STATUS) {
+                        window.SIGMA_LOADING_STATUS.mapsLoaded = true;
+                        if (typeof _syncStatsLoadingBanner === 'function') _syncStatsLoadingBanner(window.SIGMA_LOADING_STATUS);
+                    }
+                    return res;
+                }),
+                fetchAndProcess(`/api/sim/data?file=db_${regionCode}_tod_plans.csv`, 'plans', typeof processTodPlanCSV === 'function' ? processTodPlanCSV : null, '운영계획', false, 1, true).then(res => {
+                    if (window.SIGMA_LOAD_SESSION_ID === currentSessionId && window.SIGMA_LOADING_STATUS) {
+                        window.SIGMA_LOADING_STATUS.plansLoaded = true;
+                        if (typeof _syncStatsLoadingBanner === 'function') _syncStatsLoadingBanner(window.SIGMA_LOADING_STATUS);
+                    }
+                    return res;
+                })
+            ]);
             if (window.SIGMA_LOAD_SESSION_ID !== currentSessionId) return;
             if (window.SIGMA_LOADING_STATUS) {
                 window.SIGMA_LOADING_STATUS.mapsLoaded = true;
-                window.SIGMA_LOADING_STATUS.message = 'TOD 운영계획 주기 및 연동 통계 연산 중...';
-            }
-            if (typeof renderStats === 'function') renderStats();
-            refreshActiveJunctionAfterBgSync();
-
-            await fetchAndProcess(`/api/sim/data?file=db_${regionCode}_tod_plans.csv`, 'plans', typeof processTodPlanCSV === 'function' ? processTodPlanCSV : null, '운영계획', false, 1, true);
-            if (window.SIGMA_LOAD_SESSION_ID !== currentSessionId) return;
-            if (window.SIGMA_LOADING_STATUS) {
                 window.SIGMA_LOADING_STATUS.plansLoaded = true;
                 window.SIGMA_LOADING_STATUS.message = '접근로 통계 및 시설·운영현황 연산 중...';
             }

@@ -894,7 +894,7 @@ const patchLocalCsvCache = async (updates) => {
             (async () => {
                 for (const { file, cacheFilePath } of patchedFiles) {
                     if (fs.existsSync(cacheFilePath)) {
-                        await uploadToCDN(cacheFilePath, `cache_${file}_latest.csv`).catch(console.error);
+                        await uploadToCDN(cacheFilePath, `cache_${file}_${global.SIGMA_DB_VERSION}.csv`).catch(console.error);
                     }
                 }
             })();
@@ -1148,7 +1148,7 @@ app.get('/api/sim/data', async (req, res) => {
             if (rowCount === 0) {
                 try { if (fs.existsSync(cacheFilePath)) fs.unlinkSync(cacheFilePath); } catch(e) {}
             } else if (global.SIGMA_DB_VERSION) {
-                uploadToCDN(cacheFilePath, `cache_${file}_latest.csv`);
+                uploadToCDN(cacheFilePath, `cache_${file}_${global.SIGMA_DB_VERSION}.csv`);
             }
           });
           generationLocks[file] = false;
@@ -1170,14 +1170,14 @@ app.get('/api/sim/data', async (req, res) => {
           let lastId = `${regionCode}-`;
           let rowCount = 0;
           while (true) {
-            const { data, error } = await supabase.from('signal_maps').select('*').like('id', `${regionCode}-%`).gt('id', lastId).order('id').order('map_idx').limit(300);
+            const { data, error } = await supabase.from('signal_maps').select('*').like('id', `${regionCode}-%`).gt('id', lastId).order('id').order('map_idx').limit(1000);
             if (error || !data || data.length === 0) break;
             rowCount += data.length;
             
             let safeData = data;
             let nextLastId = data[data.length - 1].id;
             
-            if (data.length === 300) {
+            if (data.length === 1000) {
               safeData = data.filter(r => r.id !== nextLastId);
               if (safeData.length === 0) { safeData = data; }
               else { nextLastId = safeData[safeData.length - 1].id; }
@@ -1251,13 +1251,12 @@ app.get('/api/sim/data', async (req, res) => {
             cacheStream.write(chunk);
             if (!res.writableEnded) res.write(chunk);
             try { if (res.flush && !res.writableEnded) res.flush(); } catch(e) {}
-            await new Promise(r => setTimeout(r, 5));
           }
           cacheStream.end(() => {
             if (rowCount === 0) {
                 try { if (fs.existsSync(cacheFilePath)) fs.unlinkSync(cacheFilePath); } catch(e) {}
             } else if (global.SIGMA_DB_VERSION) {
-                uploadToCDN(cacheFilePath, `cache_${file}_latest.csv`);
+                uploadToCDN(cacheFilePath, `cache_${file}_${global.SIGMA_DB_VERSION}.csv`);
             }
           });
           generationLocks[file] = false;
@@ -1280,14 +1279,14 @@ app.get('/api/sim/data', async (req, res) => {
           let lastId = `${regionCode}-`;
           let rowCount = 0;
           while (true) {
-            const { data, error } = await supabase.from('tod_plans').select('*').like('id', `${regionCode}-%`).gt('id', lastId).order('id').order('day_plan').limit(500);
+            const { data, error } = await supabase.from('tod_plans').select('*').like('id', `${regionCode}-%`).gt('id', lastId).order('id').order('day_plan').limit(1000);
             if (error || !data || data.length === 0) break;
             rowCount += data.length;
             
             let safeData = data;
             let nextLastId = data[data.length - 1].id;
             
-            if (data.length === 500) {
+            if (data.length === 1000) {
               safeData = data.filter(r => r.id !== nextLastId);
               if (safeData.length === 0) { safeData = data; }
               else { nextLastId = safeData[safeData.length - 1].id; }
@@ -1348,13 +1347,12 @@ app.get('/api/sim/data', async (req, res) => {
             cacheStream.write(chunk);
             if (!res.writableEnded) res.write(chunk);
             try { if (res.flush && !res.writableEnded) res.flush(); } catch(e) {}
-            await new Promise(r => setTimeout(r, 5));
           }
           cacheStream.end(() => {
             if (rowCount === 0) {
                 try { if (fs.existsSync(cacheFilePath)) fs.unlinkSync(cacheFilePath); } catch(e) {}
             } else if (global.SIGMA_DB_VERSION) {
-                uploadToCDN(cacheFilePath, `cache_${file}_latest.csv`);
+                uploadToCDN(cacheFilePath, `cache_${file}_${global.SIGMA_DB_VERSION}.csv`);
             }
           });
           generationLocks[file] = false;
@@ -1413,7 +1411,7 @@ app.get('/api/sim/data', async (req, res) => {
             if (rowCount === 0) {
                 try { if (fs.existsSync(cacheFilePath)) fs.unlinkSync(cacheFilePath); } catch(e) {}
             } else if (global.SIGMA_DB_VERSION) {
-                uploadToCDN(cacheFilePath, `cache_${file}_latest.csv`);
+                uploadToCDN(cacheFilePath, `cache_${file}_${global.SIGMA_DB_VERSION}.csv`);
             }
           });
           generationLocks[file] = false;
@@ -1482,7 +1480,7 @@ app.get('/api/sim/data', async (req, res) => {
           try {
             fs.writeFileSync(cacheFilePath, fullCsv, 'utf8');
             if (global.SIGMA_DB_VERSION) {
-              uploadToCDN(cacheFilePath, `cache_${file}_latest.csv`);
+              uploadToCDN(cacheFilePath, `cache_${file}_${global.SIGMA_DB_VERSION}.csv`);
             }
           } catch (cwErr) {
             console.warn('[API/data] stats cache write warning:', cwErr.message);

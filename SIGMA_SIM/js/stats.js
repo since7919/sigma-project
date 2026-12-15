@@ -482,52 +482,59 @@ function renderStats() {
     if (selectedDayIndices.length === 0) selectedDayIndices.push(0);
     const primaryDayIdx = selectedDayIndices[0];
 
-    // 1. 시간대별 데이터 매트릭스 (10일 x 24시간 확장)
-    const cycleMatrix = Array.from({ length: 10 }, () => Array(24).fill(0));
-    const cycleCountMatrix = Array.from({ length: 10 }, () => Array(24).fill(0));
-
-    for (let dIdx = 0; dIdx < 10; dIdx++) {
-        for (let h = 0; h < 24; h++) {
-            const sec = h * 3600;
-            junctions.forEach(j => {
-                const sched = getLinkedSchedule(j, dIdx) || (j.schedules ? j.schedules[dIdx] : null);
-                const activeIdx = (sched && Array.isArray(sched)) ? findActiveSchedIdx(sched, sec) : 0;
-                const activeSched = (sched && Array.isArray(sched)) ? sched[activeIdx] : null;
-                if (activeSched) {
-                    const c = activeSched.cycle || 100;
-                    if (c > 0) { cycleMatrix[dIdx][h] += c; cycleCountMatrix[dIdx][h]++; }
-                }
-            });
-        }
-    }
-
-    // 테이블 렌더링 (SigmaUI 사용, 1~10번 일계획 지원 및 선택 일계획 하이라이트)
-    const statRows = [];
-    for (let dIdx = 0; dIdx < 10; dIdx++) {
-        const isSelected = selectedDayIndices.includes(dIdx);
-        const cells = [
-            { 
-                content: DAY_LABELS[dIdx] || `일계획 ${dIdx + 1}`, 
-                style: `background:${isSelected ? 'rgba(56, 189, 248, 0.22)' : 'rgba(26, 188, 156, 0.08)'}; font-weight:bold; color:${isSelected ? '#38bdf8' : '#aaa'}; white-space: nowrap;` 
-            }
-        ];
-        for (let h = 0; h < 24; h++) {
-            const cnt = cycleCountMatrix[dIdx][h];
-            const val = cnt > 0 ? Math.round(cycleMatrix[dIdx][h] / cnt) : '-';
-            cells.push({
-                content: val,
-                style: `padding: 5px 0; color: ${val === '-' ? '#444' : (isSelected ? 'var(--accent)' : '#888')}; font-weight: ${val === '-' ? 'normal' : 'bold'}; font-size: 11px; white-space: nowrap; text-align: center;`
-            });
-        }
-        statRows.push({ cells });
-    }
-
     if (isPlanMapPending) {
         const avgCon = document.getElementById('stat-cycle-avg-container');
         if (avgCon) {
             avgCon.innerHTML = `<div style="padding:24px; text-align:center; color:#38bdf8; font-size:12px; font-weight:700;"><span class="sigma-stat-spinner" style="margin-right:6px;"></span>TOD 운영계획을 수신하여 시간대별 평균 주기를 연산 중입니다...</div>`;
         }
+        _syncChartPendingOverlay('chart-cycle-dist', true);
+        _syncChartPendingOverlay('chart-hourly-avg', true);
     } else {
+        // 1. 시간대별 데이터 매트릭스 (10일 x 24시간 확장) — 교차로당 getLinkedSchedule 1회 조회 최적화
+        const cycleMatrix = Array.from({ length: 10 }, () => Array(24).fill(0));
+        const cycleCountMatrix = Array.from({ length: 10 }, () => Array(24).fill(0));
+        const findSchedIdxFn = typeof findActiveSchedIdx === 'function' ? findActiveSchedIdx : null;
+
+        for (let dIdx = 0; dIdx < 10; dIdx++) {
+            const cRow = cycleMatrix[dIdx];
+            const cntRow = cycleCountMatrix[dIdx];
+            for (let jIdx = 0; jIdx < junctions.length; jIdx++) {
+                const j = junctions[jIdx];
+                const sched = getLinkedSchedule(j, dIdx) || (j.schedules ? j.schedules[dIdx] : null);
+                const isArr = Array.isArray(sched);
+                if (!isArr) continue;
+                for (let h = 0; h < 24; h++) {
+                    const activeIdx = findSchedIdxFn ? findSchedIdxFn(sched, h * 3600) : 0;
+                    const activeSched = sched[activeIdx];
+                    if (activeSched) {
+                        const c = activeSched.cycle || 100;
+                        if (c > 0) { cRow[h] += c; cntRow[h]++; }
+                    }
+                }
+            }
+        }
+
+        // 테이블 렌더링 (SigmaUI 사용, 1~10번 일계획 지원 및 선택 일계획 하이라이트)
+        const statRows = [];
+        for (let dIdx = 0; dIdx < 10; dIdx++) {
+            const isSelected = selectedDayIndices.includes(dIdx);
+            const cells = [
+                { 
+                    content: DAY_LABELS[dIdx] || `일계획 ${dIdx + 1}`, 
+                    style: `background:${isSelected ? 'rgba(56, 189, 248, 0.22)' : 'rgba(26, 188, 156, 0.08)'}; font-weight:bold; color:${isSelected ? '#38bdf8' : '#aaa'}; white-space: nowrap;` 
+                }
+            ];
+            for (let h = 0; h < 24; h++) {
+                const cnt = cycleCountMatrix[dIdx][h];
+                const val = cnt > 0 ? Math.round(cycleMatrix[dIdx][h] / cnt) : '-';
+                cells.push({
+                    content: val,
+                    style: `padding: 5px 0; color: ${val === '-' ? '#444' : (isSelected ? 'var(--accent)' : '#888')}; font-weight: ${val === '-' ? 'normal' : 'bold'}; font-size: 11px; white-space: nowrap; text-align: center;`
+                });
+            }
+            statRows.push({ cells });
+        }
+
         SigmaUI.renderTable('stat-cycle-avg-container', {
             tableId: 'stat-cycle-avg-table',
             className: 'sigma-table',
@@ -541,56 +548,57 @@ function renderStats() {
             ],
             rows: statRows
         });
-    }
 
-    // 2. 주기 분포 계산
-    const selectedHour = parseInt(document.getElementById('stat-hour-select')?.value) || 12;
-    const targetSec = selectedHour * 3600;
-    const cycleRangeLabels = Array.from({ length: 21 }, (_, i) => 50 + i * 10);
+        // 2. 주기 분포 계산
+        const selectedHour = parseInt(document.getElementById('stat-hour-select')?.value) || 12;
+        const targetSec = selectedHour * 3600;
+        const cycleRangeLabels = Array.from({ length: 21 }, (_, i) => 50 + i * 10);
 
-    const distDatasets = selectedDayIndices.map(dIdx => {
-        const cycleCounts = Array(cycleRangeLabels.length).fill(0);
-        junctions.forEach(j => {
-            const sched = getLinkedSchedule(j, dIdx) || (j.schedules ? j.schedules[dIdx] : null);
-            const activeIdx = (sched && Array.isArray(sched)) ? findActiveSchedIdx(sched, targetSec) : 0;
-            const activeSched = (sched && Array.isArray(sched)) ? sched[activeIdx] : null;
-            const c = activeSched ? (activeSched.cycle || 100) : 100;
-            if (c >= 50 && c <= 250) {
-                const bucket = Math.round((c - 50) / 10);
-                if (bucket >= 0 && bucket < cycleCounts.length) cycleCounts[bucket]++;
+        const distDatasets = selectedDayIndices.map(dIdx => {
+            const cycleCounts = Array(cycleRangeLabels.length).fill(0);
+            for (let jIdx = 0; jIdx < junctions.length; jIdx++) {
+                const j = junctions[jIdx];
+                const sched = getLinkedSchedule(j, dIdx) || (j.schedules ? j.schedules[dIdx] : null);
+                const activeIdx = (sched && Array.isArray(sched)) ? findActiveSchedIdx(sched, targetSec) : 0;
+                const activeSched = (sched && Array.isArray(sched)) ? sched[activeIdx] : null;
+                const c = activeSched ? (activeSched.cycle || 100) : 100;
+                if (c >= 50 && c <= 250) {
+                    const bucket = Math.round((c - 50) / 10);
+                    if (bucket >= 0 && bucket < cycleCounts.length) cycleCounts[bucket]++;
+                }
             }
+            return { label: DAY_LABELS[dIdx], data: cycleCounts, backgroundColor: DAY_COLORS[dIdx], borderColor: 'transparent', borderWidth: 0 };
         });
-        return { label: DAY_LABELS[dIdx], data: cycleCounts, backgroundColor: DAY_COLORS[dIdx], borderColor: 'transparent', borderWidth: 0 };
-    });
 
-    updateChart('chart-cycle-dist', 'bar', { 
-        labels: cycleRangeLabels.map(l => l + 's'), 
-        datasets: distDatasets 
-    }, { 
-        paddingBottom: 4,
-        legend: { display: selectedDayIndices.length > 1 } 
-    });
+        updateChart('chart-cycle-dist', 'bar', { 
+            labels: cycleRangeLabels.map(l => l + 's'), 
+            datasets: distDatasets 
+        }, { 
+            paddingBottom: 4,
+            legend: { display: selectedDayIndices.length > 1 } 
+        });
 
-    // 3. 시간대별 평균 주기 그래프
-    const lineDatasets = selectedDayIndices.map(dIdx => {
-        const hourlyAvgs = Array(24).fill(0);
-        for (let h = 0; h < 24; h++) {
-            const cnt = cycleCountMatrix[dIdx][h];
-            hourlyAvgs[h] = cnt > 0 ? cycleMatrix[dIdx][h] / cnt : 0;
-        }
-        return {
-            label: DAY_LABELS[dIdx], data: hourlyAvgs, borderColor: DAY_COLORS[dIdx],
-            backgroundColor: DAY_COLORS_LIGHT[dIdx], fill: selectedDayIndices.length === 1, tension: 0.3
-        };
-    });
+        // 3. 시간대별 평균 주기 그래프
+        const lineDatasets = selectedDayIndices.map(dIdx => {
+            const hourlyAvgs = Array(24).fill(0);
+            for (let h = 0; h < 24; h++) {
+                const cnt = cycleCountMatrix[dIdx][h];
+                hourlyAvgs[h] = cnt > 0 ? cycleMatrix[dIdx][h] / cnt : 0;
+            }
+            return {
+                label: DAY_LABELS[dIdx], data: hourlyAvgs, borderColor: DAY_COLORS[dIdx],
+                backgroundColor: DAY_COLORS_LIGHT[dIdx], fill: selectedDayIndices.length === 1, tension: 0.3
+            };
+        });
 
-    updateChart('chart-hourly-avg', 'line', {
-        labels: Array(24).fill(0).map((_, i) => i + '시'),
-        datasets: lineDatasets
-    }, { yMin: 0, yStep: 10, legend: { display: selectedDayIndices.length > 1 } });
+        updateChart('chart-hourly-avg', 'line', {
+            labels: Array(24).fill(0).map((_, i) => i + '시'),
+            datasets: lineDatasets
+        }, { yMin: 0, yStep: 10, legend: { display: selectedDayIndices.length > 1 } });
 
-    _syncChartPendingOverlay('chart-cycle-dist', isPlanMapPending);
-    _syncChartPendingOverlay('chart-hourly-avg', isPlanMapPending);
+        _syncChartPendingOverlay('chart-cycle-dist', false);
+        _syncChartPendingOverlay('chart-hourly-avg', false);
+    }
 
     // 4. 지표 계산
     let totalMovs = 0, totalPhases = 0, validIntegrityCount = 0, totalIntegrityCount = 0, offsetDev = 0;

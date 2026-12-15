@@ -28,6 +28,7 @@ function parseSignalMaps(csv) {
 
     for (let i = 1; i < lines.length; i++) {
         const line = lines[i];
+        if (!line) continue;
         const cols = [];
         let start = 0, inQ = false, inBracket = false;
         
@@ -39,10 +40,11 @@ function parseSignalMaps(csv) {
             return v;
         };
         for (let c = 0; c < line.length; c++) {
-            if (line[c] === '"') inQ = !inQ;
-            else if (line[c] === '[' && !inQ) inBracket = true;
-            else if (line[c] === ']' && !inQ) inBracket = false;
-            else if (line[c] === ',' && !inQ && !inBracket) {
+            const ch = line[c];
+            if (ch === '"') inQ = !inQ;
+            else if (ch === '[' && !inQ) inBracket = true;
+            else if (ch === ']' && !inQ) inBracket = false;
+            else if (ch === ',' && !inQ && !inBracket) {
                 cols.push(parseVal(line.substring(start, c)));
                 start = c + 1;
             }
@@ -95,6 +97,99 @@ function parseSignalMaps(csv) {
     return results;
 }
 
+const NO_SLOT_RANGES = [
+    [0],
+    [1, 2, 3],
+    [4, 5, 6],
+    [7, 8, 9],
+    [10, 11, 12],
+    [13, 14, 15]
+];
+
+function organizeTodRowInWorker(validItems) {
+    // 1. 주기가 낮고, 시작시간이 빠른 순 정렬 (organizeUticTodPlans 1:1 동일)
+    if (validItems.length > 1) {
+        validItems.sort((a, b) => {
+            if (a.cycle !== b.cycle) return a.cycle - b.cycle;
+            return a.timeMinutes - b.timeMinutes;
+        });
+    }
+
+    // 2. 동일 주기별 그룹화
+    const cycleGroups = [];
+    for (let i = 0; i < validItems.length; i++) {
+        const item = validItems[i];
+        let lastGroup = cycleGroups[cycleGroups.length - 1];
+        if (!lastGroup || lastGroup.cycle !== item.cycle) {
+            lastGroup = { cycle: item.cycle, items: [] };
+            cycleGroups.push(lastGroup);
+        }
+        lastGroup.items.push(item);
+    }
+
+    // 3. 시간계획 16개 슬롯 초기화
+    const dayPlans = new Array(16);
+    for (let i = 0; i < 16; i++) {
+        dayPlans[i] = {
+            cycle: 0,
+            offset: 0,
+            splitA: [0, 0, 0, 0, 0, 0, 0, 0],
+            splitB: [0, 0, 0, 0, 0, 0, 0, 0]
+        };
+    }
+
+    // 4. NO 1~6에 순서대로 배치
+    let currentNoIdx = 0;
+    for (let g = 0; g < cycleGroups.length && currentNoIdx < 6; g++) {
+        const group = cycleGroups[g];
+        let itemIdxInGroup = 0;
+        while (itemIdxInGroup < group.items.length && currentNoIdx < 6) {
+            const slotsForThisNo = NO_SLOT_RANGES[currentNoIdx];
+            let slotPos = 0;
+            while (slotPos < slotsForThisNo.length && itemIdxInGroup < group.items.length) {
+                const targetSlot = slotsForThisNo[slotPos];
+                const planItem = group.items[itemIdxInGroup];
+                dayPlans[targetSlot] = {
+                    cycle: planItem.cycle,
+                    offset: planItem.offset,
+                    splitA: planItem.splitA.slice(),
+                    splitB: planItem.splitB.slice()
+                };
+                planItem.assignedIndex = targetSlot + 1;
+                slotPos++;
+                itemIdxInGroup++;
+            }
+            currentNoIdx++;
+        }
+    }
+
+    // 5. 상단 일계획(schedules): 운영 시간 흐름 순 정렬
+    const scheduleItems = validItems.slice().sort((a, b) => a.timeMinutes - b.timeMinutes);
+    const schedules = new Array(16);
+    for (let sIdx = 0; sIdx < 16; sIdx++) {
+        if (sIdx < scheduleItems.length) {
+            const it = scheduleItems[sIdx];
+            schedules[sIdx] = {
+                sIdx,
+                h: it.h,
+                m: it.m,
+                cycle: it.cycle,
+                idx: it.assignedIndex
+            };
+        } else {
+            schedules[sIdx] = {
+                sIdx,
+                h: -1,
+                m: 0,
+                cycle: 0,
+                idx: sIdx + 1
+            };
+        }
+    }
+
+    return { dayPlans, schedules };
+}
+
 function parseTodPlans(csv) {
     const lines = csv.trim().split(/\r?\n/); 
     if (lines.length < 2) return [];
@@ -114,11 +209,13 @@ function parseTodPlans(csv) {
 
     for (let i = 1; i < lines.length; i++) {
         const line = lines[i];
+        if (!line) continue;
         const cols = [];
         let start = 0, inQ = false;
         for (let c = 0; c < line.length; c++) {
-            if (line[c] === '"') inQ = !inQ;
-            else if (line[c] === ',' && !inQ) { cols.push(line.substring(start, c).replace(/^"|"$/g,'').trim()); start = c + 1; }
+            const ch = line[c];
+            if (ch === '"') inQ = !inQ;
+            else if (ch === ',' && !inQ) { cols.push(line.substring(start, c).replace(/^"|"$/g,'').trim()); start = c + 1; }
         }
         cols.push(line.substring(start).replace(/^"|"$/g,'').trim());
         
@@ -129,18 +226,18 @@ function parseTodPlans(csv) {
         
         const dIdx = d_plan - 1;
         const mapId = parseInt(cols[sigMapIdx]) || 0;
-        const schedules = [];
+        const validItems = [];
         
         for (let sIdx = 0; sIdx < 16; sIdx++) {
             const slotIdx = tpIndices[sIdx];
             if (slotIdx === -1) continue;
             const slot = cols[slotIdx]; 
-            if (!slot) continue;
+            if (!slot || slot.startsWith('-1|') || slot === '-1') continue;
             
             const p = slot.split('|');
-            let h = null, m = null;
+            let h = null, m = 0;
             if (p[0] === "-1" || p[0] === "-1:0") {
-                h = -1;
+                continue;
             } else if (p[0].includes(':')) { 
                 const hm = p[0].split(':'); 
                 h = parseInt(hm[0]) || 0; 
@@ -148,44 +245,55 @@ function parseTodPlans(csv) {
             } else if (p[0] !== "") {
                 h = parseInt(p[0]) || 0;
             }
-            
-            const spA = p[3] ? p[3].split(';').map(Number) : [];
-            const spB = p[4] ? p[4].split(';').map(Number) : [];
-            const sumA = spA.reduce((a, b) => a + b, 0);
-            const sumB = spB.reduce((a, b) => a + b, 0);
-            const cyc = p[1] ? parseInt(p[1]) : 0;
 
-            const isBlank = (h === -1) || ((h === 0 || h === null) && (m === 0 || m === null) && sumA === 0 && sumB === 0) || (cyc === 0 && sumA === 0 && sumB === 0);
+            const spA = [0, 0, 0, 0, 0, 0, 0, 0];
+            const spB = [0, 0, 0, 0, 0, 0, 0, 0];
+            let sumA = 0, sumB = 0;
+            if (p[3]) {
+                const rawA = p[3].split(';');
+                for (let k = 0; k < 8 && k < rawA.length; k++) {
+                    const v = parseInt(rawA[k]) || 0;
+                    spA[k] = v;
+                    sumA += v;
+                }
+            }
+            if (p[4]) {
+                const rawB = p[4].split(';');
+                for (let k = 0; k < 8 && k < rawB.length; k++) {
+                    const v = parseInt(rawB[k]) || 0;
+                    spB[k] = v;
+                    sumB += v;
+                }
+            }
+            const rawCycle = p[1] ? (parseInt(p[1]) || 0) : 0;
+            const isBlank = (h === -1) || ((h === 0 || h === null) && m === 0 && sumA === 0 && sumB === 0) || (rawCycle === 0 && sumA === 0 && sumB === 0);
+            if (isBlank) continue;
 
-            const scheduleIdx = (p[5] ? parseInt(p[5]) : (mapId + 1));
-            
-            const schedObj = {
-                sIdx: sIdx,
-                idx: scheduleIdx
-            };
-            if (isBlank) {
-                schedObj.h = -1;
-                schedObj.m = 0;
-                schedObj.cycle = 0;
-            } else {
-                schedObj.h = h !== null ? h : 0;
-                schedObj.m = m !== null ? m : 0;
-                schedObj.cycle = cyc;
-            }
-            
-            if (p[3] && p[4]) {
-                schedObj.dp = {
-                    splitA: spA,
-                    splitB: spB,
-                    cycle: isBlank ? 0 : cyc,
-                    offset: isBlank ? 0 : (p[2] ? parseInt(p[2]) : 0)
-                };
-            }
-            
-            schedules.push(schedObj);
+            const effH = h !== null ? h : 0;
+            const effCycle = rawCycle > 0 ? rawCycle : (sumA > 0 ? sumA : (sumB > 0 ? sumB : 100));
+            const effOffset = p[2] ? (parseInt(p[2]) || 0) : 0;
+
+            validItems.push({
+                origIdx: validItems.length,
+                h: effH,
+                m,
+                timeMinutes: effH * 60 + m,
+                cycle: effCycle,
+                offset: effOffset,
+                splitA: spA,
+                splitB: spB,
+                assignedIndex: null
+            });
         }
-        
-        results.push({ jid, dIdx, mapId, schedules });
+
+        const organized = organizeTodRowInWorker(validItems);
+        results.push({
+            jid,
+            dIdx,
+            mapId,
+            dayPlans: organized.dayPlans,
+            schedules: organized.schedules
+        });
     }
     
     return results;
