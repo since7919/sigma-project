@@ -261,30 +261,86 @@ async function autoLoadFiles() {
                 }
             };
 
-            // 3) 대용량 신호맵 및 TOD 운영계획 백그라운드 병렬 스트리밍
+            // 3) 대용량 신호맵 및 TOD 운영계획: 다운로드는 병렬 선요청하되 파싱·메인스레드 적용은 순차 + 프레임 양보(GC/메모리 폭증 방지)
             if (window.SIGMA_LOADING_STATUS) {
-                window.SIGMA_LOADING_STATUS.message = '신호맵 및 TOD 운영계획 병렬 수신·파싱 중...';
+                window.SIGMA_LOADING_STATUS.message = '신호맵 및 TOD 운영계획 수신·파싱 중...';
                 if (typeof _syncStatsLoadingBanner === 'function') _syncStatsLoadingBanner(window.SIGMA_LOADING_STATUS);
             }
-            await Promise.all([
-                fetchAndProcess(`/api/sim/data?file=db_${regionCode}_signal_maps.csv`, 'maps', typeof processSignalMapCSV === 'function' ? processSignalMapCSV : null, '신호맵데이터', false, 1, true).then(res => {
-                    if (window.SIGMA_LOAD_SESSION_ID === currentSessionId && window.SIGMA_LOADING_STATUS) {
-                        window.SIGMA_LOADING_STATUS.mapsLoaded = true;
-                        if (typeof _syncStatsLoadingBanner === 'function') _syncStatsLoadingBanner(window.SIGMA_LOADING_STATUS);
+            const preloadRawText = async (baseUrl, type, retries = 1) => {
+                const url = `${baseUrl}&v=${dbVersion}`;
+                try {
+                    let res = null, buf = null, fromCache = false;
+                    if ('caches' in window) {
+                        const cache = await caches.open('sigma-data-cache');
+                        res = await cache.match(url);
+                        if (res) {
+                            fromCache = true;
+                            buf = await res.arrayBuffer();
+                        }
                     }
-                    return res;
-                }),
-                fetchAndProcess(`/api/sim/data?file=db_${regionCode}_tod_plans.csv`, 'plans', typeof processTodPlanCSV === 'function' ? processTodPlanCSV : null, '운영계획', false, 1, true).then(res => {
-                    if (window.SIGMA_LOAD_SESSION_ID === currentSessionId && window.SIGMA_LOADING_STATUS) {
-                        window.SIGMA_LOADING_STATUS.plansLoaded = true;
-                        if (typeof _syncStatsLoadingBanner === 'function') _syncStatsLoadingBanner(window.SIGMA_LOADING_STATUS);
+                    if (!fromCache) {
+                        res = await fetch(url);
+                        if (res.status === 404 || res.status === 410) return null;
+                        if (!res.ok) {
+                            if (retries > 0) {
+                                await new Promise(r => setTimeout(r, 3000));
+                                return preloadRawText(baseUrl, type, retries - 1);
+                            }
+                            return null;
+                        }
+                        buf = await res.arrayBuffer();
                     }
-                    return res;
-                })
+                    const content = decodeBuffer(buf);
+                    const nonEmpty = content && content.trim().split(/\r?\n/).filter(l => l.trim().length > 0).length > 1;
+                    if (fromCache && !nonEmpty && 'caches' in window) {
+                        const cache = await caches.open('sigma-data-cache');
+                        await cache.delete(url);
+                        return preloadRawText(baseUrl, type, retries);
+                    }
+                    if ('caches' in window && !fromCache && nonEmpty) {
+                        const cache = await caches.open('sigma-data-cache');
+                        cache.put(url, new Response(buf, { headers: res ? res.headers : undefined }));
+                    }
+                    return content;
+                } catch (err) {
+                    if (retries > 0) {
+                        await new Promise(r => setTimeout(r, 3000));
+                        return preloadRawText(baseUrl, type, retries - 1);
+                    }
+                    return null;
+                }
+            };
+
+            const [mapsCsv, plansCsv] = await Promise.all([
+                preloadRawText(`/api/sim/data?file=db_${regionCode}_signal_maps.csv`, 'map'),
+                preloadRawText(`/api/sim/data?file=db_${regionCode}_tod_plans.csv`, 'plan')
             ]);
+            if (window.SIGMA_LOAD_SESSION_ID !== currentSessionId) return;
+
+            if (mapsCsv && typeof processSignalMapCSV === 'function') {
+                const mt0 = performance.now();
+                await processSignalMapCSV(mapsCsv);
+                if (!STATE.loadedFiles) STATE.loadedFiles = {};
+                STATE.loadedFiles.maps = `db_${regionCode}_signal_maps.csv`;
+                console.log(`[Auto-load] ✅ 신호맵데이터 Parsed. Time: ${(performance.now() - mt0).toFixed(1)}ms`);
+            }
             if (window.SIGMA_LOAD_SESSION_ID !== currentSessionId) return;
             if (window.SIGMA_LOADING_STATUS) {
                 window.SIGMA_LOADING_STATUS.mapsLoaded = true;
+                window.SIGMA_LOADING_STATUS.message = 'TOD 운영계획 파싱 및 통계 연산 중...';
+                if (typeof _syncStatsLoadingBanner === 'function') _syncStatsLoadingBanner(window.SIGMA_LOADING_STATUS);
+            }
+            await new Promise(r => setTimeout(r, 0));
+
+            if (plansCsv && typeof processTodPlanCSV === 'function') {
+                const pt0 = performance.now();
+                await processTodPlanCSV(plansCsv);
+                if (!STATE.loadedFiles) STATE.loadedFiles = {};
+                STATE.loadedFiles.plans = `db_${regionCode}_tod_plans.csv`;
+                console.log(`[Auto-load] ✅ 운영계획 Parsed. Time: ${(performance.now() - pt0).toFixed(1)}ms`);
+            }
+            if (window.SIGMA_LOAD_SESSION_ID !== currentSessionId) return;
+            if (window.SIGMA_LOADING_STATUS) {
                 window.SIGMA_LOADING_STATUS.plansLoaded = true;
                 window.SIGMA_LOADING_STATUS.message = '접근로 통계 및 시설·운영현황 연산 중...';
             }
@@ -293,6 +349,7 @@ async function autoLoadFiles() {
             Object.values(STATE.junctions).forEach(j => {
                 j._detailLoaded = true;
             });
+            await new Promise(r => setTimeout(r, 0));
             if (typeof renderStats === 'function') renderStats();
             refreshActiveJunctionAfterBgSync();
 

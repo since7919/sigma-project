@@ -846,65 +846,42 @@ function processGeoJSON(json) {
         if (typeof STATE !== 'undefined') {
             STATE.coordLinkGeoJson = data;
         }
-        if (STATE.geoJsonLayer && window.map) window.map.removeLayer(STATE.geoJsonLayer);
+        if (STATE.geoJsonLayer && window.map) {
+            window.map.removeLayer(STATE.geoJsonLayer);
+            STATE.geoJsonLayer = null;
+        }
 
-        // 💎 은은하고 반투명한 유리(Glass-Sleek) 스타일
+        const btn = document.getElementById('btn-road-network-toggle');
+        if (btn) btn.classList.add('active');
+
+        // RoadManager가 존재하는 경우 5,285개 SVG/Tooltip 이중 생성 없이 Canvas+Viewport 컬링 엔진으로 직접 주입
+        if (window.RoadManager) {
+            console.log("[Data] Injecting GeoJSON into RoadManager for editing...");
+            window.RoadManager.importJSON(data);
+            return;
+        }
+
+        // Fallback (RoadManager 미로드 시에만 Canvas 기반 경량 렌더링)
+        const canvasRenderer = L.canvas({ padding: 0.5 });
         STATE.geoJsonLayer = L.geoJSON(data, {
+            renderer: canvasRenderer,
+            interactive: false,
             style: (f) => {
                 const props = f.properties;
                 const gid = props.group || props.group_id || props.GroupID || props.link_id || props.id;
                 const color = getGroupColor(gid);
-                
                 return {
                     color: color,
                     weight: (typeof STATE !== 'undefined' && STATE.groupLineWeight) ? STATE.groupLineWeight : 5.5,
-                    opacity: 0.4, // 반투명 감각 강화
+                    opacity: 0.4,
                     lineJoin: 'round',
                     lineCap: 'round',
                     fillColor: color,
                     fillOpacity: 0.05,
                     className: 'group-line'
                 };
-            },
-            onEachFeature: (feature, layer) => {
-                const props = feature.properties;
-                const gid = props.group || props.group_id || props.GroupID || props.link_id || props.id;
-                const color = getGroupColor(gid);
-
-                layer.on({
-                    mouseover: (e) => {
-                        // 호버 시에도 과한 네온 효과 제거 (부드러운 포커스)
-
-                        e.target.setStyle({ 
-                            weight: 8, 
-                            opacity: 0.8, 
-                            color: '#2ecc71' 
-                        });
-                    },
-                    mouseout: (e) => {
-                        STATE.geoJsonLayer.resetStyle(e.target);
-                    }
-                });
-
-                layer.bindTooltip(`
-                    <div style="padding:10px; background:rgba(18,18,18,0.95); color:#fff; border-radius:12px; border:1px solid rgba(255,255,255,0.1); box-shadow:0 10px 20px rgba(0,0,0,0.5); font-size:12px;">
-                        <span style="display:inline-block; width:10px; height:10px; background:${color}; border-radius:50%; margin-right:8px;"></span>
-                        <b>Link:</b> <span style="color:#2ecc71;">${props.link_id || props.id || 'N/A'}</span><br>
-                        <div style="margin-top:4px; opacity:0.7; font-size:10px;">🏢 Group ID: ${gid || 'Common'}</div>
-                    </div>`, { sticky: true, className: "premium-tooltip" });
             }
         }).addTo(window.map);
-
-        // [추가] 로딩 즉시 맵 상단 "연동" 버튼을 활성화 상태로 동기화
-        const btn = document.getElementById('btn-road-network-toggle');
-        if (btn) btn.classList.add('active');
-
-        // [핵심 수정] 시각적 레이어만 만드는 것이 아니라, 편집 엔진(RoadManager)에도 데이터를 주입해야 함
-        if (window.RoadManager) {
-            console.log("[Data] Injecting GeoJSON into RoadManager for editing...");
-            window.RoadManager.importJSON(data);
-        }
-
     } catch (e) { console.error("Link GeoJSON Style Error:", e); }
 }
 
