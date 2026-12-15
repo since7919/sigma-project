@@ -1226,7 +1226,10 @@
     /**
      * [1. 도로조건] 전용 테이블 렌더러 (운영통계 스타일)
      */
-    KHCM.renderRoadTableHtml = function (data, dirIds) {
+    KHCM.renderRoadTableHtml = function (data, dirIds, analysis) {
+        if (!analysis && KHCM.currentJid) {
+            analysis = KHCM.calculate(KHCM.currentJid);
+        }
         const { activeMap, dis, tdCls } = buildActiveColHelpers(dirIds, data);
 
         let html = `
@@ -1235,7 +1238,7 @@
                 <tbody>
                     <!-- 접근경사 -->
                     <tr>
-                        <td rowspan="8" class="sec-label">도로조건</td>
+                        <td rowspan="9" class="sec-label">도로조건</td>
                         <td class="th-sub-label">접근경사</td>
         `;
         dirIds.forEach(dirId => {
@@ -1823,7 +1826,7 @@
                 </div>
                 <div class="foldable-content">
                     <div class="khcm-table-scroll custom-scroll">
-                        ${KHCM.renderRoadTableHtml(data, dirIds)}
+                        ${KHCM.renderRoadTableHtml(data, dirIds, analysis)}
                     </div>
                 </div>
             </div>
