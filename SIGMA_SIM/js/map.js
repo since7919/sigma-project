@@ -88,12 +88,19 @@ function initMapClickHandlers() {
 
     map.on('click', (e) => {
         if (STATE.appMode === CONFIG.APP_MODE.ADD_NODE) {
-            const jid = 'J-' + Date.now().toString().slice(-4);
+            const regionCode = (typeof window.CURRENT_REGION_CODE === 'string' && window.CURRENT_REGION_CODE.trim())
+                ? window.CURRENT_REGION_CODE.trim()
+                : 'L01';
+            let jid = `${regionCode}-N${Date.now().toString().slice(-5)}`;
+            let seqSuffix = 1;
+            while (STATE.junctions[jid]) {
+                jid = `${regionCode}-N${Date.now().toString().slice(-4)}${seqSuffix++}`;
+            }
             const cache = JSON.parse(JSON.stringify(DEFAULT_PLAN_CACHE));
             const map0 = cache.signalMaps[0];
 
             STATE.junctions[jid] = {
-                id: jid, name: '새 교차로', seq: '0', police: '서초서', office: '서초구',
+                id: jid, region: regionCode, name: '새 교차로', seq: '0', police: '', office: '',
                 lat: e.latlng.lat, lng: e.latlng.lng,
                 dayPlans: cache.dayPlans,
                 schedules: cache.schedules,
@@ -109,9 +116,18 @@ function initMapClickHandlers() {
                 _detailLoaded: true,
                 _isNew: true
             };
+            if (typeof STATE !== 'undefined') STATE.sortedJunctions = null;
+            if (e && e.originalEvent) e.originalEvent._sigmaMarkerHandled = true;
+            window._sigmaMarkerClickTs = (typeof performance !== 'undefined') ? performance.now() : Date.now();
             drawJunction(jid); selectJunction(jid);
+            if (typeof renderJunctionList === 'function') renderJunctionList();
             AppStateMachine.setMode(CONFIG.APP_MODE.SELECT); // 추가 후 기본 모드로 복귀
         } else {
+            // Canvas 마커 클릭 이벤트 직후 동일 클릭 사이클에서 map.on('click')이 즉시 선택 해제하는 현상 방지
+            const nowTs = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+            if ((e && e.originalEvent && e.originalEvent._sigmaMarkerHandled) || (nowTs - (window._sigmaMarkerClickTs || 0) < 120)) {
+                return;
+            }
             // [New] 지도 클릭 시 연동 그룹 선택 해제
             if (STATE.highlightedGroupId !== null) {
                 STATE.highlightedGroupId = null;

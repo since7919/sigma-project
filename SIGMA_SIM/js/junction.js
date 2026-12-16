@@ -611,7 +611,23 @@ function syncActiveJunctionData() {
     const elLng = document.getElementById('inp-lng');
     const elApiIntNo = document.getElementById('inp-api-int-no');
 
-    if (elId) j.id = elId.value;
+    if (elId) {
+        const nextId = elId.value.trim();
+        const prevId = STATE.activeJid;
+        if (nextId && nextId !== prevId && !STATE.junctions[nextId]) {
+            j.id = nextId;
+            if (nextId.includes('-')) j.region = nextId.split('-')[0];
+            STATE.junctions[nextId] = j;
+            delete STATE.junctions[prevId];
+            STATE.activeJid = nextId;
+            if (Array.isArray(STATE.selectedJids)) {
+                STATE.selectedJids = STATE.selectedJids.map(id => id === prevId ? nextId : id);
+            }
+            STATE.sortedJunctions = null;
+        } else {
+            j.id = nextId || prevId;
+        }
+    }
     if (elName) {
         if (j.name !== elName.value) {
             j.name = elName.value;
@@ -744,7 +760,13 @@ window.saveInfoToDB = async function() {
         if (result.success) {
             if (STATE.junctions[STATE.activeJid]) {
                 STATE.junctions[STATE.activeJid]._isNew = false;
+                if (window.SigmaIDB) {
+                    window.SigmaIDB.saveJunctions({ [STATE.activeJid]: STATE.junctions[STATE.activeJid] }).catch(() => {});
+                }
             }
+            STATE.sortedJunctions = null;
+            if (typeof renderJunctionList === 'function') renderJunctionList();
+            if (typeof refreshDBStats === 'function') refreshDBStats();
             if (typeof invalidateSigmaCache === 'function') {
                 await invalidateSigmaCache('intersections');
                 await invalidateSigmaCache('signal_maps');

@@ -2,7 +2,7 @@
 
 function _getJunctionCanvasRenderer() {
     if (!window._sigmaJunctionCanvas && typeof L !== 'undefined' && typeof L.canvas === 'function') {
-        window._sigmaJunctionCanvas = L.canvas({ padding: 0.5 });
+        window._sigmaJunctionCanvas = L.canvas({ padding: 0.5, pane: 'markerPane' });
     }
     return window._sigmaJunctionCanvas;
 }
@@ -93,6 +93,8 @@ function drawJunction(jid, onlyStyle) {
 
     j.marker.on('click', (e) => {
         L.DomEvent.stopPropagation(e);
+        if (e && e.originalEvent) e.originalEvent._sigmaMarkerHandled = true;
+        window._sigmaMarkerClickTs = (typeof performance !== 'undefined') ? performance.now() : Date.now();
         // 편집 모드일 경우 RoadManager 로직으로 전달
         if (STATE.appMode === CONFIG.APP_MODE.NETWORK_EDIT && window.RoadManager) {
             window.RoadManager.handleNodeClick(j);
@@ -103,6 +105,8 @@ function drawJunction(jid, onlyStyle) {
     });
     j.marker.on('dblclick', (e) => {
         L.DomEvent.stopPropagation(e);
+        if (e && e.originalEvent) e.originalEvent._sigmaMarkerHandled = true;
+        window._sigmaMarkerClickTs = (typeof performance !== 'undefined') ? performance.now() : Date.now();
         selectJunction(jid);
     });
 }

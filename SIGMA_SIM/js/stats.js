@@ -222,6 +222,7 @@ function renderJunctionStatsTable() {
     const j = jid ? STATE.junctions[jid] : { controller: '-' };
     const opDetailed = j.opStatsDetailed || { directional: {}, global: {} };
     const tbody = document.getElementById('j-stats-tbody');
+    if (!tbody) return;
 
     tbody.innerHTML = '';
     tbody.oninput = () => {

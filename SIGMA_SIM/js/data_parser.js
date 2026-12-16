@@ -967,6 +967,7 @@ function processBoundaryGeoJSON(json) {
         STATE.boundaryGeoJson = data;
         if (STATE.boundaryLayer && window.map) window.map.removeLayer(STATE.boundaryLayer);
         STATE.boundaryLayer = L.geoJSON(data, {
+            interactive: false,
             style: { color: "#555", weight: 2, fillOpacity: 0.1, dashArray: '5,5' }
         }).addTo(window.map);
     } catch (e) { console.error("Boundary GeoJSON Error:", e); }
