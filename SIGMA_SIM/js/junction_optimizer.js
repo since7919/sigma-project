@@ -1604,8 +1604,8 @@ function renderTemplatePanel() {
         const isPushBtn = !!(opObj.pedPushBtn || (opObj.act?.ped?.sType > 0 && opObj.act?.ped?.sType !== 'none'));
         const auxItems = [
             { id: `opt-pushbtn-${d.id}`, key: 'pedPushBtn', label: '보행자 작동 신호기', checked: isPushBtn, color: '#2ecc71' },
-            { id: `opt-resid-green-${d.id}`, key: 'residGreen', label: '잔여_녹색', checked: !!opObj.residGreen, color: '#10b981' },
-            { id: `opt-resid-red-${d.id}`, key: 'residRed', label: '잔여_적색', checked: !!opObj.residRed, color: '#ef4444' },
+            { id: `opt-resid-green-${d.id}`, key: 'residGreen', label: '잔여시간 표시_녹색', checked: !!opObj.residGreen, color: '#10b981' },
+            { id: `opt-resid-red-${d.id}`, key: 'residRed', label: '잔여시간표시_적색', checked: !!opObj.residRed, color: '#ef4444' },
             { id: `opt-floorsig-${d.id}`, key: 'floorSig', label: '바닥신호', checked: !!opObj.floorSig, color: '#38bdf8' }
         ];
         rowAux += `
@@ -1903,6 +1903,17 @@ window.updateOptMovementBatch = function(dir, changes) {
             lm.movements[c.laneIdx][c.movKey] = !!c.checked;
         }
     });
+    if (changes.some(c => c.movKey === 't')) {
+        let lastThroughIdx = -1;
+        for (let i = 0; i < lm.movements.length; i++) {
+            if (lm.movements[i] && lm.movements[i].t) lastThroughIdx = i;
+        }
+        if (lastThroughIdx !== -1) {
+            for (let i = 0; i < lm.movements.length; i++) {
+                if (lm.movements[i]) lm.movements[i].r = (i === lastThroughIdx);
+            }
+        }
+    }
     commitOptMatrixChange(dir);
 };
 

@@ -789,6 +789,18 @@
                 data[dirId].geom.movements[c.laneIdx][c.movKey] = !!c.checked;
             }
         });
+        if (changes.some(c => c.movKey === 't')) {
+            const movs = data[dirId].geom.movements;
+            let lastThroughIdx = -1;
+            for (let i = 0; i < movs.length; i++) {
+                if (movs[i] && movs[i].t) lastThroughIdx = i;
+            }
+            if (lastThroughIdx !== -1) {
+                for (let i = 0; i < movs.length; i++) {
+                    if (movs[i]) movs[i].r = (i === lastThroughIdx);
+                }
+            }
+        }
         const activeCount = data[dirId].geom.movements.filter(m => m && (m.u || m.l || m.t || m.r)).length;
         const prevLanes = data[dirId].geom.lanes;
         data[dirId].geom.lanes = Math.max(1, activeCount);
