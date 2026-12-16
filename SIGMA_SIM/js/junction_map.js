@@ -1,5 +1,12 @@
 /* SIGMA_SIM Junction Map & Rendering Functions */
 
+function _getJunctionCanvasRenderer() {
+    if (!window._sigmaJunctionCanvas && typeof L !== 'undefined' && typeof L.canvas === 'function') {
+        window._sigmaJunctionCanvas = L.canvas({ padding: 0.5 });
+    }
+    return window._sigmaJunctionCanvas;
+}
+
 function drawJunction(jid, onlyStyle) {
     onlyStyle = onlyStyle || false;
     const j = STATE.junctions[jid];
@@ -8,10 +15,13 @@ function drawJunction(jid, onlyStyle) {
     const isSelected = (jid === STATE.activeJid);
     const isMultiSelected = STATE.selectedJids.includes(jid);
     const radius = (isMultiSelected ? 8 : 6) * STATE.nodeScale;
-    const t = parseInt(UI.timeSlider?.value) || 25200;
-    const currentViewDay = (jid === STATE.activeJid) ? STATE.currentJunctionDayTypeIdx : 0;
-    const cycle = getCurrentOperatingCycle(j, t, currentViewDay);
-    const color = STATE.showCycleColors ? getCycleColor(cycle) : (isSelected ? '#f1c40f' : (isMultiSelected ? '#00d4ff' : '#3498db'));
+    let color = isSelected ? '#f1c40f' : (isMultiSelected ? '#00d4ff' : '#3498db');
+    if (STATE.showCycleColors) {
+        const t = parseInt(UI.timeSlider?.value) || 25200;
+        const currentViewDay = (jid === STATE.activeJid) ? STATE.currentJunctionDayTypeIdx : 0;
+        const cycle = getCurrentOperatingCycle(j, t, currentViewDay);
+        color = getCycleColor(cycle);
+    }
 
     // 스타일만 업데이트
     if (onlyStyle && j.marker) {
@@ -71,6 +81,7 @@ function drawJunction(jid, onlyStyle) {
             opacity: 1,
             fillOpacity: 0.9,
             className: 'junction-marker',
+            renderer: _getJunctionCanvasRenderer(),
             pane: 'markerPane'
         }).addTo(map);
         
