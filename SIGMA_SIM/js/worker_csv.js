@@ -80,14 +80,16 @@ function parseSignalMaps(csv) {
         }
         
         if (rawStepsIdx !== -1 && cols[rawStepsIdx]) {
-            try {
-                const rs = JSON.parse(cols[rawStepsIdx]);
-                if (rs && rs.stepsA) mapData.stepsA = rs.stepsA;
-                if (rs && rs.stepsB) mapData.stepsB = rs.stepsB;
-                if (rs && rs.ipdCustomArrows) mapData.ipdCustomArrows = rs.ipdCustomArrows;
-                if (rs && rs.reservations) mapData.reservations = rs.reservations;
-            } catch(e) {
-                // ignore
+            const rawStr = cols[rawStepsIdx];
+            // 통계 및 기본 렌더링에 필요한 ipdCustomArrows / reservations만 선택적 추출하고,
+            // 81만여 개 스텝 객체 일괄 생성/복제(OOM 원인)를 막기 위해 rawSteps 문자열을 지연 파싱용으로 보존
+            mapData._rawStepsJson = rawStr;
+            if (rawStr.indexOf('ipdCustomArrows') !== -1 || rawStr.indexOf('reservations') !== -1) {
+                try {
+                    const rs = JSON.parse(rawStr);
+                    if (rs && rs.ipdCustomArrows) mapData.ipdCustomArrows = rs.ipdCustomArrows;
+                    if (rs && rs.reservations) mapData.reservations = rs.reservations;
+                } catch(e) {}
             }
         }
         
