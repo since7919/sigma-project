@@ -82,6 +82,8 @@ const SigmaIDB = (function() {
                         const clean = { ...j };
                         delete clean.marker;
                         delete clean.arrows;
+                        delete clean.elemCache;
+                        delete clean.overlayArrows;
                         delete clean.overlayElemCache;
                         delete clean.popup;
                         try {

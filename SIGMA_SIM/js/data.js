@@ -715,8 +715,15 @@ async function updateActiveJunctionToDB() {
 
     showLoading(`교차로 [${jName}] DB 저장 중...`);
     try {
+        if (typeof syncActiveJunctionData === 'function' && STATE.activeJid === jid) {
+            syncActiveJunctionData();
+        }
         if (typeof saveOptToActiveJunction === 'function' && STATE.activeJid === jid) {
             saveOptToActiveJunction();
+        }
+        const memoEl = document.getElementById('junction-memo-textarea');
+        if (memoEl && STATE.junctions && STATE.junctions[jid]) {
+            STATE.junctions[jid].memo = memoEl.value;
         }
         const payload = exportSingleJunctionCSV(jid);
         if (!payload) {
@@ -760,6 +767,13 @@ async function updateActiveJunctionToDB() {
         }
         if (window.SigmaIDB && STATE.junctions[jid]) {
             window.SigmaIDB.saveJunctions({ [jid]: STATE.junctions[jid] }).catch(() => {});
+        }
+        const notesStatusEl = document.getElementById('junction-notes-save-status');
+        if (notesStatusEl) {
+            const nowDt = new Date();
+            const pad2 = n => String(n).padStart(2, '0');
+            const ts = `${nowDt.getFullYear()}-${pad2(nowDt.getMonth()+1)}-${pad2(nowDt.getDate())} ${pad2(nowDt.getHours())}:${pad2(nowDt.getMinutes())}`;
+            notesStatusEl.innerHTML = `<span style="color:#10b981;">✓ DB 동기화됨 (${ts})</span>`;
         }
         hideLoading();
         if (Array.isArray(resData.warnings) && resData.warnings.length > 0) {

@@ -291,10 +291,7 @@
                             <span style="font-size: 13px;">📝</span>
                             <span style="font-size: 12px; font-weight: bold; color: #f8fafc;">교차로 종합 메모</span>
                         </div>
-                        <div style="display: flex; gap: 6px; align-items: center;">
-                            <button id="btn-copy-memo" class="btn-xs" style="background: rgba(255,255,255,0.08); color: #cbd5e1; border: 1px solid rgba(255,255,255,0.15); border-radius: 4px; padding: 2px 7px; font-size: 10.5px; cursor: pointer;">📋 복사</button>
-                            <button id="btn-save-memo" class="btn-xs" style="background: #059669; color: #fff; border: 1px solid #10b981; border-radius: 4px; padding: 2px 9px; font-size: 10.5px; font-weight: bold; cursor: pointer;">💾 메모 저장</button>
-                        </div>
+                        <span style="font-size: 10px; color: #64748b;">☁️ 클라우드 저장 시 통합 반영</span>
                     </div>
                     
                     <div style="position: relative; display: flex; flex-direction: column;">
@@ -568,33 +565,7 @@
             });
         }
 
-        // 2) 메모 저장 버튼 클릭 (DB 영구 저장)
-        const btnSaveMemo = document.getElementById('btn-save-memo');
-        if (btnSaveMemo) {
-            btnSaveMemo.addEventListener('click', () => {
-                saveJunctionNotesToDB(true);
-            });
-        }
-
-        // 3) 메모 복사 버튼
-        const btnCopyMemo = document.getElementById('btn-copy-memo');
-        if (btnCopyMemo) {
-            btnCopyMemo.addEventListener('click', () => {
-                if (memoEl && memoEl.value) {
-                    navigator.clipboard.writeText(memoEl.value).then(() => {
-                        alert('메모 내용이 클립보드에 복사되었습니다.');
-                    }).catch(() => {
-                        memoEl.select();
-                        document.execCommand('copy');
-                        alert('메모 내용이 클립보드에 복사되었습니다.');
-                    });
-                } else {
-                    alert('복사할 메모 내용이 없습니다.');
-                }
-            });
-        }
-
-        // 4) 뷰 전환 토글 (캘린더 ↔ 전체목록)
+        // 2) 뷰 전환 토글 (캘린더 ↔ 전체목록)
         const btnToggleView = document.getElementById('btn-toggle-view');
         if (btnToggleView) {
             btnToggleView.addEventListener('click', () => {
