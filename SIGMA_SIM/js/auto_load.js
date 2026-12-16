@@ -82,6 +82,21 @@ async function autoLoadFiles() {
             let fromCache = false;
             let buf;
             
+            const hasTwoLines = (str) => {
+                if (!str) return false;
+                let count = 0, pos = 0, len = str.length;
+                while (pos < len) {
+                    let nl = str.indexOf('\n', pos);
+                    if (nl === -1) nl = len;
+                    if (str.slice(pos, nl).trim().length > 0) {
+                        count++;
+                        if (count >= 2) return true;
+                    }
+                    pos = nl + 1;
+                }
+                return false;
+            };
+
             if ('caches' in window) {
                 const cache = await caches.open('sigma-data-cache');
                 res = await cache.match(url);
@@ -89,8 +104,7 @@ async function autoLoadFiles() {
                     fromCache = true;
                     buf = await res.arrayBuffer();
                     const cachedText = decodeBuffer(buf);
-                    const cachedLines = cachedText.trim().split(/\r?\n/).filter(l => l.trim().length > 0).length;
-                    if ((type === 'inter' || type === 'group' || type === 'map' || type === 'plan') && cachedLines <= 1) {
+                    if ((type === 'inter' || type === 'group' || type === 'groups' || type === 'map' || type === 'maps' || type === 'plan' || type === 'plans') && !hasTwoLines(cachedText)) {
                         await cache.delete(url);
                         fromCache = false;
                         res = null;
@@ -114,14 +128,13 @@ async function autoLoadFiles() {
             }
             
             const content = decodeBuffer(buf);
-            if (content.trim().toLowerCase().startsWith('<!doctype html') || content.trim().toLowerCase().startsWith('<html')) {
+            if (content.trimStart().toLowerCase().startsWith('<!doctype html') || content.trimStart().toLowerCase().startsWith('<html')) {
                 if (retries > 0) throw new Error("Returned HTML instead of CSV");
                 console.warn(`[Auto-load] Warning: ${baseUrl} returned HTML.`);
                 return null;
             }
 
-            const nonEmptyLineCount = content.trim().split(/\r?\n/).filter(l => l.trim().length > 0).length;
-            const isEmptyCoreCsv = (type === 'inter' || type === 'group' || type === 'map' || type === 'plan') && nonEmptyLineCount <= 1;
+            const isEmptyCoreCsv = (type === 'inter' || type === 'group' || type === 'groups' || type === 'map' || type === 'maps' || type === 'plan' || type === 'plans') && !hasTwoLines(content);
             
             if (content && content.length > 5) {
                 if (isGroup) {
@@ -293,7 +306,7 @@ async function autoLoadFiles() {
             // 4) 기타 통계 및 연보 (선택 파일: 404 시 재시도 안함)
             await Promise.all([
                 fetchAndProcess(`/api/sim/data?file=db_${regionCode}_stats.csv`, 'stats', typeof _loadStatsCsv === 'function' ? _loadStatsCsv : null, '접근로 통계', false, 0, true),
-                fetchAndProcess(`/api/sim/data?file=db_${regionCode}_yearbook.csv`, 'yearbook', typeof processCivilCSV === 'function' ? processCivilCSV : null, '신호운영연보', false, 0, true)
+                fetchAndProcess(`/api/sim/data?file=db_${regionCode}_yearbook.csv`, 'yearbook', typeof processCivilCSV === 'function' ? (txt) => processCivilCSV(txt, true) : null, '신호운영연보', false, 0, true)
             ]);
             if (window.SIGMA_LOAD_SESSION_ID !== currentSessionId) return;
             if (window.SIGMA_LOADING_STATUS) {

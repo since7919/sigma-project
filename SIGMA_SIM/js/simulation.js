@@ -94,6 +94,9 @@ async function fetchRealtimeSignals() {
     // 지도 화면 내에 위치한 교차로만 가져와 부하 감소
     const bounds = (typeof map !== 'undefined') ? map.getBounds() : null;
     const n = bounds ? bounds.getNorth() : 90, s = bounds ? bounds.getSouth() : -90, e = bounds ? bounds.getEast() : 180, w = bounds ? bounds.getWest() : -180;
+    const curZoom = (typeof map !== 'undefined') ? map.getZoom() : 18;
+    const minTooltipZoom = STATE.showCycleColors ? 14 : (typeof CONFIG !== 'undefined' && CONFIG.MIN_ZOOM_FOR_TEXT ? CONFIG.MIN_ZOOM_FOR_TEXT : 15);
+    const tooltipsVisibleAtZoom = curZoom >= minTooltipZoom;
     
     let inView = Object.values(STATE.junctions).filter(j => j.lat < n && j.lat > s && j.lng < e && j.lng > w);
     const targets = inView.slice(0, 5); // UTIC 과부하 방지를 위해 화면 내 5개로 제한
@@ -203,6 +206,9 @@ function updateSim() {
 
     const bounds = (typeof map !== 'undefined') ? map.getBounds() : null;
     const n = bounds ? bounds.getNorth() : 90, s = bounds ? bounds.getSouth() : -90, e = bounds ? bounds.getEast() : 180, w = bounds ? bounds.getWest() : -180;
+    const curZoom = (typeof map !== 'undefined') ? map.getZoom() : 18;
+    const minTooltipZoom = STATE.showCycleColors ? 14 : (typeof CONFIG !== 'undefined' && CONFIG.MIN_ZOOM_FOR_TEXT ? CONFIG.MIN_ZOOM_FOR_TEXT : 15);
+    const tooltipsVisibleAtZoom = curZoom >= minTooltipZoom;
 
     for (const jid in STATE.junctions) {
         const j = STATE.junctions[jid];
@@ -297,8 +303,8 @@ function updateSim() {
             }
         }
 
-        // 툴팁 정보 업데이트 (명칭, 주기 등 표시 상태 반영)
-        if (j.marker && isInView && (STATE.showId || STATE.showName || STATE.showCycle)) {
+        // 툴팁 정보 업데이트 (줌 레벨 임계치 미만일 경우 6,895개 교차로 일괄 호출 차단)
+        if (j.marker && isInView && (tooltipsVisibleAtZoom || j.id === STATE.activeJid) && (STATE.showId || STATE.showName || STATE.showCycle)) {
             if (!j.lastTooltipUpdate || j.lastTooltipUpdate !== t) {
                 if (typeof refreshJunctionTooltip === 'function') refreshJunctionTooltip(j.id);
                 j.lastTooltipUpdate = t;

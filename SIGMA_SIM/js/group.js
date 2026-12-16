@@ -864,12 +864,14 @@ function renderGroupCycleChart() {
 /* ══════════════════════════════════════════
  *  그룹 목록 렌더링
  * ══════════════════════════════════════════ */
-function renderGroupList() {
+function renderGroupList(forceRender = false) {
     const listDiv = document.getElementById('group-list-container');
     if (!listDiv) return;
 
     // [Fix] junctions 데이터에서 그룹 ID를 추출하여 STATE.groups에 동기화 (CSV 미로드 시에도 표시 보장)
-    Object.values(STATE.junctions).forEach(j => {
+    const jList = Object.values(STATE.junctions);
+    for (let i = 0; i < jList.length; i++) {
+        const j = jList[i];
         if (j.group && j.group !== "0" && j.group !== 0) {
             const gid = String(j.group);
             if (!STATE.groups[gid]) {
@@ -879,7 +881,15 @@ function renderGroupList() {
                 STATE.groups[gid] = { id: gid, name: `그룹 ${gid}`, schedules: emptyScheds };
             }
         }
-    });
+    }
+
+    // GROUP/TSD 탭이 비활성 상태면 대량 JSON 직렬화 및 1,170행 DOM 빌드를 탭 전환 시점까지 지연
+    const groupTab = document.getElementById('tab-group');
+    if (!forceRender && groupTab && !groupTab.classList.contains('active')) {
+        window._groupListDirty = true;
+        return;
+    }
+    window._groupListDirty = false;
 
     const gids = Object.keys(STATE.groups).sort((a, b) => Number(a) - Number(b));
     if (gids.length === 0) {
@@ -887,26 +897,42 @@ function renderGroupList() {
         return;
     }
 
+    const buildSchedSig = (scheds) => {
+        if (!scheds) return '';
+        let sig = '';
+        for (let d = 0; d < scheds.length; d++) {
+            const day = scheds[d];
+            if (!day) { sig += '|'; continue; }
+            for (let s = 0; s < day.length; s++) {
+                const sl = day[s];
+                if (!sl || sl.h === -1) sig += '.;';
+                else sig += `${sl.h}:${sl.m},${sl.cycle || 0},${sl.idx || 0};`;
+            }
+            sig += '|';
+        }
+        return sig;
+    };
+
     // 최적화: 모든 교차로를 순회하여 그룹별 소속 정보 및 일계획 일치성 파악
     const groupMeta = {};
-    Object.values(STATE.junctions).forEach(j => {
+    for (let i = 0; i < jList.length; i++) {
+        const j = jList[i];
         const g = String(j.group);
-        if (!groupMeta[g]) groupMeta[g] = { count: 0, firstSched: null, hasMismatch: false };
-        
-        groupMeta[g].count++;
-        
-        // 사용하지 않는 슬롯(h === -1)의 background 데이터(cycle, idx 등) 무시하도록 정규화
-        const normalizedSched = j.schedules ? j.schedules.map(day => 
-            day.map(slot => slot.h === -1 ? { h: -1, m: 0 } : slot)
-        ) : null;
-        const currentSched = JSON.stringify(normalizedSched);
-        
-        if (groupMeta[g].firstSched === null) {
-            groupMeta[g].firstSched = currentSched;
-        } else if (!groupMeta[g].hasMismatch && groupMeta[g].firstSched !== currentSched) {
-            groupMeta[g].hasMismatch = true;
+        let meta = groupMeta[g];
+        if (!meta) {
+            meta = { count: 0, firstSched: null, hasMismatch: false };
+            groupMeta[g] = meta;
         }
-    });
+        meta.count++;
+        if (meta.hasMismatch) continue;
+
+        const currentSched = buildSchedSig(j.schedules);
+        if (meta.firstSched === null) {
+            meta.firstSched = currentSched;
+        } else if (meta.firstSched !== currentSched) {
+            meta.hasMismatch = true;
+        }
+    }
 
     let html = `
     <table class="group-list-table" style="width:100%; border-collapse:collapse; font-size:11.5px; table-layout: fixed;">
@@ -934,7 +960,7 @@ function renderGroupList() {
 
         html += `
             <tr data-gid="${gid}" onclick="setEditingGroup(${gid})"
-                style="cursor:pointer; background:${bg}; color:${color}; font-weight:${weight}; border-bottom:1px solid #2a2a2a; border-left: 3px solid ${meta.hasMismatch ? '#e67e22' : 'transparent'}; transition: all 0.2s;">
+                style="cursor:pointer; background:${bg}; color:${color}; font-weight:${weight}; border-bottom:1px solid #2a2a2a; border-left: 3px solid ${meta.hasMismatch ? '#e67e22' : 'transparent'};">
                 <td style="padding:5px 10px; text-align:center; color:var(--accent);">${gid}</td>
                 <td style="padding:5px 10px; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${gName}${mismatchIcon}</td>
                 <td style="padding:5px 10px; text-align:center; opacity:0.8;">${meta.count}</td>

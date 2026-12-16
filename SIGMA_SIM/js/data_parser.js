@@ -120,58 +120,71 @@ async function processIntersectionCSV(csv, isAppend = false) {
     refreshDBStats();
 }
 
+function _hydrateSmSteps(sm) {
+    if (!sm || sm._hydratedSteps) return;
+    sm._hydratedSteps = true;
+    try {
+        const rs = sm._rawStepsJson ? JSON.parse(sm._rawStepsJson) : null;
+        delete sm.stepsA;
+        delete sm.stepsB;
+        sm.stepsA = (rs && rs.stepsA) ? rs.stepsA : [];
+        sm.stepsB = (rs && rs.stepsB) ? rs.stepsB : [];
+        if (rs && rs.ipdCustomArrows && !sm.ipdCustomArrows) sm.ipdCustomArrows = rs.ipdCustomArrows;
+        if (rs && rs.reservations && !sm.reservations) sm.reservations = rs.reservations;
+    } catch (err) {
+        delete sm.stepsA;
+        delete sm.stepsB;
+        sm.stepsA = [];
+        sm.stepsB = [];
+    }
+    delete sm._rawStepsJson;
+}
+
+const _LAZY_STEPS_DESCRIPTORS = {
+    stepsA: {
+        configurable: true, enumerable: false,
+        get() { _hydrateSmSteps(this); return this.stepsA; },
+        set(v) { this._hydratedSteps = true; delete this.stepsA; this.stepsA = v; }
+    },
+    stepsB: {
+        configurable: true, enumerable: false,
+        get() { _hydrateSmSteps(this); return this.stepsB; },
+        set(v) { this._hydratedSteps = true; delete this.stepsB; this.stepsB = v; }
+    }
+};
+
 async function processSignalMapCSV(csv) {
     return new Promise((resolve, reject) => {
-        const worker = new Worker('js/worker_csv.js?v=1797353000000');
-        worker.onmessage = function(e) {
+        const worker = new Worker('js/worker_csv.js?v=1797355000000');
+        worker.onmessage = async function(e) {
             if (e.data.type === 'signalMaps_done') {
                 const results = e.data.data;
+                e.data.data = null;
+                worker.terminate();
+
+                const CHUNK = 2500;
                 for (let i = 0; i < results.length; i++) {
-                    const { jid, midx, mapData } = results[i];
-                    if (!STATE.junctions[jid]) continue;
-                    const sm = STATE.junctions[jid].signalMaps[midx];
+                    const item = results[i];
+                    results[i] = null;
+                    const { jid, midx, mapData } = item;
+                    const j = STATE.junctions[jid];
+                    if (!j) continue;
+                    if (!j.signalMaps[midx]) j.signalMaps[midx] = createEmptySignalMap();
+                    const sm = j.signalMaps[midx];
                     const rawStr = mapData._rawStepsJson;
-                    if (rawStr) {
-                        delete mapData._rawStepsJson;
-                    }
+                    if (rawStr) delete mapData._rawStepsJson;
                     Object.assign(sm, mapData);
                     if (rawStr) {
                         sm._rawStepsJson = rawStr;
-                        const hydrateSteps = () => {
-                            if (sm._hydratedSteps) return;
-                            sm._hydratedSteps = true;
-                            try {
-                                const rs = JSON.parse(sm._rawStepsJson);
-                                delete sm.stepsA;
-                                delete sm.stepsB;
-                                sm.stepsA = (rs && rs.stepsA) ? rs.stepsA : [];
-                                sm.stepsB = (rs && rs.stepsB) ? rs.stepsB : [];
-                                if (rs && rs.ipdCustomArrows && !sm.ipdCustomArrows) sm.ipdCustomArrows = rs.ipdCustomArrows;
-                                if (rs && rs.reservations && !sm.reservations) sm.reservations = rs.reservations;
-                            } catch (err) {
-                                delete sm.stepsA;
-                                delete sm.stepsB;
-                                sm.stepsA = [];
-                                sm.stepsB = [];
-                            }
-                            delete sm._rawStepsJson;
-                        };
-                        Object.defineProperty(sm, 'stepsA', {
-                            configurable: true, enumerable: false,
-                            get() { hydrateSteps(); return sm.stepsA; },
-                            set(v) { sm._hydratedSteps = true; delete sm.stepsA; sm.stepsA = v; }
-                        });
-                        Object.defineProperty(sm, 'stepsB', {
-                            configurable: true, enumerable: false,
-                            get() { hydrateSteps(); return sm.stepsB; },
-                            set(v) { sm._hydratedSteps = true; delete sm.stepsB; sm.stepsB = v; }
-                        });
+                        Object.defineProperties(sm, _LAZY_STEPS_DESCRIPTORS);
                     }
                     if (midx === 0 && mapData.reservations) {
-                        STATE.junctions[jid].reservations = mapData.reservations;
+                        j.reservations = mapData.reservations;
+                    }
+                    if ((i + 1) % CHUNK === 0 && i + 1 < results.length) {
+                        await new Promise(r => setTimeout(r, 0));
                     }
                 }
-                worker.terminate();
                 resolve();
             }
         };
@@ -186,24 +199,51 @@ async function processSignalMapCSV(csv) {
 
 async function processTodPlanCSV(csv) {
     return new Promise((resolve, reject) => {
-        const worker = new Worker('js/worker_csv.js?v=1797353000000');
-        worker.onmessage = function(e) {
+        const worker = new Worker('js/worker_csv.js?v=1797355000000');
+        worker.onmessage = async function(e) {
             if (e.data.type === 'todPlans_done') {
                 const results = e.data.data;
+                e.data.data = null;
+                worker.terminate();
+
+                const CHUNK = 2500;
                 for (let i = 0; i < results.length; i++) {
                     const row = results[i];
+                    results[i] = null;
                     const j = STATE.junctions[row.jid];
                     if (!j) continue;
 
                     j.dayPlanMapIds[row.dIdx] = row.mapId;
                     j._detailLoaded = true;
 
-                    if (row.dayPlans && row.schedules) {
+                    if (row.sparsePlans && row.sparseScheds) {
+                        const dayPlans = new Array(16);
+                        for (let k = 0; k < 16; k++) {
+                            dayPlans[k] = { cycle: 0, offset: 0, splitA: [0,0,0,0,0,0,0,0], splitB: [0,0,0,0,0,0,0,0] };
+                        }
+                        for (let p = 0; p < row.sparsePlans.length; p++) {
+                            const sp = row.sparsePlans[p];
+                            dayPlans[sp[0]] = { cycle: sp[1], offset: sp[2], splitA: sp[3], splitB: sp[4] };
+                        }
+                        const schedules = new Array(16);
+                        for (let k = 0; k < 16; k++) {
+                            schedules[k] = { sIdx: k, h: -1, m: 0, cycle: 0, idx: k + 1 };
+                        }
+                        for (let s = 0; s < row.sparseScheds.length; s++) {
+                            const ss = row.sparseScheds[s];
+                            schedules[ss[0]] = { sIdx: ss[0], h: ss[1], m: ss[2], cycle: ss[3], idx: ss[4] };
+                        }
+                        j.dayPlans[row.dIdx] = dayPlans;
+                        j.schedules[row.dIdx] = schedules;
+                    } else if (row.dayPlans && row.schedules) {
                         j.dayPlans[row.dIdx] = row.dayPlans;
                         j.schedules[row.dIdx] = row.schedules;
                     }
+
+                    if ((i + 1) % CHUNK === 0 && i + 1 < results.length) {
+                        await new Promise(r => setTimeout(r, 0));
+                    }
                 }
-                worker.terminate();
                 resolve();
             }
         };

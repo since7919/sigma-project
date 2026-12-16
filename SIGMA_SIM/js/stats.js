@@ -1643,26 +1643,27 @@ function renderAdvancedInsights(junctions, noRender = false) {
         116: ['PED-SE'], 136: ['PED-SE2'], 112: ['PED-NW'], 132: ['PED-NW2'],
         };
 
-    const getArrowsFromSignalMap = (sm) => {
-        if (sm.ipdCustomArrows) {
-            let all = [];
-            Object.values(sm.ipdCustomArrows).forEach(arr => {
-                if (Array.isArray(arr)) all.push(...arr);
-            });
-            return all;
-        }
-        let all = [];
-        const mapMov = (m) => IPD_MAP[m] || [];
-        for (let i = 0; i < 8; i++) {
-            if (sm.movA && sm.movA[i]) all.push(...mapMov(sm.movA[i]));
-            if (sm.movB && sm.movB[i]) all.push(...mapMov(sm.movB[i]));
-            if (sm.pedMovA && sm.pedMovA[i]) all.push(...mapMov(sm.pedMovA[i]));
-            if (sm.pedMovB && sm.pedMovB[i]) all.push(...mapMov(sm.pedMovB[i]));
-        }
-        return all;
-    };
     let cntRightSig = 0, cntDiagonal = 0, cntLpi = 0;
     let cntChildren = 0, cntElderly = 0, cntPedEarly = 0;
+
+    // [성능 최적화] 68,950회 signalMap 순회 시 Set/Array 생성 제거 — 제로 할당 직접 분류
+    const classifyArrowStr = (a, protLefts, unprotLefts, rightDirs, flags) => {
+        if (!a) return;
+        if (a === 'PED-NWSE' || a === 'PED-NESW') {
+            flags.hasDiagonal = true;
+        } else if (a.endsWith('L')) {
+            protLefts.add(a.slice(0, -1));
+        } else if (a.endsWith('L-P')) {
+            unprotLefts.add(a.slice(0, -3));
+        } else if (a.endsWith('R')) {
+            flags.hasRightSig = true;
+            if (rightDirs) rightDirs.add(a);
+        }
+    };
+
+    const smProtLefts = new Set();
+    const smUnprotLefts = new Set();
+    const flags = { hasDiagonal: false, hasRightSig: false };
 
     junctions.forEach(j => {
         let hasLeftProt = false, hasLeftUnprot = false, hasPplt = false;
@@ -1674,50 +1675,73 @@ function renderAdvancedInsights(junctions, noRender = false) {
         const rightDirs = insightLists ? new Set() : null;
         
         if (j.optimizerState) {
-            Object.values(j.optimizerState).forEach(opt => {
+            for (const dirKey in j.optimizerState) {
+                const opt = j.optimizerState[dirKey];
+                if (!opt) continue;
                 if (opt.children) hasChildren = true;
                 if (opt.elderly) hasElderly = true;
                 if (opt.op) {
                     if (opt.op.pedLpi) hasLpi = true;
                     if (opt.op.pedEarly) hasPedEarly = true;
                 }
-            });
+            }
         }
         
         if (j.signalMaps) {
-            j.signalMaps.forEach(sm => {
-                if (sm) {
-                    let protLefts = new Set();
-                    let unprotLefts = new Set();
-                    
-                    const arrows = getArrowsFromSignalMap(sm);
-                    arrows.forEach(a => {
-                        if (a === 'PED-NWSE' || a === 'PED-NESW') hasDiagonal = true;
-                        else if (a.endsWith('L')) protLefts.add(a.replace('L', ''));
-                        else if (a.endsWith('L-P')) unprotLefts.add(a.replace('L-P', ''));
-                        else if (a.endsWith('R')) {
-                            hasRightSig = true;
-                            if (rightDirs) rightDirs.add(a);
+            for (let smIdx = 0; smIdx < j.signalMaps.length; smIdx++) {
+                const sm = j.signalMaps[smIdx];
+                if (!sm) continue;
+                smProtLefts.clear();
+                smUnprotLefts.clear();
+                flags.hasDiagonal = false;
+                flags.hasRightSig = false;
+
+                if (sm.ipdCustomArrows) {
+                    for (const k in sm.ipdCustomArrows) {
+                        const arr = sm.ipdCustomArrows[k];
+                        if (Array.isArray(arr)) {
+                            for (let x = 0; x < arr.length; x++) {
+                                classifyArrowStr(arr[x], smProtLefts, smUnprotLefts, rightDirs, flags);
+                            }
                         }
-                    });
-                    
-                    protLefts.forEach(dir => {
-                        if (unprotLefts.has(dir)) {
-                            hasPplt = true;
-                            if (ppltDirs) ppltDirs.add(dir + 'L');
-                        } else {
-                            hasLeftProt = true;
-                            if (protDirs) protDirs.add(dir + 'L');
+                    }
+                } else {
+                    const movArrays = [sm.movA, sm.movB, sm.pedMovA, sm.pedMovB];
+                    for (let aIdx = 0; aIdx < 4; aIdx++) {
+                        const mArr = movArrays[aIdx];
+                        if (!mArr) continue;
+                        for (let i = 0; i < 8; i++) {
+                            const mv = mArr[i];
+                            if (!mv) continue;
+                            const mapped = IPD_MAP[mv];
+                            if (mapped) {
+                                for (let k = 0; k < mapped.length; k++) {
+                                    classifyArrowStr(mapped[k], smProtLefts, smUnprotLefts, rightDirs, flags);
+                                }
+                            }
                         }
-                    });
-                    unprotLefts.forEach(dir => {
-                        if (!protLefts.has(dir)) {
-                            hasLeftUnprot = true;
-                            if (unprotDirs) unprotDirs.add(dir + 'L-P');
-                        }
-                    });
+                    }
                 }
-            });
+
+                if (flags.hasDiagonal) hasDiagonal = true;
+                if (flags.hasRightSig) hasRightSig = true;
+
+                smProtLefts.forEach(dir => {
+                    if (smUnprotLefts.has(dir)) {
+                        hasPplt = true;
+                        if (ppltDirs) ppltDirs.add(dir + 'L');
+                    } else {
+                        hasLeftProt = true;
+                        if (protDirs) protDirs.add(dir + 'L');
+                    }
+                });
+                smUnprotLefts.forEach(dir => {
+                    if (!smProtLefts.has(dir)) {
+                        hasLeftUnprot = true;
+                        if (unprotDirs) unprotDirs.add(dir + 'L-P');
+                    }
+                });
+            }
         }
 
         if (hasLeftProt) {

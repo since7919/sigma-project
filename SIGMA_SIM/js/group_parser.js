@@ -38,25 +38,32 @@ function generateGroupCSV() {
 
 function processGroupCSV(csvString, isAutoLoad = false) {
     if (!isAutoLoad) showLoading("그룹 데이터 분석 중...");
-    setTimeout(() => {
-        const lines = csvString.trim().split(/\r?\n/);
-        if (lines.length < 2) { 
-            if (!isAutoLoad) { alert("불러오기 실패: 파일이 비어있습니다."); hideLoading(); } 
-            return; 
-        }
+    return new Promise((resolve) => {
+        setTimeout(() => {
+            try {
+                const lines = csvString.trim().split(/\r?\n/);
+                if (lines.length < 2) {
+                    if (!isAutoLoad) { alert("불러오기 실패: 파일이 비어있습니다."); hideLoading(); }
+                    resolve();
+                    return;
+                }
 
-        const header = lines[0].toLowerCase();
-        const isTodPlansFile = header.includes('day_plan') && header.includes('time_plan1');
+                const header = lines[0].toLowerCase();
+                const isTodPlansFile = header.includes('day_plan') && header.includes('time_plan1');
 
-        if (isTodPlansFile) {
-            // [A] 새 규격: db_tod_plans.csv (교차로당 10행)
-            handleTodPlansAsGroup(csvString);
-        } else {
-            // [B] 기존 규격: sigma_group.csv (그룹당 1행)
-            handleLegacyGroupCSV(lines, isAutoLoad);
-        }
-        if (!isAutoLoad) hideLoading();
-    }, 10);
+                if (isTodPlansFile) {
+                    // [A] 새 규격: db_tod_plans.csv (교차로당 10행)
+                    handleTodPlansAsGroup(csvString);
+                } else {
+                    // [B] 기존 규격: sigma_group.csv (그룹당 1행)
+                    handleLegacyGroupCSV(lines, isAutoLoad);
+                }
+                if (!isAutoLoad) hideLoading();
+            } finally {
+                resolve();
+            }
+        }, 0);
+    });
 }
 
 function handleTodPlansAsGroup(csvString) {
@@ -108,4 +115,3 @@ function handleTodPlansAsGroup(csvString) {
     alert(`해당 파일의 교차로 개별 데이터가 모두 적용되었으며, 그룹 ${gid}의 기준 스케줄은 교차로(${refJid}) 데이터를 기반으로 업데이트되었습니다.`);
     loadGroupInfo();
 }
-

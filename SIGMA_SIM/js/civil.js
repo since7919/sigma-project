@@ -101,84 +101,100 @@ function generateCivilCSV() {
 }
 
 /** 민원 CSV 데이터 처리 핵심 로직 */
-function processCivilCSV(csvString) {
+function processCivilCSV(csvString, isSilent = false) {
     if (!csvString) {
-        hideLoading();
-        alert("파일 내용이 없습니다.");
-        return;
+        if (!isSilent) {
+            hideLoading();
+            alert("파일 내용이 없습니다.");
+        }
+        return Promise.resolve();
     }
 
-    showLoading("민원 데이터 분석 중... (로컬 최적화 모드)");
+    if (!isSilent) showLoading("민원 데이터 분석 중... (로컬 최적화 모드)");
 
-    // 메인 스레드 점유 방지를 위해 약간의 지연 후 실행 (UI 렌더링 시간 확보)
-    setTimeout(() => {
-        try {
-            // 1. CSV 파싱 (고성능 캐릭터 루프)
-            const allRows = parseCSVInMain(csvString);
+    // 메인 스레드 점유 방지를 위해 비동기 청크 처리
+    return new Promise((resolve) => {
+        setTimeout(async () => {
+            try {
+                // 1. CSV 파싱 (고성능 캐릭터 루프)
+                const allRows = parseCSVInMain(csvString);
 
-            if (allRows.length < 2) {
-                hideLoading();
-                alert("유효한 데이터 행이 없습니다.");
-                return;
-            }
-
-            const headers = allRows[0].map(h => h.replace(/^"|"$/g, ''));
-            const dateIdx = headers.indexOf('날짜');
-            const idIdx = headers.indexOf('ID');
-
-            if (idIdx === -1) {
-                hideLoading();
-                alert("필수 컬럼 'ID'를 찾을 수 없습니다.\n현재 헤더: " + headers.join(', '));
-                return;
-            }
-
-            const data = [];
-            const byJid = {};
-
-            // 2. 데이터 구조화 (2만 행 효율적 처리)
-            for (let i = 1; i < allRows.length; i++) {
-                const rowVals = allRows[i];
-                if (rowVals.length < headers.length * 0.5) continue;
-
-                const obj = {};
-                headers.forEach((h, k) => {
-                    let val = (rowVals[k] || '').trim();
-                    // '날짜' 필드 표준화
-                    if (h === '날짜') {
-                        val = normalizeDate(val);
+                if (allRows.length < 2) {
+                    if (!isSilent) {
+                        hideLoading();
+                        alert("유효한 데이터 행이 없습니다.");
                     }
-                    obj[h] = val;
-                });
-                obj._uid = Date.now() + Math.random();
-                data.push(obj);
-
-                const targetJid = obj['ID']?.toString().trim();
-                if (targetJid && STATE.junctions[targetJid]) {
-                    if (!byJid[targetJid]) byJid[targetJid] = [];
-                    byJid[targetJid].push(obj);
+                    resolve();
+                    return;
                 }
+
+                const headers = allRows[0].map(h => h.replace(/^"|"$/g, ''));
+                const dateIdx = headers.indexOf('날짜');
+                const idIdx = headers.indexOf('ID');
+
+                if (idIdx === -1) {
+                    if (!isSilent) {
+                        hideLoading();
+                        alert("필수 컬럼 'ID'를 찾을 수 없습니다.\n현재 헤더: " + headers.join(', '));
+                    }
+                    resolve();
+                    return;
+                }
+
+                const data = [];
+                const byJid = {};
+
+                // 2. 데이터 구조화 (2만 행 비동기 청크 처리)
+                const CHUNK = 5000;
+                for (let i = 1; i < allRows.length; i++) {
+                    const rowVals = allRows[i];
+                    if (rowVals.length < headers.length * 0.5) continue;
+
+                    const obj = {};
+                    headers.forEach((h, k) => {
+                        let val = (rowVals[k] || '').trim();
+                        if (h === '날짜') {
+                            val = normalizeDate(val);
+                        }
+                        obj[h] = val;
+                    });
+                    obj._uid = Date.now() + Math.random();
+                    data.push(obj);
+
+                    const targetJid = obj['ID']?.toString().trim();
+                    if (targetJid && STATE.junctions[targetJid]) {
+                        if (!byJid[targetJid]) byJid[targetJid] = [];
+                        byJid[targetJid].push(obj);
+                    }
+                    if (i % CHUNK === 0 && i + 1 < allRows.length) {
+                        await new Promise(r => setTimeout(r, 0));
+                    }
+                }
+
+                STATE.civilData = data;
+                STATE.civilDataByJid = byJid;
+                STATE.civilHeaders = headers;
+
+                // 3. UI 갱신
+                renderCivilSummary();
+                if (STATE.activeJid && STATE.junctions && STATE.junctions[STATE.activeJid]) renderCivilStats(STATE.activeJid); else renderCivilStats(null);
+
+                // [연계] 데이터 로드 완료 후 전체 통계 및 HOME 대시보드 강제 갱신
+                if (!isSilent && typeof refreshDBStats === 'function') refreshDBStats();
+                if (!isSilent && typeof renderHomeDashboard === 'function') renderHomeDashboard();
+
+                if (!isSilent) hideLoading();
+            } catch (err) {
+                if (!isSilent) {
+                    hideLoading();
+                    alert("분석 작업 중 오류 발생: " + err.message);
+                }
+                console.error(err);
+            } finally {
+                resolve();
             }
-
-            STATE.civilData = data;
-            STATE.civilDataByJid = byJid;
-            STATE.civilHeaders = headers;
-
-            // 3. UI 갱신
-            renderCivilSummary();
-            if (STATE.activeJid && STATE.junctions && STATE.junctions[STATE.activeJid]) renderCivilStats(STATE.activeJid); else renderCivilStats(null);
-
-            // [연계] 데이터 로드 완료 후 전체 통계 및 HOME 대시보드 강제 갱신
-            if (typeof refreshDBStats === 'function') refreshDBStats();
-            if (typeof renderHomeDashboard === 'function') renderHomeDashboard();
-
-            hideLoading();
-            // alert(`민원 데이터 로드 완료: 총 ${data.length.toLocaleString()}건`); 
-        } catch (err) {
-            hideLoading();
-            console.error(err);
-            alert("분석 작업 중 오류 발생: " + err.message);
-        }
-    }, 100);
+        }, 0);
+    });
 }
 
 /**
