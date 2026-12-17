@@ -43,27 +43,34 @@ function initTableEventHandlers() {
         tableEventInitialized.tod = true;
     }
 
-    // 2. 이동류 구성 테이블 (movA, movB, pedMov 등)
+    // 2. 이동류 구성 및 현시/보행 설정 테이블 (Dir, Mov, 보행ID, 주현시, AllRed, Yellow, PedDly, 보행녹색, 보행점멸)
     const movContainer = document.getElementById('mov-combined-container');
     if (movContainer && !tableEventInitialized.mov) {
         movContainer.addEventListener('change', (e) => {
+            if (!e.target.classList.contains('sigma-input')) return;
             if (e.target.dataset.type === 'mov') handleMovInput(e.target);
+            else handleTableInput(e.target);
+        });
+        movContainer.addEventListener('input', (e) => {
+            if (!e.target.classList.contains('sigma-input')) return;
+            if (e.target.dataset.type !== 'mov') handleTableInput(e.target);
         });
         movContainer.addEventListener('keydown', (e) => {
             if (e.target.classList.contains('sigma-input')) handleTableKeyNavigation(e);
         });
-        
+
         // 추가: NODE/LINK 탭의 이동류 복제 테이블 이벤트 처리
         const infoMovContainer = document.getElementById('info-mov-table-wrapper');
-        if (infoMovContainer) {
+        if (infoMovContainer && !infoMovContainer._movBound) {
             infoMovContainer.addEventListener('change', (e) => {
                 if (e.target.dataset.type === 'mov') handleMovInput(e.target);
             });
             infoMovContainer.addEventListener('keydown', (e) => {
                 if (e.target.classList.contains('sigma-input')) handleTableKeyNavigation(e);
             });
+            infoMovContainer._movBound = true;
         }
-        
+
         tableEventInitialized.mov = true;
     }
 
@@ -121,10 +128,11 @@ function handleTableInput(el) {
     const smIdx = STATE.currentSignalMapIdx || 0;
     const sm = (j.signalMaps) ? j.signalMaps[smIdx] : null;
 
-    const isSplit = key.startsWith('split');
+    const isSplit = key && key.startsWith('split');
     const target = isSplit ? p : sm;
 
-    if (key && target && target[key]) {
+    if (key && target) {
+        if (!Array.isArray(target[key])) target[key] = [0, 0, 0, 0, 0, 0, 0, 0];
         target[key][idx] = val;
         console.log(`[Sync] Updated: ${jid} -> ${key}[${idx}] = ${val}`);
     }
@@ -132,26 +140,27 @@ function handleTableInput(el) {
     // Dual 모드 아닐 때 동기화 로직
     const chkDual = document.getElementById('chk-dual-ring');
     const isDual = chkDual ? chkDual.checked : true;
-    if (!isDual && key && key.endsWith('A')) {
+    if (!isDual && key && key.endsWith('A') && target) {
         const bKey = key.replace(/A$/, 'B');
-        if (target[bKey]) {
-            target[bKey][idx] = val;
-            const bEl = document.querySelector(`.sigma-input[data-key="${bKey}"][data-index="${idx}"]`);
-            if (bEl) {
-                bEl.value = val;
-                bEl.classList.toggle('val-zero', val === 0);
-                bEl.classList.toggle('val-non-zero', val !== 0);
-            }
+        if (!Array.isArray(target[bKey])) target[bKey] = [0, 0, 0, 0, 0, 0, 0, 0];
+        target[bKey][idx] = val;
+        const bEl = document.querySelector(`.sigma-input[data-key="${bKey}"][data-index="${idx}"]`);
+        if (bEl) {
+            bEl.value = val;
+            bEl.classList.toggle('val-zero', val === 0);
+            bEl.classList.toggle('val-non-zero', val !== 0);
         }
     }
 
     // Auto-calculate pedA, pedB and MG
-    if (['pedGreenA', 'pedFlashA', 'pedGreenB', 'pedFlashB', 'allredA', 'allredB', 'pedDelayA', 'pedDelayB'].includes(key) || (key.startsWith('split') && !isDual)) {
+    if (sm && (['pedGreenA', 'pedFlashA', 'pedGreenB', 'pedFlashB', 'allredA', 'allredB', 'pedDelayA', 'pedDelayB'].includes(key) || (isSplit && !isDual))) {
         if (!sm.pedA) sm.pedA = [0,0,0,0,0,0,0,0];
         if (!sm.pedB) sm.pedB = [0,0,0,0,0,0,0,0];
-        
+
         sm.pedA[idx] = (sm.pedGreenA?.[idx] || 0) + (sm.pedFlashA?.[idx] || 0);
-        sm.pedB[idx] = (sm.pedGreenB?.[idx] || 0) + (sm.pedFlashB?.[idx] || 0);
+        sm.pedB[idx] = (!isDual && key && key.endsWith('A'))
+            ? sm.pedA[idx]
+            : ((sm.pedGreenB?.[idx] || 0) + (sm.pedFlashB?.[idx] || 0));
         
         const arA = sm.allredA?.[idx] || 0;
         const dlyA = sm.pedDelayA?.[idx] || 0;
@@ -375,8 +384,9 @@ function debounceUpdateGroupUI() {
  * Green 실시간 업데이트
  */
 function updateDependentCells(i, p, sm) {
-    const greenA = p.splitA[i] - (p.allredA[i] || 0) - (p.yellowA[i] || 0);
-    const greenB = p.splitB[i] - (p.allredB[i] || 0) - (p.yellowB[i] || 0);
+    if (!p || !Array.isArray(p.splitA) || !Array.isArray(p.splitB)) return;
+    const greenA = p.splitA[i] - ((p.allredA?.[i] ?? sm?.allredA?.[i]) || 0) - ((p.yellowA?.[i] ?? sm?.yellowA?.[i]) || 0);
+    const greenB = p.splitB[i] - ((p.allredB?.[i] ?? sm?.allredB?.[i]) || 0) - ((p.yellowB?.[i] ?? sm?.yellowB?.[i]) || 0);
 
     const gAEl = document.getElementById(`val-greenA-${i}`);
     const gBEl = document.getElementById(`val-greenB-${i}`);

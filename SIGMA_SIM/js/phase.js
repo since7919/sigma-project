@@ -23,6 +23,10 @@ function ensureSignalMaps(j) {
         pedB: [...((base && base.pedB) || refP.pedB || [0, 15, 0, 15, 0, 0, 0, 0])],
         pedDelayA: [...((base && base.pedDelayA) || refP.pedDelayA || [0, 2, 0, 2, 0, 0, 0, 0])],
         pedDelayB: [...((base && base.pedDelayB) || refP.pedDelayB || [0, 2, 0, 2, 0, 0, 0, 0])],
+        pedGreenA: [...((base && base.pedGreenA) || [0, 0, 0, 0, 0, 0, 0, 0])],
+        pedGreenB: [...((base && base.pedGreenB) || [0, 0, 0, 0, 0, 0, 0, 0])],
+        pedFlashA: [...((base && base.pedFlashA) || [0, 0, 0, 0, 0, 0, 0, 0])],
+        pedFlashB: [...((base && base.pedFlashB) || [0, 0, 0, 0, 0, 0, 0, 0])],
         mainMovements: ['A0', 'B0']
     });
 
@@ -570,20 +574,26 @@ function executeCopySignalMap(fromIdx, toIdx) {
  *  주현시 제한 체크
  * ══════════════════════════════════════════ */
 function limitCheck(el) {
-    let checked = document.querySelectorAll('.inp-main-mov:checked');
+    const scope = (el && el.closest && el.closest('table')) || document;
+    let checked = scope.querySelectorAll('.inp-main-mov:checked');
     if (checked.length > 1) {
         el.checked = false;
         alert("주현시는 1개의 현시만 선택할 수 있습니다.");
-        checked = document.querySelectorAll('.inp-main-mov:checked');
+        checked = scope.querySelectorAll('.inp-main-mov:checked');
     }
-    
+
+    const selectedVals = Array.from(checked).map(c => c.value);
+    document.querySelectorAll('.inp-main-mov').forEach(chk => {
+        chk.checked = selectedVals.includes(chk.value);
+    });
+
     // Auto-save to STATE
     const jid = STATE.activeJid;
     if (!jid) return;
     const j = STATE.junctions[jid];
     const smIdx = STATE.currentSignalMapIdx || 0;
     if (j && j.signalMaps && j.signalMaps[smIdx]) {
-        j.signalMaps[smIdx].mainMovements = Array.from(checked).map(c => c.value);
+        j.signalMaps[smIdx].mainMovements = selectedVals;
     }
 }
 

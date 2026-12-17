@@ -635,6 +635,31 @@ function exportSingleJunctionCSV(jid) {
         }
     }
 
+    // [Sync] PHASE/SPLIT 테이블 미확정(change 전) 입력값까지 CSV 추출 직전에 안전 반영
+    if (jid === STATE.activeJid && typeof document !== 'undefined') {
+        const smIdx = STATE.currentSignalMapIdx || 0;
+        const sm = j.signalMaps && j.signalMaps[smIdx];
+        const movTable = document.getElementById('mov-combined-container');
+        if (sm && movTable) {
+            movTable.querySelectorAll('input.sigma-input[data-key][data-index]').forEach(inp => {
+                const k = inp.dataset.key;
+                const i = parseInt(inp.dataset.index, 10);
+                if (!k || isNaN(i) || k.startsWith('split')) return;
+                if (!Array.isArray(sm[k])) sm[k] = [0, 0, 0, 0, 0, 0, 0, 0];
+                sm[k][i] = parseInt(inp.value, 10) || 0;
+            });
+            if (!Array.isArray(sm.pedA)) sm.pedA = [0, 0, 0, 0, 0, 0, 0, 0];
+            if (!Array.isArray(sm.pedB)) sm.pedB = [0, 0, 0, 0, 0, 0, 0, 0];
+            const hasPedInputs = !!movTable.querySelector('input[data-key="pedGreenA"]');
+            if (hasPedInputs) {
+                for (let i = 0; i < 8; i++) {
+                    sm.pedA[i] = (sm.pedGreenA?.[i] || 0) + (sm.pedFlashA?.[i] || 0);
+                    sm.pedB[i] = (sm.pedGreenB?.[i] || 0) + (sm.pedFlashB?.[i] || 0);
+                }
+            }
+        }
+    }
+
     // 1. 교차로 마스터 정보 (1줄, 헤더 제외)
     const interRow = [
         j.id || "", 
