@@ -1809,27 +1809,21 @@ function renderAdvancedInsights(junctions, noRender = false) {
             ? `<span style="font-size:15px; font-weight:800; color:#38bdf8; display:inline-flex; align-items:center; gap:6px;"><span class="sigma-stat-spinner"></span> 연산 중...</span>`
             : mainVal;
         const displaySub = isPending ? '' : subText;
-        const displayDesc = isPending ? '신호/운영 데이터를 불러와 통계를 연산 중입니다...' : desc;
         const clickable = id && !isPending;
+        const tooltipAttr = isPending ? 'title="신호/운영 데이터를 불러와 통계를 연산 중입니다..."' : (desc ? `title="${String(desc).replace(/"/g, '&quot;')}"` : '');
         return `
-        <div class="sigma-panel insight-box" ${clickable ? `onclick="showInsightDetail('${id}')"` : ''}
-             style="cursor: ${clickable ? 'pointer' : (isPending ? 'wait' : 'default')}; --box-color: ${color}; padding: 15px; margin: 0; background: rgba(0,0,0,0.3); border-left: 3px solid ${color}; border-radius: 4px; transition: background 0.2s, transform 0.15s;"
+        <div class="sigma-panel insight-box" ${clickable ? `onclick="showInsightDetail('${id}')"` : ''} ${tooltipAttr}
+             style="cursor: ${clickable ? 'pointer' : (isPending ? 'wait' : 'default')}; --box-color: ${color}; padding: 11px 13px; margin: 0; background: rgba(0,0,0,0.3); border-left: 3px solid ${color}; border-radius: 4px; transition: background 0.2s, transform 0.15s;"
              ${clickable ? `onmouseover="this.style.background='rgba(255,255,255,0.06)'" onmouseout="this.style.background='rgba(0,0,0,0.3)'"` : ''}>
             
             <div class="insight-content">
-                <div class="flex-row gap-10 align-center mb-8" style="justify-content: space-between;">
-                    <div class="flex-row gap-8 align-center">
-                        <span class="insight-icon" style="font-size: 20px; animation-delay: ${randomDelay}s;">${icon}</span>
-                        <span class="fs-12 fw-800 text-white">${title}</span>
-                    </div>
-                    ${clickable ? `<span style="font-size:10px; color:#94a3b8; background:rgba(255,255,255,0.06); padding:2px 6px; border-radius:4px; white-space:nowrap;">목록 ▸</span>` : (isPending ? `<span style="font-size:10px; color:#38bdf8; background:rgba(56,189,248,0.12); padding:2px 6px; border-radius:4px; white-space:nowrap;">연산중</span>` : '')}
+                <div class="flex-row gap-8 align-center mb-6">
+                    <span class="insight-icon" style="font-size: 17px; animation-delay: ${randomDelay}s;">${icon}</span>
+                    <span class="fs-12 fw-800 text-white" style="line-height: 1.25;">${title}</span>
                 </div>
-                <div class="flex-row gap-8 align-end mb-8">
-                    <span class="fw-900" style="font-size: 24px; color: ${color}; line-height: 1;">${displayMain}</span>
-                    <span class="fs-11 text-dim" style="line-height: 1.4;">${displaySub}</span>
-                </div>
-                <div class="fs-11 flex-row-between" style="color: #999; line-height: 1.4;">
-                    <span style="flex:1;">${displayDesc}</span>
+                <div class="flex-row gap-6 align-end" style="flex-wrap: wrap;">
+                    <span class="fw-900" style="font-size: 22px; color: ${color}; line-height: 1.05;">${displayMain}</span>
+                    ${displaySub ? `<span class="fs-11 text-dim" style="line-height: 1.3;">${displaySub}</span>` : ''}
                 </div>
             </div>
         </div>
