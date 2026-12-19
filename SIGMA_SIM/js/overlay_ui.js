@@ -266,10 +266,10 @@ function openStatsOverlay(jid) {
     
     // 교차로명 및 ID 세팅
     if (typeof STATE !== 'undefined' && STATE.junctions && STATE.junctions[jid]) {
-        if(titleName) titleName.innerText = `📊 운영통계 - ${STATE.junctions[jid].name || '이름 없음'}`;
+        if(titleName) titleName.innerText = `📊 통계/분석 - ${STATE.junctions[jid].name || '이름 없음'}`;
         if(titleId) titleId.innerText = `ID: ${jid}`;
     } else {
-        if(titleName) titleName.innerText = `교차로 운영통계`;
+        if(titleName) titleName.innerText = `교차로 통계/분석`;
         if(titleId) titleId.innerText = `ID: ${jid}`;
     }
 
