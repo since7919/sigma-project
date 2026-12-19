@@ -623,8 +623,14 @@ function renderOptimizerStats() {
             { opt: 'SW', khcm: 'NEB', label: '서남(SW)' },
             { opt: 'NW', khcm: 'SEB', label: '서북(NW)' }
         ];
+        const isKhcmDirActive = (item) => {
+            if (window.KHCM && typeof window.KHCM.isApproachActive === 'function') {
+                return window.KHCM.isApproachActive(jidForKhcm, item.khcm);
+            }
+            return !!(opt_state[item.opt] && opt_state[item.opt].active);
+        };
         const appParts = dirOrder
-            .filter(item => opt_state[item.opt] && opt_state[item.opt].active && khcmAnalysis.approaches && khcmAnalysis.approaches[item.khcm])
+            .filter(item => isKhcmDirActive(item) && khcmAnalysis.approaches && khcmAnalysis.approaches[item.khcm])
             .map(item => {
                 const res = khcmAnalysis.approaches[item.khcm];
                 const col = (typeof window.KHCM.getLOSColor === 'function') ? window.KHCM.getLOSColor(res.los) : '#38bdf8';

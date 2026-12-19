@@ -74,6 +74,9 @@
         data[dirId].activeOverride = (!!checked === optActive) ? null : !!checked;
         KHCM.saveJunctionData(jid);
         KHCM.syncExpandedTabs(jid);
+        if (typeof window.renderOptimizerStats === 'function') {
+            window.renderOptimizerStats();
+        }
     };
 
     KHCM.clearApproachOverride = function (dirId, opts) {
@@ -920,6 +923,9 @@
         KHCM.APPROACHES.forEach(app => {
             const src = preset.approaches && preset.approaches[app.id];
             nextData[app.id] = src ? JSON.parse(JSON.stringify(src)) : KHCM.createDefaultApproachData(app.id);
+            if (src) {
+                nextData[app.id].activeOverride = true;
+            }
         });
         KHCM.dataStore[jid] = ensureDataSchema(nextData);
         KHCM.saveJunctionData(jid);
@@ -927,6 +933,9 @@
             KHCM.APPROACHES.forEach(app => window.syncKhcmApproachToOptimizer(app.id, KHCM.dataStore[jid][app.id]));
         }
         rerenderActiveKhcmTab();
+        if (typeof window.renderOptimizerStats === 'function') {
+            window.renderOptimizerStats();
+        }
         if (typeof showToast === 'function') showToast(`[${preset.name}] 입력값을 불러왔습니다.`, 'info');
     };
 
@@ -2252,8 +2261,15 @@
                     </tbody>
                 </table>
             </div>
+        `;
 
-            <!-- 2026 KHCM 5단계 상세 분석 프로세스 (공인 프로그램 수준 투명성 제공) -->
+        if (typeof window.KHCM_PROCESS_VIEW === 'object' && typeof window.KHCM_PROCESS_VIEW.renderDetailedProcessHtml === 'function') {
+            html += window.KHCM_PROCESS_VIEW.renderDetailedProcessHtml(analysis, reportApproaches, formatApproachLabelHtml);
+            return html;
+        }
+
+        html += `
+            <!-- 2026 KHCM 5단계 상세 분석 프로세스 (폴백) -->
             <div style="margin-top:10px; padding:8px 10px; background:rgba(0,0,0,0.22); border:1px solid #334155; border-radius:5px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
                     <div style="font-size:11px; font-weight:700; color:#38bdf8;">
