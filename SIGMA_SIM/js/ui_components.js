@@ -416,5 +416,6 @@ window.updateReservation = function(idx) {
     r.func = parseInt(document.getElementById(`res-${idx}-func`).value) || 0;
     r.mapIdx = parseInt(document.getElementById(`res-${idx}-map`).value) || 0;
     
-    if (typeof updateActiveJunctionToDB === 'function') updateActiveJunctionToDB();
+    // 개별 셀 수정 시마다 DB 저장 확인 팝업이 뜨지 않도록 메모리 상태만 갱신하고,
+    // 상단 [클라우드 저장] 버튼으로 일괄 저장합니다.
 };
