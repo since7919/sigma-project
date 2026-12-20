@@ -149,8 +149,14 @@
                     nodePoints[i] = (m && m.lat !== undefined) ? this.map.latLngToContainerPoint([m.lat, m.lng]) : null;
                 }
 
+                // [곡선 링크 연동] 프레임당 구간별(i -> i+1) 실제 연동링크 폴리라인(직선/곡선/제외노드 경유) 1회 투영
+                const segmentPaths = new Array(Math.max(0, N - 1));
+                for (let i = 0; i < N - 1; i++) {
+                    segmentPaths[i] = this.buildSegmentPath(members[i], members[i + 1], nodePoints[i], nodePoints[i + 1]);
+                }
+
                 // 1. 연동 링크 도로 광자 펄스 (Band Flow Photons) 렌더링
-                this.drawBandPhotonsOnMap(ctx, nodePoints, tsdEngine.state.travelTimes, cycle, simClock, bandUp, bandDown);
+                this.drawBandPhotonsOnMap(ctx, nodePoints, segmentPaths, tsdEngine.state.travelTimes, cycle, simClock, bandUp, bandDown);
 
                 // 2. [신규 공통화] 상행/하행 소대 차량군 및 가변 대기행렬 일괄 렌더링
                 if (window.TSDAnalyzer && typeof window.TSDAnalyzer.forEachPlatoonVehicle === 'function') {
@@ -159,7 +165,7 @@
                         T_cur: simClock, getY: null, bandUp, bandDown,
                         trafficVolume: tsdEngine.state.trafficVolume
                     }, (st, isUp, m) => {
-                        this.drawVehicle(ctx, st, isUp, m, N, nodePoints);
+                        this.drawVehicle(ctx, st, isUp, m, N, nodePoints, segmentPaths);
                     });
                 }
 
@@ -170,30 +176,142 @@
         }
 
         /**
-         * 개별 차량을 메인 지도 좌표계 상에 정밀 렌더링 (최적화 버전)
+         * 두 교차로(mFrom -> mTo) 사이의 실제 연동링크 폴리라인(곡선 중간점 및 제외된 중간 교차로 경유)을
+         * 화면 픽셀 좌표 및 누적거리 배열로 변환
          */
-        drawVehicle(ctx, st, isUp, m, N, nodePoints) {
+        buildSegmentPath(mFrom, mTo, ptFrom, ptTo) {
+            const fallback = (ptFrom && ptTo) ? {
+                pts: [ptFrom, ptTo],
+                cumLen: [0, Math.hypot(ptTo.x - ptFrom.x, ptTo.y - ptFrom.y)],
+                totalLen: Math.hypot(ptTo.x - ptFrom.x, ptTo.y - ptFrom.y)
+            } : null;
+
+            const rm = window.RoadManager;
+            if (!mFrom || !mTo || !rm || !Array.isArray(rm.nodes) || !rm.edgeSet || typeof rm.getEdgeLatLngs !== 'function') {
+                return fallback;
+            }
+
+            const startNode = rm.nodes.find(n => String(n.id) === String(mFrom.id));
+            const endNode = rm.nodes.find(n => String(n.id) === String(mTo.id));
+            if (!startNode || !endNode) return fallback;
+
+            let latlngs = null;
+            const directKey = `${Math.min(startNode.index, endNode.index)}-${Math.max(startNode.index, endNode.index)}`;
+            if (rm.edgeSet.has(directKey)) {
+                latlngs = rm.getEdgeLatLngs(startNode.index, endNode.index);
+            } else {
+                // TSD에서 제외된 중간 교차로가 있을 수 있으므로 같은 그룹 내 BFS 최단 경로 탐색
+                const visited = new Set([startNode.index]);
+                const parent = new Map();
+                const queue = [startNode];
+                let found = false;
+                const maxExpand = 64;
+                let expanded = 0;
+
+                while (queue.length > 0 && expanded < maxExpand) {
+                    const cur = queue.shift();
+                    expanded++;
+                    if (cur.index === endNode.index) { found = true; break; }
+                    if (!cur.adj) continue;
+                    for (const nb of cur.adj) {
+                        if (visited.has(nb.index)) continue;
+                        if (nb.index !== endNode.index && String(nb.group) !== String(startNode.group)) continue;
+                        visited.add(nb.index);
+                        parent.set(nb.index, cur.index);
+                        queue.push(nb);
+                    }
+                }
+
+                if (found) {
+                    const nodeChain = [];
+                    let curIdx = endNode.index;
+                    while (curIdx !== undefined) {
+                        nodeChain.unshift(curIdx);
+                        if (curIdx === startNode.index) break;
+                        curIdx = parent.get(curIdx);
+                    }
+                    latlngs = [];
+                    for (let k = 0; k < nodeChain.length - 1; k++) {
+                        const segPts = rm.getEdgeLatLngs(nodeChain[k], nodeChain[k + 1]);
+                        if (segPts.length === 0) continue;
+                        if (k === 0) latlngs.push(...segPts);
+                        else latlngs.push(...segPts.slice(1));
+                    }
+                }
+            }
+
+            if (!latlngs || latlngs.length < 2) return fallback;
+
+            const pts = latlngs.map(ll => this.map.latLngToContainerPoint(ll));
+            const cumLen = [0];
+            let totalLen = 0;
+            for (let k = 1; k < pts.length; k++) {
+                totalLen += Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y);
+                cumLen.push(totalLen);
+            }
+            return { pts, cumLen, totalLen };
+        }
+
+        /**
+         * 구간 경로(segPath) 위 비율(0~1) 위치의 좌표 및 진행 각도 보간
+         */
+        sampleSegment(segPath, ratio, reverse = false) {
+            if (!segPath || !segPath.pts || segPath.pts.length < 2) return null;
+            const r = Math.max(0, Math.min(1, ratio));
+            const targetDist = (reverse ? (1 - r) : r) * segPath.totalLen;
+            const { pts, cumLen } = segPath;
+
+            if (segPath.totalLen <= 0) {
+                return { x: pts[0].x, y: pts[0].y, heading: 0 };
+            }
+
+            let seg = 0;
+            while (seg < cumLen.length - 2 && cumLen[seg + 1] < targetDist) seg++;
+            const d0 = cumLen[seg];
+            const d1 = cumLen[seg + 1];
+            const localT = (d1 > d0) ? Math.max(0, Math.min(1, (targetDist - d0) / (d1 - d0))) : 0;
+
+            const a = pts[seg];
+            const b = pts[seg + 1];
+            const x = a.x + localT * (b.x - a.x);
+            const y = a.y + localT * (b.y - a.y);
+            const heading = reverse
+                ? Math.atan2(a.y - b.y, a.x - b.x)
+                : Math.atan2(b.y - a.y, b.x - a.x);
+            return { x, y, heading };
+        }
+
+        /**
+         * 개별 차량을 메인 지도 좌표계 상에 정밀 렌더링 (곡선 링크 경로 추적)
+         */
+        drawVehicle(ctx, st, isUp, m, N, nodePoints, segmentPaths) {
             let px = 0, py = 0, heading = 0;
             const isStopped = st.isStopped;
 
             if (isStopped) {
-                // [적신호 정차 상태]: 해당 교차로 정지선 바로 앞 대기열
+                // [적신호 정차 상태]: 해당 교차로 정지선 바로 앞 대기열 (링크 곡선을 따라 뒤로 배치)
                 const nodeIdx = st.nodeIdx;
                 const currPt = nodePoints[nodeIdx];
                 if (!currPt) return;
 
-                // 접근해 온 방향 산출
-                const prevNodeIdx = isUp ? Math.max(0, nodeIdx - 1) : Math.min(N - 1, nodeIdx + 1);
-                const prevPt = nodePoints[prevNodeIdx] || currPt;
-
-                // 진입 각도
-                heading = Math.atan2(currPt.y - prevPt.y, currPt.x - prevPt.x);
-                if (prevNodeIdx === nodeIdx) heading = 0;
-
-                // 정지선 뒤로 대기 큐 형성 (m 순번에 따라 18px, 29px, 40px... 뒤로 밀착 정차)
                 const distBack = 18 + m * 11;
-                px = currPt.x - Math.cos(heading) * distBack;
-                py = currPt.y - Math.sin(heading) * distBack;
+                const prevNodeIdx = isUp ? nodeIdx - 1 : nodeIdx + 1;
+                const hasSeg = (prevNodeIdx >= 0 && prevNodeIdx < N);
+                const segIdx = hasSeg ? (isUp ? prevNodeIdx : nodeIdx) : -1;
+                const segPath = (segIdx >= 0 && segmentPaths) ? segmentPaths[segIdx] : null;
+
+                if (segPath && segPath.totalLen > 1) {
+                    const ratio = Math.max(0, Math.min(1, (segPath.totalLen - distBack) / segPath.totalLen));
+                    const pos = this.sampleSegment(segPath, ratio, !isUp);
+                    if (!pos) return;
+                    px = pos.x;
+                    py = pos.y;
+                    heading = pos.heading;
+                } else {
+                    heading = 0;
+                    px = currPt.x - distBack;
+                    py = currPt.y;
+                }
 
                 // 대한민국 우측통행 차로 오프셋 (+3.5px)
                 const nx = -Math.sin(heading);
@@ -202,16 +320,25 @@
                 py += ny * 3.5;
 
             } else {
-                // [정상 주행 상태]: 화면 픽셀 좌표 선형 보간 (O(1) 고속 연산)
-                const fromPt = nodePoints[st.fromNode];
-                const toPt = nodePoints[st.toNode];
-                if (!fromPt || !toPt) return;
-
+                // [정상 주행 상태]: 실제 링크 폴리라인(곡선 포함) 누적거리 보간
+                const segIdx = isUp ? st.fromNode : st.toNode;
+                const segPath = (segmentPaths && segIdx >= 0 && segIdx < segmentPaths.length) ? segmentPaths[segIdx] : null;
                 const r = Math.max(0, Math.min(1, st.ratio));
-                px = fromPt.x + r * (toPt.x - fromPt.x);
-                py = fromPt.y + r * (toPt.y - fromPt.y);
 
-                heading = Math.atan2(toPt.y - fromPt.y, toPt.x - fromPt.x);
+                if (segPath && segPath.pts.length >= 2) {
+                    const pos = this.sampleSegment(segPath, r, !isUp);
+                    if (!pos) return;
+                    px = pos.x;
+                    py = pos.y;
+                    heading = pos.heading;
+                } else {
+                    const fromPt = nodePoints[st.fromNode];
+                    const toPt = nodePoints[st.toNode];
+                    if (!fromPt || !toPt) return;
+                    px = fromPt.x + r * (toPt.x - fromPt.x);
+                    py = fromPt.y + r * (toPt.y - fromPt.y);
+                    heading = Math.atan2(toPt.y - fromPt.y, toPt.x - fromPt.x);
+                }
 
                 // 우측통행 차로 오프셋 (+3.5px)
                 const nx = -Math.sin(heading);
@@ -322,9 +449,9 @@
         }
 
         /**
-         * 연동 대역(Band)을 따라 도로 링크 선을 부드럽게 흐르는 광자 펄스 (고속 선형 보간 최적화)
+         * 연동 대역(Band)을 따라 도로 링크 선(곡선 포함)을 부드럽게 흐르는 광자 펄스
          */
-        drawBandPhotonsOnMap(ctx, nodePoints, travelTimes, cycle, simClock, bandUp, bandDown) {
+        drawBandPhotonsOnMap(ctx, nodePoints, segmentPaths, travelTimes, cycle, simClock, bandUp, bandDown) {
             const N = nodePoints.length;
             if (!travelTimes || travelTimes.length < N) return;
             const totalTT = travelTimes[N - 1] || 1;
@@ -347,14 +474,11 @@
                     const t0 = travelTimes[i], t1 = travelTimes[i + 1];
                     const ratio = (t1 > t0) ? Math.min(1, Math.max(0, (tau - t0) / (t1 - t0))) : 0;
 
-                    const fromPt = nodePoints[i];
-                    const toPt = nodePoints[i + 1];
-                    if (fromPt && toPt) {
-                        const px = fromPt.x + ratio * (toPt.x - fromPt.x);
-                        const py = fromPt.y + ratio * (toPt.y - fromPt.y);
-
+                    const segPath = segmentPaths ? segmentPaths[i] : null;
+                    const pos = segPath ? this.sampleSegment(segPath, ratio, false) : null;
+                    if (pos) {
                         ctx.beginPath();
-                        ctx.arc(px, py, 2.8, 0, Math.PI * 2);
+                        ctx.arc(pos.x, pos.y, 2.8, 0, Math.PI * 2);
                         ctx.fill();
                     }
                 }
@@ -377,14 +501,12 @@
                     const t0 = travelTimes[i], t1 = travelTimes[i + 1];
                     const ratio = (t1 > t0) ? Math.min(1, Math.max(0, (tau - t0) / (t1 - t0))) : 0;
 
-                    const fromPt = nodePoints[N - 1 - i];
-                    const toPt = nodePoints[N - 2 - i];
-                    if (fromPt && toPt) {
-                        const px = fromPt.x + ratio * (toPt.x - fromPt.x);
-                        const py = fromPt.y + ratio * (toPt.y - fromPt.y);
-
+                    const segIdx = N - 2 - i;
+                    const segPath = (segmentPaths && segIdx >= 0) ? segmentPaths[segIdx] : null;
+                    const pos = segPath ? this.sampleSegment(segPath, ratio, true) : null;
+                    if (pos) {
                         ctx.beginPath();
-                        ctx.arc(px, py, 2.8, 0, Math.PI * 2);
+                        ctx.arc(pos.x, pos.y, 2.8, 0, Math.PI * 2);
                         ctx.fill();
                     }
                 }
