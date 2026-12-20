@@ -8,8 +8,10 @@ class RoadNetworkManager {
     constructor() {
         this.nodes = [];
         this.edges = []; // Array of [uIdx, vIdx]
+        this.edgePaths = new Map(); // [신규] "minIdx-maxIdx" -> [[lat, lng], ...] (중간 경유점 목록)
         this.layerGroup = null;
         this.nodeLayer = null;       // [최적화] 가시 범위 기반 노드 전용 레이어
+        this.vertexLayer = null;     // [신규] 편집 모드 곡선 중간점(Vertex) 드래그 핸들 레이어
         this.labelLayer = null;      // [최적화] 가시 범위 기반 텍스트 라벨 전용 레이어
         this.isActive = false;      // 데이터 로드 여부
         this.isEditMode = false;    // 편집 가능 여부
@@ -29,9 +31,15 @@ class RoadNetworkManager {
         this.nodes = [];
         this.edges = [];
         this.edgeSet.clear();
+        if (this.edgePaths) this.edgePaths.clear();
         this.isActive = false;
         this.selectedNode = null;
         this.highlightGroupId = null;
+
+        if (this.vertexLayer && map) {
+            map.removeLayer(this.vertexLayer);
+            this.vertexLayer = null;
+        }
 
         // [핵심 수정] 잔상 방지를 위해 외부 로드된 레이어(data.js의 geoJsonLayer)도 함께 소탕
         if (typeof STATE !== 'undefined' && STATE.geoJsonLayer && window.map) {
@@ -449,6 +457,95 @@ class RoadNetworkManager {
         }
     }
 
+    _edgeKey(ui, vi) {
+        return `${Math.min(ui, vi)}-${Math.max(ui, vi)}`;
+    }
+
+    /**
+     * [곡선 링크] ui -> vi 방향의 전체 [lat, lng] 좌표 배열 반환 (양 끝점 + 중간 경유점)
+     */
+    getEdgeLatLngs(ui, vi) {
+        const u = this.nodes[ui];
+        const v = this.nodes[vi];
+        if (!u || !v) return [];
+        const key = this._edgeKey(ui, vi);
+        const mids = (this.edgePaths && this.edgePaths.get(key)) || [];
+        if (mids.length === 0) return [[u.lat, u.lng], [v.lat, v.lng]];
+        const ordered = (ui <= vi) ? mids : [...mids].reverse();
+        return [[u.lat, u.lng], ...ordered, [v.lat, v.lng]];
+    }
+
+    /**
+     * [곡선 링크] GeoJSON LineString 저장용 [lng, lat] 좌표 배열 반환
+     */
+    getEdgeGeoCoords(ui, vi) {
+        return this.getEdgeLatLngs(ui, vi).map(pt => [pt[1], pt[0]]);
+    }
+
+    /**
+     * [곡선 링크] 폴리라인 실제 누적 거리(m) 산출
+     */
+    getEdgeLength(ui, vi) {
+        const pts = this.getEdgeLatLngs(ui, vi);
+        if (pts.length < 2) return 0;
+        let sum = 0;
+        const distFn = (typeof getHaversineDistance === 'function')
+            ? getHaversineDistance
+            : (lat1, lon1, lat2, lon2) => {
+                const R = 6371000;
+                const dLat = (lat2 - lat1) * Math.PI / 180;
+                const dLon = (lon2 - lon1) * Math.PI / 180;
+                const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+                return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            };
+        for (let i = 1; i < pts.length; i++) {
+            sum += distFn(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
+        }
+        return sum;
+    }
+
+    /**
+     * [곡선 링크] 교차로 ID 쌍으로 누적 거리(m) 조회 (링크 미존재 시 null 반환)
+     */
+    getEdgeLengthByIds(uId, vId) {
+        if (!this.nodes || !this.edges || this.edges.length === 0) return null;
+        const uNode = this.nodes.find(n => String(n.id) === String(uId));
+        const vNode = this.nodes.find(n => String(n.id) === String(vId));
+        if (!uNode || !vNode) return null;
+        const key = this._edgeKey(uNode.index, vNode.index);
+        if (!this.edgeSet.has(key)) return null;
+        return this.getEdgeLength(uNode.index, vNode.index);
+    }
+
+    /**
+     * [곡선 링크] 누적 거리 비율(0~1)에 따른 곡선 위 좌표 및 진행 방위각 보간
+     */
+    interpolateEdgePoint(ui, vi, ratio) {
+        const pts = this.getEdgeLatLngs(ui, vi);
+        if (pts.length === 0) return null;
+        if (pts.length === 1) return { lat: pts[0][0], lng: pts[0][1], bearing: 0 };
+        const clamped = Math.max(0, Math.min(1, Number(ratio) || 0));
+        const total = this.getEdgeLength(ui, vi);
+        if (total <= 0) return { lat: pts[0][0], lng: pts[0][1], bearing: 0 };
+        const target = clamped * total;
+        let acc = 0;
+        for (let i = 1; i < pts.length; i++) {
+            const seg = (typeof getHaversineDistance === 'function')
+                ? getHaversineDistance(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1])
+                : 0;
+            if (acc + seg >= target || i === pts.length - 1) {
+                const t = seg > 0 ? Math.max(0, Math.min(1, (target - acc) / seg)) : 0;
+                const lat = pts[i - 1][0] + t * (pts[i][0] - pts[i - 1][0]);
+                const lng = pts[i - 1][1] + t * (pts[i][1] - pts[i - 1][1]);
+                const bearing = Math.atan2(pts[i][1] - pts[i - 1][1], pts[i][0] - pts[i - 1][0]) * 180 / Math.PI;
+                return { lat, lng, bearing };
+            }
+            acc += seg;
+        }
+        const last = pts[pts.length - 1];
+        return { lat: last[0], lng: last[1], bearing: 0 };
+    }
+
     _addEdgeRaw(u, v) {
         if (u.id === v.id || u.adj.has(v)) return;
         u.adj.add(v);
@@ -465,7 +562,9 @@ class RoadNetworkManager {
         u.adj.delete(v);
         v.adj.delete(u);
         const pair = [u.index, v.index].sort((a, b) => a - b);
-        this.edgeSet.delete(`${pair[0]}-${pair[1]}`); // [Fix] edgeSet에서도 삭제해야 다시 추가 가능
+        const key = `${pair[0]}-${pair[1]}`;
+        this.edgeSet.delete(key); // [Fix] edgeSet에서도 삭제해야 다시 추가 가능
+        if (this.edgePaths) this.edgePaths.delete(key);
         const idx = this.edges.findIndex(e => e[0] === pair[0] && e[1] === pair[1]);
         if (idx !== -1) {
             this.edges.splice(idx, 1);
@@ -478,7 +577,9 @@ class RoadNetworkManager {
         const v = this.nodes[vi];
         u.adj.delete(v);
         v.adj.delete(u);
-        this.edgeSet.delete(`${Math.min(ui, vi)}-${Math.max(ui, vi)}`);
+        const key = `${Math.min(ui, vi)}-${Math.max(ui, vi)}`;
+        this.edgeSet.delete(key);
+        if (this.edgePaths) this.edgePaths.delete(key);
         this.edges.splice(idx, 1);
     }
 
@@ -509,8 +610,9 @@ class RoadNetworkManager {
 
             const color = this._getGroupColor(u.group);
             const isHighlightGroup = (this.highlightGroupId && u.group === this.highlightGroupId);
+            const latlngs = this.getEdgeLatLngs(pair[0], pair[1]);
 
-            L.polyline([[u.lat, u.lng], [v.lat, v.lng]], {
+            L.polyline(latlngs, {
                 color: isHighlightGroup ? '#2ecc71' : color, // 강조 시에만 에메랄드 컬러
                 weight: isHighlightGroup ? (this.baseWeight * 1.5) : this.baseWeight,
                 opacity: isHighlightGroup ? 0.8 : 0.4, // 반투명 감각 강조
@@ -522,8 +624,9 @@ class RoadNetworkManager {
             }).addTo(this.layerGroup);
         });
 
-        // 2. [핵심 최적화] 화면 가시영역(Viewport Bounds) 기반 노드 및 라벨 선별 렌더링
+        // 2. [핵심 최적화] 화면 가시영역(Viewport Bounds) 기반 노드, 중간점 핸들 및 라벨 선별 렌더링
         this._updateNodesView();
+        this._updateVertexHandles();
         this._updateLabelsView();
 
         // 3. 글로벌 이벤트 핸들러 초기화 (중복 방지 플래그 적용)
@@ -658,6 +761,7 @@ class RoadNetworkManager {
                 if (this._updateTimer) clearTimeout(this._updateTimer);
                 this._updateTimer = setTimeout(() => {
                     this._updateNodesView();
+                    this._updateVertexHandles();
                     this._updateLabelsView();
                 }, 50);
             }
@@ -688,7 +792,7 @@ class RoadNetworkManager {
                     this.previewLayer.clearLayers();
                     const u = this.nodes[nearest.pair[0]];
                     const v = this.nodes[nearest.pair[1]];
-                    L.polyline([[u.lat, u.lng], [v.lat, v.lng]], {
+                    L.polyline(this.getEdgeLatLngs(u.index, v.index), {
                         color: '#ff4757',
                         weight: this.baseWeight + 3,
                         opacity: 1,
@@ -740,10 +844,118 @@ class RoadNetworkManager {
                     isPreviewLayerEmpty = true;
                     lastNearest = null;
                 }
+                return;
+            }
+
+            // [신규] 링크 위 일반 클릭(노드 미선택 시 또는 Shift+클릭) -> 곡선 중간점(Vertex) 추가
+            if (map.getZoom() >= 13 && (!this.selectedNode || e.originalEvent.shiftKey)) {
+                const nearest = this._findNearestEdge(e.latlng);
+                if (nearest && nearest.dist < 12) {
+                    this.insertEdgeVertex(nearest.pair, nearest.segIdx, e.latlng);
+                }
             }
         });
 
         this._handlersSetup = true;
+    }
+
+    /**
+     * [신규] 편집 모드 곡선 중간점(Vertex) 드래그 핸들 렌더링
+     * - 드래그: 중간점 좌표 실시간 이동
+     * - 우클릭 / Alt+클릭: 해당 중간점 삭제
+     */
+    _updateVertexHandles() {
+        if (!map || !this.isActive || !this.isEditMode || map.getZoom() < 13) {
+            if (this.vertexLayer) this.vertexLayer.clearLayers();
+            return;
+        }
+        if (!this.vertexLayer) {
+            this.vertexLayer = L.layerGroup().addTo(map);
+        } else {
+            this.vertexLayer.clearLayers();
+        }
+        if (!this.edgePaths || this.edgePaths.size === 0) return;
+
+        const bounds = map.getBounds().pad(0.08);
+        const icon = L.divIcon({
+            className: 'rng-vertex-handle',
+            html: '<div style="width:10px;height:10px;border-radius:50%;background:#f59e0b;border:2px solid #fff;box-shadow:0 0 4px rgba(0,0,0,0.65);cursor:move;"></div>',
+            iconSize: [14, 14],
+            iconAnchor: [7, 7]
+        });
+
+        this.edges.forEach(pair => {
+            const uIdx = Math.min(pair[0], pair[1]);
+            const vIdx = Math.max(pair[0], pair[1]);
+            const key = `${uIdx}-${vIdx}`;
+            const mids = this.edgePaths.get(key);
+            if (!mids || mids.length === 0) return;
+            const u = this.nodes[uIdx];
+            const v = this.nodes[vIdx];
+            if (!u || !v) return;
+            if (!bounds.contains([u.lat, u.lng]) && !bounds.contains([v.lat, v.lng]) && !mids.some(pt => bounds.contains(pt))) {
+                return;
+            }
+            mids.forEach((pt, mIdx) => {
+                const mk = L.marker(pt, { icon, draggable: true, zIndexOffset: 900 });
+                mk.bindTooltip('드래그: 이동 / 우클릭·Alt+클릭: 삭제', { direction: 'top', opacity: 0.85, offset: [0, -6] });
+                mk.on('drag', (ev) => {
+                    const ll = ev.target.getLatLng();
+                    mids[mIdx] = [ll.lat, ll.lng];
+                    this._refreshEdgePreviewOnly(uIdx, vIdx);
+                });
+                mk.on('dragend', (ev) => {
+                    const ll = ev.target.getLatLng();
+                    mids[mIdx] = [ll.lat, ll.lng];
+                    if (this.previewLayer) this.previewLayer.clearLayers();
+                    this.render();
+                });
+                mk.on('contextmenu', (ev) => {
+                    if (ev.originalEvent) L.DomEvent.stop(ev.originalEvent);
+                    this.removeEdgeVertex(key, mIdx);
+                });
+                mk.on('click', (ev) => {
+                    if (ev.originalEvent) L.DomEvent.stopPropagation(ev.originalEvent);
+                    if (ev.originalEvent && ev.originalEvent.altKey) {
+                        this.removeEdgeVertex(key, mIdx);
+                    }
+                });
+                mk.addTo(this.vertexLayer);
+            });
+        });
+    }
+
+    _refreshEdgePreviewOnly(ui, vi) {
+        if (!map) return;
+        if (!this.previewLayer) this.previewLayer = L.layerGroup().addTo(map);
+        this.previewLayer.clearLayers();
+        L.polyline(this.getEdgeLatLngs(ui, vi), {
+            color: '#f59e0b',
+            weight: this.baseWeight + 2,
+            opacity: 0.95,
+            dashArray: '4, 4'
+        }).addTo(this.previewLayer);
+    }
+
+    insertEdgeVertex(pair, segIdx, latlng) {
+        const uIdx = Math.min(pair[0], pair[1]);
+        const vIdx = Math.max(pair[0], pair[1]);
+        const key = `${uIdx}-${vIdx}`;
+        if (!this.edgePaths) this.edgePaths = new Map();
+        const mids = this.edgePaths.get(key) ? [...this.edgePaths.get(key)] : [];
+        const insertAt = Math.max(0, Math.min(mids.length, Number.isFinite(segIdx) ? segIdx : mids.length));
+        mids.splice(insertAt, 0, [latlng.lat, latlng.lng]);
+        this.edgePaths.set(key, mids);
+        this.render();
+    }
+
+    removeEdgeVertex(key, mIdx) {
+        if (!this.edgePaths || !this.edgePaths.has(key)) return;
+        const mids = this.edgePaths.get(key);
+        if (!Array.isArray(mids) || mIdx < 0 || mIdx >= mids.length) return;
+        mids.splice(mIdx, 1);
+        if (mids.length === 0) this.edgePaths.delete(key);
+        this.render();
     }
 
     _findNearestEdge(latlng) {
@@ -754,27 +966,22 @@ class RoadNetworkManager {
         let minDist = Infinity;
         let nearest = null;
 
-        // [최적화] 좌표 변환(latLngToLayerPoint)은 루프 밖에서 필요한 노드만 최소화하여 수행
-        // 화면에 보이는 범위 등 추가 필터링이 가능하나 여기서는 연산 최적화에 집중
-        const projectedNodes = new Map();
-
         for (let i = 0; i < edgeCount; i++) {
             const pair = this.edges[i];
-            const uIdx = pair[0];
-            const vIdx = pair[1];
+            const uIdx = Math.min(pair[0], pair[1]);
+            const vIdx = Math.max(pair[0], pair[1]);
+            const latlngs = this.getEdgeLatLngs(uIdx, vIdx);
+            if (latlngs.length < 2) continue;
 
-            if (!projectedNodes.has(uIdx)) projectedNodes.set(uIdx, map.latLngToLayerPoint([this.nodes[uIdx].lat, this.nodes[uIdx].lng]));
-            if (!projectedNodes.has(vIdx)) projectedNodes.set(vIdx, map.latLngToLayerPoint([this.nodes[vIdx].lat, this.nodes[vIdx].lng]));
-
-            const u = projectedNodes.get(uIdx);
-            const v = projectedNodes.get(vIdx);
-
-            // 단순 거리 계산은 매우 빠름
-            const dist = L.LineUtil.pointToSegmentDistance(p, u, v);
-            if (dist < minDist) {
-                minDist = dist;
-                nearest = { pair, dist, idx: i };
-                if (dist < 3) break; // 충분히 가까우면 조기 종료
+            for (let s = 0; s < latlngs.length - 1; s++) {
+                const a = map.latLngToLayerPoint(latlngs[s]);
+                const b = map.latLngToLayerPoint(latlngs[s + 1]);
+                const dist = L.LineUtil.pointToSegmentDistance(p, a, b);
+                if (dist < minDist) {
+                    minDist = dist;
+                    nearest = { pair: [uIdx, vIdx], dist, idx: i, segIdx: s };
+                    if (dist < 3) return nearest; // 충분히 가까우면 조기 종료
+                }
             }
         }
         return nearest;
@@ -838,7 +1045,9 @@ class RoadNetworkManager {
         const v = this.nodes[pair[1]];
         u.adj.delete(v);
         v.adj.delete(u);
-        this.edgeSet.delete(`${Math.min(pair[0], pair[1])}-${Math.max(pair[0], pair[1])}`);
+        const key = `${Math.min(pair[0], pair[1])}-${Math.max(pair[0], pair[1])}`;
+        this.edgeSet.delete(key);
+        if (this.edgePaths) this.edgePaths.delete(key);
         const idx = this.edges.findIndex(e => e[0] === pair[0] && e[1] === pair[1]);
         if (idx !== -1) this.edges.splice(idx, 1);
         this.render();
@@ -931,6 +1140,7 @@ class RoadNetworkManager {
 
         this.edges = [];
         this.edgeSet.clear();
+        if (this.edgePaths) this.edgePaths.clear();
         
         // ID 매칭을 위한 맵 생성 (ID 정규화 처리)
         const normalizeId = (id) => String(id || "").split("-").pop().replace(/[^0-9]/g, ''); // Prefix 무시하고 숫자만 추출
@@ -952,6 +1162,17 @@ class RoadNetworkManager {
 
             if (u && v) {
                 this._addEdgeRaw(u, v);
+                // GeoJSON LineString 중간 경유점 복원 (coordinates: [[lng, lat], ...])
+                const coords = f.geometry && f.geometry.type === 'LineString' && Array.isArray(f.geometry.coordinates)
+                    ? f.geometry.coordinates
+                    : null;
+                if (coords && coords.length > 2) {
+                    const mids = coords.slice(1, -1).map(c => [Number(c[1]), Number(c[0])]).filter(pt => Number.isFinite(pt[0]) && Number.isFinite(pt[1]));
+                    if (mids.length > 0) {
+                        const key = this._edgeKey(u.index, v.index);
+                        this.edgePaths.set(key, u.index <= v.index ? mids : mids.reverse());
+                    }
+                }
                 successCount++;
             } else {
                 failCount++;
@@ -979,7 +1200,7 @@ class RoadNetworkManager {
                 type: "Feature",
                 geometry: {
                     type: "LineString",
-                    coordinates: [[u.lng, u.lat], [v.lng, v.lat]]
+                    coordinates: this.getEdgeGeoCoords(pair[0], pair[1])
                 },
                 properties: {
                     u_id: u.id,
@@ -1308,7 +1529,7 @@ window.saveNetworkToDB = async function() {
         const v = window.RoadManager.nodes[pair[1]];
         return {
             type: "Feature",
-            geometry: { type: "LineString", coordinates: [[u.lng, u.lat], [v.lng, v.lat]] },
+            geometry: { type: "LineString", coordinates: window.RoadManager.getEdgeGeoCoords(pair[0], pair[1]) },
             properties: { u_id: u.id, v_id: v.id, group: u.group }
         };
     });

@@ -269,7 +269,12 @@ function loadGroupInfo(refreshChart = true, targetGid = null, forceFly = false) 
             m.extra.diagramDistDisp = 0;
         } else {
             const prev = members[idx - 1];
-            let autoDist = getHaversineDistance(prev.lat, prev.lng, m.lat, m.lng);
+            const edgeArcDist = (window.RoadManager && typeof window.RoadManager.getEdgeLengthByIds === 'function')
+                ? window.RoadManager.getEdgeLengthByIds(prev.id, m.id)
+                : null;
+            let autoDist = (edgeArcDist !== null)
+                ? Math.round(edgeArcDist)
+                : getHaversineDistance(prev.lat, prev.lng, m.lat, m.lng);
             if (isNaN(autoDist)) autoDist = 0;
             
             // 수동 입력값(diagramDist)이 유효한 숫자인지 확인

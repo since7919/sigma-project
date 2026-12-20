@@ -917,7 +917,12 @@ async function syncSigmaDB(type) {
             const v = window.RoadManager.nodes[pair[1]];
             return {
                 type: "Feature",
-                geometry: { type: "LineString", coordinates: [[u.lng, u.lat], [v.lng, v.lat]] },
+                geometry: {
+                    type: "LineString",
+                    coordinates: (typeof window.RoadManager.getEdgeGeoCoords === 'function')
+                        ? window.RoadManager.getEdgeGeoCoords(pair[0], pair[1])
+                        : [[u.lng, u.lat], [v.lng, v.lat]]
+                },
                 properties: { u_id: u.id, v_id: v.id, group: u.group }
             };
         });

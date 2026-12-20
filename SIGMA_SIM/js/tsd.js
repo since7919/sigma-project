@@ -859,9 +859,12 @@ class TSDEngine {
                 dists = [0];
                 for (let i = 1; i < members.length; i++) {
                     const m = members[i];
-                    let d = (m.extra && m.extra.diagramDistDisp !== undefined && m.extra.diagramDistDisp !== null) 
-                        ? m.extra.diagramDistDisp 
-                        : getHaversineDistance(members[i - 1].lat, members[i - 1].lng, m.lat, m.lng);
+                    const edgeArcDist = (window.RoadManager && typeof window.RoadManager.getEdgeLengthByIds === 'function')
+                        ? window.RoadManager.getEdgeLengthByIds(members[i - 1].id, m.id)
+                        : null;
+                    let d = (m.extra && m.extra.diagramDistDisp !== undefined && m.extra.diagramDistDisp !== null)
+                        ? m.extra.diagramDistDisp
+                        : (edgeArcDist !== null ? Math.round(edgeArcDist) : getHaversineDistance(members[i - 1].lat, members[i - 1].lng, m.lat, m.lng));
                     total += d;
                     dists.push(total);
                 }
