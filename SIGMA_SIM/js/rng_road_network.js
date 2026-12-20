@@ -604,6 +604,9 @@ class RoadNetworkManager {
             this.layerGroup = L.layerGroup().addTo(map);
         } else {
             this.layerGroup.clearLayers();
+            if (!map.hasLayer(this.layerGroup)) {
+                this.layerGroup.addTo(map);
+            }
         }
 
         const zoom = map.getZoom();
@@ -1334,11 +1337,12 @@ function toggleRoadNetworkVisibility() {
     const rm = window.RoadManager;
     if (rm && rm.isActive) {
         if (nextShow) {
-            // 레이어 그룹이 유실되었거나 없는 경우 렌더링을 통해 재생성 및 추가
-            if (!rm.layerGroup || !m.hasLayer(rm.layerGroup)) {
+            // 레이어 그룹이 없거나 분리된 경우에도 확실히 지도에 재부착 후 렌더링
+            if (!rm.layerGroup) {
                 rm.render();
             } else {
-                m.addLayer(rm.layerGroup);
+                if (!m.hasLayer(rm.layerGroup)) m.addLayer(rm.layerGroup);
+                rm.render();
             }
         } else {
             if (rm.layerGroup && m.hasLayer(rm.layerGroup)) {
