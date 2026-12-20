@@ -163,7 +163,13 @@ class TSDAnalyzer {
         // 4. Format into final windows
         const windows = [];
         for (const mb of mergedBlocks) {
-            const gLen = Math.max(0, (mb.end - mb.start) - mb.yellowTime);
+            const rawSpan = mb.end - mb.start;
+            // 전 주기 동일 이동류(예: [8,8,8]) 연속 녹색인 경우 가상 황색/적색 공백 없이 전 주기 녹색 처리
+            if (rawSpan >= cycle - 0.1) {
+                windows.push({ gStart: 0, gLen: cycle });
+                continue;
+            }
+            const gLen = Math.max(0, rawSpan - mb.yellowTime);
             if (gLen > 0) {
                 const gStart = ((offset + mb.start) % cycle + cycle) % cycle;
                 windows.push({ gStart, gLen });
@@ -486,6 +492,10 @@ class TSDAnalyzer {
                 
                 let maxRemForThisNode = -1;
                 for (const g of node.greens) {
+                    if (g.gLen >= cycle - 0.05) {
+                        maxRemForThisNode = cycle;
+                        break;
+                    }
                     const gS = g.gStart;
                     const gE = (gS + g.gLen) % cycle;
 
@@ -1688,14 +1698,22 @@ class TSDEngine {
             const yPos = isBottom ? (y + gap) : (y - gap - ringH);
             let currentT = 0;
 
+            // [개선] 다음 활성 현시(마지막 현시는 첫 활성 현시로 래핑)가 동일 이동류인지 체크 (연속 등화)
+            const activeIdxs = [];
+            for (let k = 0; k < splits.length; k++) {
+                if ((splits[k] || 0) > 0) activeIdxs.push(k);
+            }
             splits.forEach((splitTime, idx) => {
                 if (splitTime <= 0) { currentT += splitTime; return; }
                 const yellowTime = (yellows && yellows[idx]) ? yellows[idx] : 0;
                 const greenTime = Math.max(0, splitTime - yellowTime);
                 const curMov = (movs && movs[idx]) ? movs[idx] : 0;
                 
-                // [개선] 다음 현시가 동일 이동류인지 체크 (연속 등화)
-                const nextMov = (movs && movs[idx+1] !== undefined) ? movs[idx+1] : -1;
+                const posInActive = activeIdxs.indexOf(idx);
+                const nextActiveIdx = (posInActive !== -1 && activeIdxs.length > 0)
+                    ? activeIdxs[(posInActive + 1) % activeIdxs.length]
+                    : -1;
+                const nextMov = (nextActiveIdx !== -1 && movs && movs[nextActiveIdx] !== undefined) ? movs[nextActiveIdx] : -1;
                 const isContinuous = (curMov !== 0 && curMov === nextMov);
 
                 for (let rep = -3; rep <= 3; rep++) {

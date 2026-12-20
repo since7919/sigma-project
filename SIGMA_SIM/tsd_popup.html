@@ -827,7 +827,13 @@ class Analyzer {
 
         const windows = [];
         for (const mb of mergedBlocks) {
-            const gLen = Math.max(0, (mb.end - mb.start) - mb.yellowTime);
+            const rawSpan = mb.end - mb.start;
+            // 전 주기 동일 이동류(예: [8,8,8]) 연속 녹색인 경우 가상 황색/적색 공백 없이 전 주기 녹색 처리
+            if (rawSpan >= cycle - 0.1) {
+                windows.push({ gStart: 0, gLen: cycle });
+                continue;
+            }
+            const gLen = Math.max(0, rawSpan - mb.yellowTime);
             if (gLen > 0) {
                 const gStart = ((offset + mb.start) % cycle + cycle) % cycle;
                 windows.push({ gStart, gLen });
@@ -855,6 +861,10 @@ class Analyzer {
                 const arr = ((t + tr) % cycle + cycle) % cycle;
                 let maxRem = -1;
                 for (const g of n.greens) {
+                    if (g.gLen >= cycle - 0.05) {
+                        maxRem = cycle;
+                        break;
+                    }
                     const gS = g.gStart, gE = (gS + g.gLen) % cycle;
                     const isG = (gS < gE) ? (arr >= gS && arr < gE) : (arr >= gS || arr < gE);
                     if (isG) {
@@ -1589,13 +1599,21 @@ class PopupTSD {
             const yP = isBottom ? (y + gap) : (y - gap - rH);
             let cur = 0;
 
+            const activeIdxs = [];
+            for (let k = 0; k < splits.length; k++) {
+                if ((splits[k] || 0) > 0) activeIdxs.push(k);
+            }
             splits.forEach((splitTime, idx) => {
                 if (splitTime <= 0) { cur += splitTime; return; }
                 const yt = (yellows && yellows[idx]) ? yellows[idx] : 0;
                 const gt = Math.max(0, splitTime - yt);
                 const mov = (movs && movs[idx]) ? movs[idx] : 0;
 
-                const nextMov = (movs && movs[idx + 1] !== undefined) ? movs[idx + 1] : -1;
+                const posInActive = activeIdxs.indexOf(idx);
+                const nextActiveIdx = (posInActive !== -1 && activeIdxs.length > 0)
+                    ? activeIdxs[(posInActive + 1) % activeIdxs.length]
+                    : -1;
+                const nextMov = (nextActiveIdx !== -1 && movs && movs[nextActiveIdx] !== undefined) ? movs[nextActiveIdx] : -1;
                 const isContinuous = (mov !== 0 && mov === nextMov);
 
                 for (let rep = -3; rep <= 3; rep++) {
