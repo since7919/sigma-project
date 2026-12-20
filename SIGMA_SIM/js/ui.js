@@ -120,7 +120,8 @@ function openTab(evt, tabName) {
     if (tabName === 'tab-home') { if (typeof renderHomeDashboard === 'function') renderHomeDashboard(); }
     if (tabName === 'tab-stats') renderStats();
     if (tabName === 'tab-group') { 
-        if (window._groupListDirty && typeof renderGroupList === 'function') {
+        const groupListEl = document.getElementById('group-list-container');
+        if ((window._groupListDirty || (groupListEl && !groupListEl.children.length)) && typeof renderGroupList === 'function') {
             renderGroupList(true);
         }
         if (typeof STATE !== 'undefined' && STATE.activeJid && STATE.junctions[STATE.activeJid]) {
@@ -132,12 +133,9 @@ function openTab(evt, tabName) {
                 } else if (typeof window.syncGroupMemberHighlight === 'function') {
                     window.syncGroupMemberHighlight(STATE.activeJid);
                 }
-            } else if (typeof currentEditingGroup === 'undefined' || !currentEditingGroup) {
-                loadGroupInfo();
             }
-        } else if (typeof currentEditingGroup === 'undefined' || !currentEditingGroup) {
-            loadGroupInfo(); 
         }
+        // 사용자가 교차로나 그룹을 선택하기 전에는 1번 그룹을 자동 선택하거나 지도를 이동하지 않습니다.
     }
     if (tabName === 'tab-sigmap') {
         if (typeof renderSignalMapTab === 'function') renderSignalMapTab();
