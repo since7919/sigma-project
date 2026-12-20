@@ -871,10 +871,11 @@ class RoadNetworkManager {
                 return;
             }
 
-            // [신규] 링크 위 일반 클릭(노드 미선택 시 또는 Shift+클릭) -> 곡선 중간점(Vertex) 추가
-            if (map.getZoom() >= 13 && (!this.selectedNode || e.originalEvent.shiftKey)) {
+            // [신규] 링크 위 클릭 -> 노드 선택 여부와 무관하게 곡선 중간점(Vertex) 즉시 추가
+            // (노드 클릭은 circleMarker가 stopPropagation 처리하므로 충돌하지 않음)
+            if (map.getZoom() >= 13) {
                 const nearest = this._findNearestEdge(e.latlng);
-                if (nearest && nearest.dist < 12) {
+                if (nearest && nearest.dist < 14) {
                     this.insertEdgeVertex(nearest.pair, nearest.segIdx, e.latlng);
                 }
             }
