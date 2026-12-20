@@ -774,6 +774,7 @@ class TSDEngine {
                 this.state.selectedJid = hitJid;
                 this.state.isDraggingOffset = true;
                 this.state.dragJid = hitJid;
+                this.state.dragAccumOffset = null;
                 this.canvas.style.cursor = 'ew-resize';
                 this.render(); // 선택 교차로 하이라이트 즉시 갱신
             } else { 
@@ -795,11 +796,16 @@ class TSDEngine {
                 const pIdx = this.state.todIdx;
                 if (j && j.dayPlans && j.dayPlans[dayIdx] && j.dayPlans[dayIdx][pIdx]) {
                     const plan = typeof getEffectiveDayPlan === "function" ? getEffectiveDayPlan(j, dayIdx, pIdx) : j.dayPlans[dayIdx][pIdx];
-                    let newOff = (plan.offset || 0) + timeDelta;
-                    newOff = ((newOff % this.state.cycle) + this.state.cycle) % this.state.cycle;
-                    plan.offset = Math.round(newOff * 10) / 10;
-                    this.invalidateBandCache();
-                    if (typeof renderGroupTODTable === 'function') renderGroupTODTable();
+                    if (plan) {
+                        const baseOff = (this.state.dragAccumOffset !== null && this.state.dragAccumOffset !== undefined)
+                            ? this.state.dragAccumOffset
+                            : (plan.offset || 0);
+                        let newOff = baseOff + timeDelta;
+                        newOff = ((newOff % this.state.cycle) + this.state.cycle) % this.state.cycle;
+                        this.state.dragAccumOffset = newOff;
+                        plan.offset = Math.round(newOff * 10) / 10;
+                        this.invalidateBandCache();
+                    }
                 }
             }
             this.state.lastX = e.clientX;
@@ -807,10 +813,15 @@ class TSDEngine {
         });
 
         window.addEventListener('mouseup', () => {
+            const wasDraggingOffset = this.state.isDraggingOffset;
             this.state.isDragging = false;
             this.state.isDraggingOffset = false;
             this.state.dragJid = null;
+            this.state.dragAccumOffset = null;
             this.canvas.style.cursor = 'grab';
+            if (wasDraggingOffset && typeof renderGroupTODTable === 'function') {
+                renderGroupTODTable();
+            }
         });
 
         
@@ -1832,7 +1843,8 @@ class TSDEngine {
                     let t = baseT + travel;
                     ctx.lineTo(tToX(t), getY(idx, nodeDist));
 
-                    const g = TSDAnalyzer.getGreenWindow(members[idx], axis, dir, dayIdx, pIdx, cycle);
+                    const gList = TSDAnalyzer.getGreenWindow(members[idx], axis, dir, dayIdx, pIdx, cycle);
+                    const g = (Array.isArray(gList) && gList.length > 0) ? gList[0] : null;
                     if (!g) continue;
 
                     const arr = ((t % cycle) + cycle) % cycle;
