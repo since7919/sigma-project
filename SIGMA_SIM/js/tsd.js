@@ -686,7 +686,8 @@ class TSDEngine {
         const getHitJid = (e, includeLabelArea = false) => {
             const rect = this.canvas.getBoundingClientRect();
             const mx = e.clientX - rect.left;
-            const my = (e.clientY - rect.top) / (window.devicePixelRatio || 1);
+            // getBoundingClientRect() 기준 좌표와 yCoords/labelCoords 모두 CSS px 단위이므로 dpr로 나누지 않음
+            const my = e.clientY - rect.top;
             if (!includeLabelArea && mx < this.config.padding.left) return null;
             
             // 좌측 라벨 카드 영역 히트 검출 (스마트 충돌완화 좌표 기준)
@@ -789,7 +790,8 @@ class TSDEngine {
 
             if (this.state.isDraggingOffset) {
                 const j = STATE.junctions[this.state.dragJid];
-                const dayIdx = STATE.currentGroupDayTypeIdx || 0;
+                const daySelector = document.getElementById('tsd-day-plan');
+                const dayIdx = daySelector ? (parseInt(daySelector.value, 10) || 0) : (STATE.currentGroupDayTypeIdx || 0);
                 const pIdx = this.state.todIdx;
                 if (j && j.dayPlans && j.dayPlans[dayIdx] && j.dayPlans[dayIdx][pIdx]) {
                     const plan = typeof getEffectiveDayPlan === "function" ? getEffectiveDayPlan(j, dayIdx, pIdx) : j.dayPlans[dayIdx][pIdx];
