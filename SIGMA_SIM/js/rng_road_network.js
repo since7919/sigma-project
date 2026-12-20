@@ -116,12 +116,16 @@ class RoadNetworkManager {
         const junctions = Object.values(STATE.junctions || {});
         if (junctions.length === 0) return;
 
-        // 기존 엣지를 노드 ID 쌍으로 백업 (인덱스 이동 시 엣지 어긋남 방지)
+        // 기존 엣지와 곡선 중간점(edgePaths)을 노드 ID 쌍으로 백업 (인덱스 이동 시 엣지/곡선 어긋남 방지)
         const edgeIdPairs = (this.edges || [])
             .map(([ui, vi]) => {
                 const u = this.nodes[ui];
                 const v = this.nodes[vi];
-                return (u && v) ? [String(u.id), String(v.id)] : null;
+                if (!u || !v) return null;
+                const key = this._edgeKey(ui, vi);
+                const mids = (this.edgePaths && this.edgePaths.get(key)) || null;
+                const orderedMids = mids ? ((ui <= vi) ? mids.map(pt => [...pt]) : [...mids].reverse().map(pt => [...pt])) : null;
+                return { uId: String(u.id), vId: String(v.id), mids: orderedMids };
             })
             .filter(Boolean);
         const prevSelectedId = this.selectedNode ? String(this.selectedNode.id) : null;
@@ -154,13 +158,21 @@ class RoadNetworkManager {
         this.nodes = newNodes;
         const nodeById = new Map(newNodes.map(n => [String(n.id), n]));
 
-        // 백업된 ID 쌍 기반으로 edges, edgeSet, adj 일관 재구축
+        // 백업된 ID 쌍 기반으로 edges, edgeSet, edgePaths, adj 일관 재구축
         this.edges = [];
         this.edgeSet.clear();
-        edgeIdPairs.forEach(([uId, vId]) => {
+        if (this.edgePaths) this.edgePaths.clear();
+        else this.edgePaths = new Map();
+        edgeIdPairs.forEach(({ uId, vId, mids }) => {
             const u = nodeById.get(uId);
             const v = nodeById.get(vId);
-            if (u && v) this._addEdgeRaw(u, v);
+            if (u && v) {
+                this._addEdgeRaw(u, v);
+                if (mids && mids.length > 0) {
+                    const key = this._edgeKey(u.index, v.index);
+                    this.edgePaths.set(key, (u.index <= v.index) ? mids : [...mids].reverse());
+                }
+            }
         });
 
         if (prevSelectedId) {
@@ -678,6 +690,10 @@ class RoadNetworkManager {
             if (renderedCount >= maxNodes && !isSelected && !isHighlighted) break;
             renderedCount++;
 
+            // 교차로 기본 마커 캔버스(_getJunctionCanvasRenderer)와 동일 캔버스 공유 -> 편집 종료 후 유령 캔버스 클릭 가로채기 방지
+            const sharedMarkerRenderer = (typeof _getJunctionCanvasRenderer === 'function')
+                ? _getJunctionCanvasRenderer()
+                : undefined;
             L.circleMarker([u.lat, u.lng], {
                 radius: isSelected ? 12 : 10, // 노드를 큼직하게 만들어 선택 편의성 극대화
                 fillColor: isSelected ? '#fbc531' : (isHighlighted ? '#ff00ff' : '#00f3ff'),
@@ -685,12 +701,17 @@ class RoadNetworkManager {
                 color: '#fff',
                 weight: isSelected ? 4 : 2,
                 interactive: true,
+                renderer: sharedMarkerRenderer,
                 pane: 'markerPane',
                 zIndexOffset: isSelected ? 5000 : 4500
             }).on('click', (e) => {
                 L.DomEvent.stopPropagation(e);
+                if (e && e.originalEvent) e.originalEvent._sigmaMarkerHandled = true;
+                window._sigmaMarkerClickTs = (typeof performance !== 'undefined') ? performance.now() : Date.now();
                 if (this.isEditMode) {
                     this.handleNodeClick(u);
+                } else if (typeof selectJunction === 'function') {
+                    selectJunction(u.id);
                 }
             }).addTo(this.nodeLayer);
         }
