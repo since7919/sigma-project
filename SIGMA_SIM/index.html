@@ -1893,19 +1893,29 @@
                         </div>
                     </div>
 
-                    <!-- Row 2: 설정 파라미터 툴바 (단일행 완벽 수납, 시간선택 일계획 우측 인라인 정렬) -->
-                    <div class="flex-row align-center w-100" style="gap: 4px; flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none;">
-                        <!-- 방위축 (다크 슬레이트 단일 타일) -->
-                        <div class="tsd-segmented-control tsd-segmented-axis" title="연동 진행 방향 기준축 선택">
-                            <label><input type="radio" name="tsd-axis" value="ew" checked onchange="renderTimeSpaceDiagram()"><span>E-W</span></label>
-                            <label><input type="radio" name="tsd-axis" value="ns" onchange="renderTimeSpaceDiagram()"><span>S-N</span></label>
+                    <!-- Row 2: 설정 파라미터 툴바 (톤다운 슬레이트 드롭다운 통일) -->
+                    <div class="flex-row align-center w-100" style="gap: 5px; flex-wrap: wrap;">
+                        <!-- 진행축 (톤다운 드롭다운, 기존 radio 상태 호환 유지) -->
+                        <div style="display:none;">
+                            <input type="radio" name="tsd-axis" value="ew" checked onchange="renderTimeSpaceDiagram()">
+                            <input type="radio" name="tsd-axis" value="ns" onchange="renderTimeSpaceDiagram()">
                         </div>
+                        <select id="tsd-axis-select" class="tsd-modern-select" style="min-width: 78px; width: auto; padding: 0 18px 0 8px; color: #cbd5e1;" title="연동 진행 방향 기준축 선택"
+                            onchange="const r=document.querySelector('input[name=tsd-axis][value='+this.value+']'); if(r){ r.checked=true; } renderTimeSpaceDiagram();">
+                            <option value="ew">동서 (E-W)</option>
+                            <option value="ns">남북 (S-N)</option>
+                        </select>
 
-                        <!-- 스케일 모드 (사이언 단일 타일) -->
-                        <div class="tsd-segmented-control tsd-segmented-scale" title="시공도 거리 스케일">
-                            <label title="실제 지리적 거리 비례"><input type="radio" name="tsd-scale-mode" value="proportional" checked onchange="setTsdScaleMode('proportional')"><span>거리비례</span></label>
-                            <label title="균등 모식도"><input type="radio" name="tsd-scale-mode" value="schematic" onchange="setTsdScaleMode('schematic')"><span>모식도</span></label>
+                        <!-- 스케일 모드 (톤다운 드롭다운, 기존 radio 상태 호환 유지) -->
+                        <div style="display:none;">
+                            <input type="radio" name="tsd-scale-mode" value="proportional" checked onchange="setTsdScaleMode('proportional')">
+                            <input type="radio" name="tsd-scale-mode" value="schematic" onchange="setTsdScaleMode('schematic')">
                         </div>
+                        <select id="tsd-scale-select" class="tsd-modern-select" style="min-width: 74px; width: auto; padding: 0 18px 0 8px; color: #cbd5e1;" title="시공도 거리 스케일"
+                            onchange="const r=document.querySelector('input[name=tsd-scale-mode][value='+this.value+']'); if(r){ r.checked=true; } setTsdScaleMode(this.value);">
+                            <option value="proportional">거리비례</option>
+                            <option value="schematic">모식도</option>
+                        </select>
 
                         <!-- 설계속도 -->
                         <div class="tsd-speed-badge" title="설계 주행속도 (km/h)">
@@ -1928,46 +1938,36 @@
                             <option value="9">일계획 10</option>
                         </select>
 
-                        <!-- 시간대 (일계획 바로 우측에 한 줄로 수납) -->
+                        <!-- 시간대 -->
                         <select id="tsd-time-slot" onchange="renderTimeSpaceDiagram()" class="tsd-modern-select" style="min-width: 80px; width: 80px; padding: 0 16px 0 6px;" title="TOD Plan 선택"></select>
                     </div>
 
-                    <!-- Row 3: 액션 툴바 (주행, 최적화, 오프셋 스테퍼, 도면출력) -->
-                    <div class="flex-row-between align-center w-100" style="gap: 5px; flex-wrap: wrap;">
+                    <!-- Row 3: 핵심 액션 툴바 (차량군 주행 · MaxBand 최적화 · 도면출력 인접 배치) -->
+                    <div class="flex-row-between align-center w-100" style="gap: 6px; flex-wrap: wrap;">
                         <div class="flex-row gap-5 align-center">
                             <button type="button" id="btn-tsd-platoon" onclick="toggleTsdPlatoonAnimation()" class="tsd-act-btn tsd-act-btn-cyan" title="차량군 주행 시뮬레이션">
                                 <span id="tsd-platoon-icon">▶</span>
                                 <span id="tsd-platoon-text">차량군 주행</span>
                             </button>
 
-                            <!-- 교통량(대기행렬) 조절 셀렉트 뱃지 -->
-                            <div class="tsd-speed-badge" title="시뮬레이션 교통량 및 대기행렬 규모 조절" style="padding: 0 4px; height: 26px; border-color: rgba(56, 189, 248, 0.25);">
-                                <span style="font-size: 9px; color: #94a3b8; margin-right: 2px;">교통량</span>
-                                <select id="tsd-traffic-volume" onchange="setTsdTrafficVolume(this.value)" class="tsd-modern-select" style="min-width: 58px; width: 58px; height: 20px; font-size: 9.5px; padding: 0 14px 0 4px; border: none; background: transparent; color: #10b981; font-weight: 700; cursor: pointer;">
-                                    <option value="low" style="background: #0f172a; color: #38bdf8;">원활</option>
-                                    <option value="medium" selected style="background: #0f172a; color: #10b981;">보통</option>
-                                    <option value="heavy" style="background: #0f172a; color: #f59e0b;">혼잡</option>
-                                    <option value="congested" style="background: #0f172a; color: #ef4444;">정체</option>
-                                </select>
-                            </div>
-
                             <button type="button" onclick="autoOptimizeTsdOffsets()" class="tsd-act-btn tsd-act-btn-purple" title="MaxBand 자동 최적화">
                                 <span>⚡ MaxBand 최적화</span>
                             </button>
-                        </div>
-
-                        <div class="flex-row gap-4 align-center">
-                            <div class="tsd-stepper-group" title="선택 교차로 오프셋 미세조정 (-5s ~ +5s)">
-                                <button type="button" onclick="stepTsdOffset(-5)" class="tsd-stepper-btn">-5s</button>
-                                <button type="button" onclick="stepTsdOffset(-1)" class="tsd-stepper-btn">-1s</button>
-                                <span style="font-size: 8px; color: #475569; padding: 0 1px;">|</span>
-                                <button type="button" onclick="stepTsdOffset(1)" class="tsd-stepper-btn">+1s</button>
-                                <button type="button" onclick="stepTsdOffset(5)" class="tsd-stepper-btn">+5s</button>
-                            </div>
 
                             <button type="button" onclick="exportTsdEngineeringDiagram()" class="tsd-act-btn tsd-act-btn-green" title="공학 도면(PNG) 내보내기">
                                 <span>📷 도면출력</span>
                             </button>
+                        </div>
+
+                        <!-- 교통량(대기행렬) 조절 셀렉트 -->
+                        <div class="tsd-speed-badge" title="시뮬레이션 교통량 및 대기행렬 규모 조절" style="padding: 0 6px; height: 26px; border-color: rgba(148, 163, 184, 0.25);">
+                            <span style="font-size: 9px; color: #94a3b8; margin-right: 2px;">교통량</span>
+                            <select id="tsd-traffic-volume" onchange="setTsdTrafficVolume(this.value)" class="tsd-modern-select" style="min-width: 56px; width: 56px; height: 20px; font-size: 9.5px; padding: 0 14px 0 4px; border: none; background: transparent; color: #cbd5e1; font-weight: 700; cursor: pointer;">
+                                <option value="low" style="background: #0f172a; color: #38bdf8;">원활</option>
+                                <option value="medium" selected style="background: #0f172a; color: #10b981;">보통</option>
+                                <option value="heavy" style="background: #0f172a; color: #f59e0b;">혼잡</option>
+                                <option value="congested" style="background: #0f172a; color: #ef4444;">정체</option>
+                            </select>
                         </div>
                     </div>
                 </div>
