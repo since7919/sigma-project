@@ -676,26 +676,81 @@ class TSDEngine {
         if (!this.canvas) return;
         this.ctx = this.canvas.getContext('2d');
 
-        this.config = {
-            padding: { top: 32, bottom: 42, left: 185, right: 28 },
-            colors: {
-                bg: '#0a0f1d', // 딥 슬레이트 네이비
+        this.themes = {
+            nordicDark: {
+                isLight: false,
+                bg: '#0f172a',
                 sidebarBg: 'rgba(15, 23, 42, 0.96)',
-                grid: 'rgba(148, 163, 184, 0.08)',
-                gridMajor: 'rgba(56, 189, 248, 0.25)',
-                accent: '#38bdf8',
-                green: '#10b981',
+                sidebarBorder: 'rgba(148, 163, 184, 0.16)',
+                grid: 'rgba(148, 163, 184, 0.12)',
+                gridMajor: 'rgba(96, 165, 250, 0.28)',
+                axisText: '#64748b',
+                axisBadgeBg: 'rgba(96, 165, 250, 0.14)',
+                axisBadgeBorder: 'rgba(96, 165, 250, 0.35)',
+                axisBadgeText: '#93c5fd',
+                cardBg: 'rgba(30, 41, 59, 0.65)',
+                cardBorder: 'rgba(148, 163, 184, 0.18)',
+                cardSelBg: 'rgba(59, 130, 246, 0.16)',
+                cardSelBorder: '#60a5fa',
+                cardText: '#e2e8f0',
+                cardDistText: '#34d399',
+                barTrackBg: 'rgba(30, 41, 59, 0.7)',
+                proceedTop: '#10b981',
+                proceedBottom: '#3b82f6',
+                blocked: 'rgba(148, 163, 184, 0.42)',
+                otherMov: '#a78bfa',
                 yellow: '#f59e0b',
                 red: '#e11d48',
-                bandUp: 'rgba(14, 165, 233, 0.30)',
-                bandDown: 'rgba(16, 185, 129, 0.30)',
-                bandUpStroke: '#38bdf8',
+                accent: '#60a5fa',
+                green: '#10b981',
+                bandUp: 'rgba(96, 165, 250, 0.22)',
+                bandDown: 'rgba(52, 211, 153, 0.22)',
+                bandUpStroke: '#60a5fa',
                 bandDownStroke: '#34d399',
-                trajUp: 'rgba(56, 189, 248, 0.85)',
+                trajUp: 'rgba(96, 165, 250, 0.85)',
                 trajDown: 'rgba(52, 211, 153, 0.85)',
-                wait: '#e11d48'
+                wait: '#f43f5e'
             },
-            trajectories: { up: '#38bdf8', down: '#34d399' },
+            editorialLight: {
+                isLight: true,
+                bg: '#f8fafc',
+                sidebarBg: '#ffffff',
+                sidebarBorder: '#cbd5e1',
+                grid: '#e2e8f0',
+                gridMajor: '#94a3b8',
+                axisText: '#475569',
+                axisBadgeBg: '#e0f2fe',
+                axisBadgeBorder: '#7dd3fc',
+                axisBadgeText: '#0369a1',
+                cardBg: '#ffffff',
+                cardBorder: '#cbd5e1',
+                cardSelBg: '#e0f2fe',
+                cardSelBorder: '#0284c7',
+                cardText: '#0f172a',
+                cardDistText: '#059669',
+                barTrackBg: '#e2e8f0',
+                proceedTop: '#10b981',
+                proceedBottom: '#0ea5e9',
+                blocked: '#e11d48',
+                otherMov: '#6366f1',
+                yellow: '#d97706',
+                red: '#e11d48',
+                accent: '#0284c7',
+                green: '#059669',
+                bandUp: 'rgba(2, 132, 199, 0.16)',
+                bandDown: 'rgba(5, 150, 105, 0.16)',
+                bandUpStroke: '#0284c7',
+                bandDownStroke: '#059669',
+                trajUp: 'rgba(2, 132, 199, 0.85)',
+                trajDown: 'rgba(5, 150, 105, 0.85)',
+                wait: '#e11d48'
+            }
+        };
+
+        this.config = {
+            padding: { top: 32, bottom: 42, left: 185, right: 28 },
+            colors: Object.assign({}, this.themes.nordicDark),
+            trajectories: { up: '#60a5fa', down: '#34d399' },
             font: {
                 base: '12px "Outfit", "Inter", sans-serif',
                 bold: 'bold 13px "Outfit", "Inter", sans-serif',
@@ -1078,10 +1133,10 @@ class TSDEngine {
         ctx.fillStyle = cfg.colors.bg;
         ctx.fillRect(0, 0, w, h);
         
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+        ctx.fillStyle = cfg.colors.sidebarBg || 'rgba(15, 23, 42, 0.96)';
         ctx.fillRect(0, 0, cfg.padding.left, h);
         
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+        ctx.strokeStyle = cfg.colors.sidebarBorder || 'rgba(148, 163, 184, 0.16)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(cfg.padding.left, 0);
@@ -1240,41 +1295,41 @@ class TSDEngine {
             }
 
             if (isSelected) {
-                ctx.fillStyle = 'rgba(2, 132, 199, 0.35)';
+                ctx.fillStyle = cfg.colors.cardSelBg || 'rgba(59, 130, 246, 0.16)';
                 ctx.fill();
-                ctx.strokeStyle = '#38bdf8';
-                ctx.lineWidth = 1.6;
+                ctx.strokeStyle = cfg.colors.cardSelBorder || '#60a5fa';
+                ctx.lineWidth = 1.5;
                 ctx.stroke();
 
-                ctx.fillStyle = '#38bdf8';
+                ctx.fillStyle = cfg.colors.cardSelBorder || '#60a5fa';
                 ctx.fillRect(cardX, cardY, 3.5, cardH);
             } else if (isHovered) {
-                ctx.fillStyle = 'rgba(245, 158, 11, 0.25)';
+                ctx.fillStyle = cfg.colors.isLight ? '#fef3c7' : 'rgba(245, 158, 11, 0.20)';
                 ctx.fill();
-                ctx.strokeStyle = '#fbbf24';
-                ctx.lineWidth = 1.4;
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = 1.3;
                 ctx.stroke();
 
-                ctx.fillStyle = '#fbbf24';
+                ctx.fillStyle = '#f59e0b';
                 ctx.fillRect(cardX, cardY, 3, cardH);
             } else {
-                ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+                ctx.fillStyle = cfg.colors.cardBg || 'rgba(30, 41, 59, 0.65)';
                 ctx.fill();
-                ctx.strokeStyle = 'rgba(56, 189, 248, 0.2)';
+                ctx.strokeStyle = cfg.colors.cardBorder || 'rgba(148, 163, 184, 0.18)';
                 ctx.lineWidth = 1;
                 ctx.stroke();
             }
 
             // 1행: 교차로명
             ctx.textAlign = 'left';
-            ctx.fillStyle = isSelected ? '#38bdf8' : (isHovered ? '#fbbf24' : '#f8fafc');
+            ctx.fillStyle = isSelected ? (cfg.colors.accent || '#60a5fa') : (isHovered ? '#d97706' : (cfg.colors.cardText || '#e2e8f0'));
             ctx.font = 'bold 11px "Outfit", "Inter", sans-serif';
             let name = j.name || j.id;
             if (name.length > 11) name = name.substring(0, 10) + '..';
             ctx.fillText(name, cardX + 8, cardY + 12.5);
 
             // 2행: 거리 표시 (좌측)
-            ctx.fillStyle = isSchematic ? '#6ee7b7' : '#34d399';
+            ctx.fillStyle = cfg.colors.cardDistText || (isSchematic ? '#6ee7b7' : '#34d399');
             ctx.font = 'bold 9.5px "JetBrains Mono", monospace';
             ctx.fillText(`▸ ${Math.round(this.state.distances[i])}m`, cardX + 8, cardY + 24.5);
 
@@ -1314,10 +1369,10 @@ class TSDEngine {
                 
                 // 세로선
                 if (isCycleEnd) {
-                    ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+                    ctx.strokeStyle = cfg.colors.gridMajor || 'rgba(96, 165, 250, 0.28)';
                     ctx.lineWidth = 1.5;
                 } else {
-                    ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+                    ctx.strokeStyle = cfg.colors.grid || 'rgba(148, 163, 184, 0.12)';
                     ctx.lineWidth = 1;
                 }
                 ctx.beginPath();
@@ -1330,7 +1385,7 @@ class TSDEngine {
                 if (isCycleEnd) {
                     const cNum = Math.round(t / cycle);
                     // 타임 배지
-                    ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+                    ctx.fillStyle = cfg.colors.axisBadgeBg || 'rgba(96, 165, 250, 0.14)';
                     ctx.beginPath();
                     if (typeof ctx.roundRect === 'function') {
                         ctx.roundRect(x - 30, h - cfg.padding.bottom + 10, 60, 20, 4);
@@ -1338,15 +1393,15 @@ class TSDEngine {
                         ctx.rect(x - 30, h - cfg.padding.bottom + 10, 60, 20);
                     }
                     ctx.fill();
-                    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+                    ctx.strokeStyle = cfg.colors.axisBadgeBorder || 'rgba(96, 165, 250, 0.35)';
                     ctx.lineWidth = 1;
                     ctx.stroke();
 
-                    ctx.fillStyle = '#38bdf8';
+                    ctx.fillStyle = cfg.colors.axisBadgeText || '#93c5fd';
                     ctx.font = 'bold 11px "JetBrains Mono", monospace';
                     ctx.fillText(`C${cNum} (${Math.round(t)}s)`, x, h - cfg.padding.bottom + 24);
                 } else {
-                    ctx.fillStyle = '#64748b';
+                    ctx.fillStyle = cfg.colors.axisText || '#64748b';
                     ctx.font = '10px "JetBrains Mono", monospace';
                     ctx.fillText(`${Math.round(t)}s`, x, h - cfg.padding.bottom + 22);
                 }
@@ -1741,7 +1796,7 @@ class TSDEngine {
         const ctx = this.ctx, cfg = this.config;
 
         // 배경
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+        ctx.fillStyle = cfg.colors.barTrackBg || 'rgba(30, 41, 59, 0.7)';
         ctx.fillRect(cfg.padding.left, y - ringH - gap - 1, chartW, (ringH + gap) * 2 + 2);
 
         const drawRing = (splits, yellows, movs, isBottom) => {
@@ -1776,37 +1831,37 @@ class TSDEngine {
                     if (xE < cfg.padding.left || xS > cfg.padding.left + chartW) continue;
 
                     if (proceedMovs.includes(curMov)) {
-                        // 진행 가능 이동류: 녹색/청록 + 황색
-                        ctx.fillStyle = isBottom ? '#0284c7' : '#10b981'; // vibrant neon green / cyan
+                        // 진행 가능 이동류: 테마 색(상단 에메랄드 / 하단 소프트 블루) + 황색
+                        ctx.fillStyle = isBottom ? (cfg.colors.proceedBottom || '#3b82f6') : (cfg.colors.proceedTop || '#10b981');
                         if (isContinuous) {
                             // 연속 현시인 경우 황색 무시하고 전체 녹색
                             this.drawSegment(xS, yPos, xE - xS, ringH);
                         } else {
                             this.drawSegment(xS, yPos, xG - xS, ringH);
                             if (yellowTime > 0) {
-                                ctx.fillStyle = '#f59e0b';
+                                ctx.fillStyle = cfg.colors.yellow || '#f59e0b';
                                 this.drawSegment(xG, yPos, xE - xG, ringH);
                             }
                         }
                     } else if (blockedMovs.includes(curMov)) {
-                        // 교차 방향 이동류: 적색
-                        ctx.fillStyle = '#e11d48'; // modern crimson red
+                        // 교차 방향 이동류: 테마 색(다크는 톤다운 그레이, 라이트는 로즈)
+                        ctx.fillStyle = cfg.colors.blocked || 'rgba(148, 163, 184, 0.42)';
                         this.drawSegment(xS, yPos, xE - xS, ringH);
                     } else if (curMov >= 1 && curMov <= 8) {
-                        // 기타 차량(좌회전 등): 중성 인디고 블루
-                        ctx.fillStyle = '#6366f1';
+                        // 기타 차량(좌회전 등)
+                        ctx.fillStyle = cfg.colors.otherMov || '#a78bfa';
                         if (isContinuous) {
                             this.drawSegment(xS, yPos, xE - xS, ringH);
                         } else {
                             this.drawSegment(xS, yPos, xG - xS, ringH);
                             if (yellowTime > 0) {
-                                ctx.fillStyle = '#f59e0b';
+                                ctx.fillStyle = cfg.colors.yellow || '#f59e0b';
                                 this.drawSegment(xG, yPos, xE - xG, ringH);
                             }
                         }
                     } else {
                         // 보행자/미설정
-                        ctx.fillStyle = "rgba(225, 29, 72, 0.40)";
+                        ctx.fillStyle = cfg.colors.isLight ? 'rgba(225, 29, 72, 0.25)' : 'rgba(148, 163, 184, 0.25)';
                         this.drawSegment(xS, yPos, xE - xS, ringH);
                     }
 
@@ -2120,18 +2175,19 @@ class TSDEngine {
         expCanvas.height = expH;
         const expCtx = expCanvas.getContext('2d');
 
-        // 1. 도면 배경
-        expCtx.fillStyle = '#0a0d14';
+        // 1. 도면 배경 (Editorial Light / 보고서·PDF 출력 전용 테마)
+        const light = this.themes.editorialLight;
+        expCtx.fillStyle = light.bg;
         expCtx.fillRect(0, 0, expW, expH);
 
-        // 2. 상단 엔지니어링 타이틀 블록
-        expCtx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+        // 2. 상단 엔지니어링 타이틀 블록 (플랫 1px 윤곽선)
+        expCtx.fillStyle = '#ffffff';
         expCtx.fillRect(24, 20, expW - 48, 80);
-        expCtx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+        expCtx.strokeStyle = '#cbd5e1';
         expCtx.lineWidth = 1.5;
         expCtx.strokeRect(24, 20, expW - 48, 80);
 
-        expCtx.fillStyle = '#38bdf8';
+        expCtx.fillStyle = '#0f172a';
         expCtx.font = 'bold 22px "Outfit", "Inter", sans-serif';
         expCtx.textAlign = 'left';
         expCtx.fillText('SIGMA 2.0 — 연동 시공도 분석 도면 (Time-Space Diagram)', 45, 54);
@@ -2147,20 +2203,39 @@ class TSDEngine {
         const modeText = this.state.scaleMode === 'schematic' ? '모식도(균등간격)' : '실제 거리비례';
         const nowStr = new Date().toLocaleString('ko-KR');
 
-        expCtx.fillStyle = '#94a3b8';
+        expCtx.fillStyle = '#475569';
         expCtx.font = '13px "JetBrains Mono", monospace';
         expCtx.fillText(`[분석대상: ${gName}]  |  [계획: ${dayName} - ${timeName}]  |  [주기: ${cycle}s]  |  [속도: ${speed}km/h]  |  [스케일: ${modeText}]  |  [출력: ${nowStr}]`, 45, 82);
 
-        // 3. 메인 시공도 다이어그램 복사
+        // 3. 메인 시공도를 라이트 테마로 임시 전환해 고해상도 직접 렌더링
         const diagX = 24;
         const diagY = 114;
         const diagW = expW - 48;
         const diagH = expH - 144;
 
-        expCtx.drawImage(origCanvas, diagX, diagY, diagW, diagH);
+        const savedColors = this.config.colors;
+        const savedCanvas = this.canvas;
+        const savedCtx = this.ctx;
+        try {
+            const tempCanvas = document.createElement('canvas');
+            const tempParent = { clientWidth: diagW, clientHeight: diagH };
+            Object.defineProperty(tempCanvas, 'parentElement', { value: tempParent });
+            tempCanvas.width = diagW;
+            tempCanvas.height = diagH;
+            this.canvas = tempCanvas;
+            this.ctx = tempCanvas.getContext('2d');
+            this.config.colors = Object.assign({}, light);
+            this.render();
+            expCtx.drawImage(tempCanvas, diagX, diagY, diagW, diagH);
+        } finally {
+            this.config.colors = savedColors;
+            this.canvas = savedCanvas;
+            this.ctx = savedCtx;
+            this.render();
+        }
 
         // 도면 외곽 테두리
-        expCtx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+        expCtx.strokeStyle = '#cbd5e1';
         expCtx.lineWidth = 1;
         expCtx.strokeRect(diagX, diagY, diagW, diagH);
 
