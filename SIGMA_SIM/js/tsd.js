@@ -80,6 +80,55 @@ if (typeof window !== 'undefined') {
             TSD_ENGINE.exportEngineeringDiagram();
         }
     };
+    window.toggleTsdChip = function(jid, nextInclude) {
+        if (typeof toggleJunctionTsdInclusion === 'function') {
+            toggleJunctionTsdInclusion(jid, nextInclude);
+        } else if (typeof STATE !== 'undefined' && STATE.junctions && STATE.junctions[jid]) {
+            if (!STATE.junctions[jid].extra) STATE.junctions[jid].extra = {};
+            STATE.junctions[jid].extra.excludeFromTsd = !nextInclude;
+        }
+        if (typeof renderTimeSpaceDiagram === 'function') {
+            renderTimeSpaceDiagram();
+        }
+    };
+    window.renderTsdMemberChipBar = function(gid) {
+        const bar = document.getElementById('tsd-member-chip-bar');
+        if (!bar) return;
+        const targetGid = gid || (typeof TSD_ENGINE !== 'undefined' && TSD_ENGINE && TSD_ENGINE.state ? TSD_ENGINE.state.gid : null);
+        if (!targetGid || typeof STATE === 'undefined' || !STATE.junctions) {
+            bar.style.display = 'none';
+            bar.innerHTML = '';
+            return;
+        }
+        const all = Object.values(STATE.junctions)
+            .filter(j => String(j.group) === String(targetGid))
+            .sort((a, b) => {
+                const ao = (a.extra && a.extra.diagramOrder !== undefined) ? a.extra.diagramOrder : 9999;
+                const bo = (b.extra && b.extra.diagramOrder !== undefined) ? b.extra.diagramOrder : 9999;
+                if (ao !== bo) return ao - bo;
+                return String(a.id).localeCompare(String(b.id));
+            });
+        if (all.length === 0) {
+            bar.style.display = 'none';
+            bar.innerHTML = '';
+            return;
+        }
+        const incCount = all.filter(j => !(j.extra && j.extra.excludeFromTsd === true)).length;
+        const label = `<span style="font-size:9.5px; color:#94a3b8; font-weight:700; margin-right:4px; white-space:nowrap;">교차로 (${incCount}/${all.length})</span>`;
+        const chips = all.map(j => {
+            const excluded = !!(j.extra && j.extra.excludeFromTsd === true);
+            const name = String(j.name || j.id).replace(/"/g, '&quot;');
+            const jidEsc = String(j.id).replace(/'/g, "\\'");
+            const bg = excluded ? 'rgba(30,41,59,0.5)' : 'rgba(14,116,144,0.28)';
+            const bd = excluded ? 'rgba(100,116,139,0.35)' : 'rgba(56,189,248,0.55)';
+            const col = excluded ? '#64748b' : '#e0f2fe';
+            const deco = excluded ? 'text-decoration:line-through;' : '';
+            const mark = excluded ? '' : '✓ ';
+            return `<button type="button" onclick="window.toggleTsdChip('${jidEsc}', ${excluded ? 'true' : 'false'})" title="${excluded ? '클릭 시 시공도에 포함' : '클릭 시 시공도에서 제외'}" style="height:21px; padding:0 7px; font-size:9.5px; font-weight:600; border-radius:999px; border:1px solid ${bd}; background:${bg}; color:${col}; ${deco} cursor:pointer; white-space:nowrap; transition:all 0.15s;">${mark}${name}</button>`;
+        }).join('');
+        bar.innerHTML = label + chips;
+        bar.style.display = 'flex';
+    };
 }
 
 // ── TSDAnalyzer: Max Band 대역폭 계산 엔진 ──
@@ -898,12 +947,14 @@ class TSDEngine {
             this.state.members = [];
             const info = document.getElementById('tsd-info-text');
             if (info) info.innerText = "교차로가 2개 이상인 그룹을 선택하세요.";
+            if (typeof window.renderTsdMemberChipBar === 'function') window.renderTsdMemberChipBar(gid);
             this.render();
             return;
         }
 
         this.state.members = members;
         this.state.distances = dists;
+        if (typeof window.renderTsdMemberChipBar === 'function') window.renderTsdMemberChipBar(gid);
         this.state.totalDist = total;
 
         // [개선] 콘솔의 선택기(Selectors) 값을 우선적으로 사용
