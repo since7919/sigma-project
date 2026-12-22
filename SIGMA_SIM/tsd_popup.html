@@ -339,6 +339,7 @@ canvas {
   backdrop-filter:blur(6px);
 }
 </style>
+<script src="js/tsd_analyzer.js?v=1797950000000"></script>
 </head>
 <body>
 
@@ -669,7 +670,7 @@ function autoOptimizeRight() {
     const dayIdx = _parentState ? (_parentState.currentGroupDayTypeIdx || 0) : 0;
     const pIdx = RIGHT.state.todIdx || 0;
 
-    const opt = Analyzer.optimizeOffsets(mems, dists, totalDist, cycle, tt, dayIdx, pIdx, _axis, _editOffsets);
+    const opt = TSDAnalyzer.optimizeOffsets(mems, dists, totalDist, cycle, tt, dayIdx, pIdx, _axis, _editOffsets);
     if (!opt) {
         alert("최적화 계산 실패");
         return;
@@ -763,319 +764,7 @@ function exportComparisonDiagram() {
     link.click();
 }
 
-// ─────────────────────────────────────────────────────────────
-// 3. MaxBand 분석 엔진 (Analyzer)
-// ─────────────────────────────────────────────────────────────
-class Analyzer {
-    static getGreenWindow(j, axis, dir, dayIdx, pIdx, cycle, offsetOverride) {
-        const sm = (j.signalMaps && j.signalMaps[((j.dayPlanMapIds && j.dayPlanMapIds[dayIdx]) ? j.dayPlanMapIds[dayIdx] : 0)]) ? j.signalMaps[((j.dayPlanMapIds && j.dayPlanMapIds[dayIdx]) ? j.dayPlanMapIds[dayIdx] : 0)] : null;
-        if (!sm) return [];
-
-        const tod = (j.dayPlans && j.dayPlans[dayIdx]) ? j.dayPlans[dayIdx][pIdx] : null;
-        if (!tod) return [];
-        const offset = (offsetOverride !== undefined) ? offsetOverride : (tod.offset || 0);
-
-        const targetMov = (dir === 'up') ? (axis === 'ew' ? 2 : 4) : (axis === 'ew' ? 6 : 8);
-
-        let targetRing = -1;
-        if ((sm.movA || []).includes(targetMov)) targetRing = 0;
-        else if ((sm.movB || []).includes(targetMov)) targetRing = 1;
-        if (targetRing === -1) return [];
-
-        const splits = (targetRing === 0) ? (tod.splitA || []) : (tod.splitB || []);
-        const yellows = (targetRing === 0) ? (sm.yellowA || []) : (sm.yellowB || []);
-        const movs = (targetRing === 0) ? (sm.movA || []) : (sm.movB || []);
-
-        let currentT = 0;
-        const blocks = [];
-        for (let i = 0; i < splits.length; i++) {
-            const split = splits[i] || 0;
-            if (split <= 0) continue;
-            if (movs[i] === targetMov) {
-                blocks.push({
-                    start: currentT,
-                    end: currentT + split,
-                    yellowTime: yellows[i] || 0
-                });
-            }
-            currentT += split;
-        }
-        if (blocks.length === 0) return [];
-
-        const mergedBlocks = [];
-        let currentBlock = Object.assign({}, blocks[0]);
-        for (let i = 1; i < blocks.length; i++) {
-            const b = blocks[i];
-            if (Math.abs(b.start - currentBlock.end) < 0.1) {
-                currentBlock.end = b.end;
-                currentBlock.yellowTime = b.yellowTime;
-            } else {
-                mergedBlocks.push(currentBlock);
-                currentBlock = Object.assign({}, b);
-            }
-        }
-        mergedBlocks.push(currentBlock);
-
-        if (mergedBlocks.length > 1) {
-            const first = mergedBlocks[0];
-            const last = mergedBlocks[mergedBlocks.length - 1];
-            if (Math.abs(last.end - cycle) < 0.1 && Math.abs(first.start - 0) < 0.1) {
-                first.start = last.start - cycle;
-                mergedBlocks.pop();
-            }
-        }
-
-        const windows = [];
-        for (const mb of mergedBlocks) {
-            const rawSpan = mb.end - mb.start;
-            // 전 주기 동일 이동류(예: [8,8,8]) 연속 녹색인 경우 가상 황색/적색 공백 없이 전 주기 녹색 처리
-            if (rawSpan >= cycle - 0.1) {
-                windows.push({ gStart: 0, gLen: cycle });
-                continue;
-            }
-            const gLen = Math.max(0, rawSpan - mb.yellowTime);
-            if (gLen > 0) {
-                const gStart = ((offset + mb.start) % cycle + cycle) % cycle;
-                windows.push({ gStart, gLen });
-            }
-        }
-        return windows;
-    }
-
-    static calcBand(dir, axis, members, distances, totalDist, cycle, travelTimes, dayIdx, pIdx, offsets) {
-        if (!members || members.length < 2 || cycle <= 0) return { width: 0, start: 0, validCount: 0 };
-        const totalTT = travelTimes[travelTimes.length - 1] || 1;
-        const vn = [];
-        for (let i = 0; i < members.length; i++) {
-            const off = (offsets && offsets[members[i].id]) ? offsets[members[i].id][pIdx] : undefined;
-            const greens = this.getGreenWindow(members[i], axis, dir, dayIdx, pIdx, cycle, off);
-            if (greens && greens.length > 0) vn.push({ idx: i, tt: travelTimes[i], greens: greens });
-        }
-        if (vn.length < 2) return { width: 0, start: 0, validCount: vn.length };
-
-        let bW = 0, bS = 0;
-        for (let t = 0; t < cycle; t += 0.25) {
-            let minR = cycle, ok = true;
-            for (const n of vn) {
-                const tr = (dir === 'up') ? n.tt : (totalTT - n.tt);
-                const arr = ((t + tr) % cycle + cycle) % cycle;
-                let maxRem = -1;
-                for (const g of n.greens) {
-                    if (g.gLen >= cycle - 0.05) {
-                        maxRem = cycle;
-                        break;
-                    }
-                    const gS = g.gStart, gE = (gS + g.gLen) % cycle;
-                    const isG = (gS < gE) ? (arr >= gS && arr < gE) : (arr >= gS || arr < gE);
-                    if (isG) {
-                        const rem = (gS < gE) ? (gE - arr) : (arr >= gS ? cycle - arr + gE : gE - arr);
-                        if (rem > maxRem) maxRem = rem;
-                    }
-                }
-                if (maxRem < 0) { ok = false; break; }
-                if (maxRem < minR) minR = maxRem;
-            }
-            if (ok && minR > bW) { bW = minR; bS = t; }
-        }
-        return { width: bW, start: bS, validCount: vn.length };
-    }
-
-    static checkSignalAtArrival(member, axis, dir, dayIdx, pIdx, cycle, arrT, offsetOverride) {
-        const greens = this.getGreenWindow(member, axis, dir, dayIdx, pIdx, cycle, offsetOverride);
-        if (!greens || greens.length === 0) return { isGreen: true, waitTime: 0, nextGreenT: arrT };
-
-        const tMod = ((arrT % cycle) + cycle) % cycle;
-        let isGreen = false;
-        let minWait = cycle;
-
-        for (const g of greens) {
-            const gS = g.gStart, gE = (gS + g.gLen) % cycle;
-            const inWindow = (gS < gE) ? (tMod >= gS && tMod < gE) : (tMod >= gS || tMod < gE);
-            if (inWindow) {
-                isGreen = true;
-                minWait = 0;
-                break;
-            }
-            let wait = (gS - tMod);
-            if (wait <= 0) wait += cycle;
-            if (wait < minWait) minWait = wait;
-        }
-
-        if (isGreen) return { isGreen: true, waitTime: 0, nextGreenT: arrT };
-        return { isGreen: false, waitTime: minWait, nextGreenT: arrT + minWait };
-    }
-
-    static buildVehicleTrajectory(members, distances, segSpeeds, axis, dir, dayIdx, pIdx, cycle, depT0, offsets) {
-        const isUp = (dir === 'up');
-        const sortedIndices = isUp ? members.map((_, i) => i) : members.map((_, i) => i).reverse();
-        const segments = [];
-        let curT = depT0;
-
-        const firstIdx = sortedIndices[0];
-        const off0 = offsets ? offsets[members[firstIdx].id]?.[pIdx] : undefined;
-        const firstSig = this.checkSignalAtArrival(members[firstIdx], axis, dir, dayIdx, pIdx, cycle, curT, off0);
-        if (!firstSig.isGreen && firstSig.waitTime > 0) {
-            segments.push({
-                type: 'stop',
-                t0: curT,
-                t1: curT + firstSig.waitTime,
-                nodeIdx: firstIdx,
-                dist: distances[firstIdx]
-            });
-            curT += firstSig.waitTime;
-        }
-
-        for (let step = 0; step < sortedIndices.length - 1; step++) {
-            const fromIdx = sortedIndices[step];
-            const toIdx = sortedIndices[step + 1];
-            const segDist = Math.abs(distances[toIdx] - distances[fromIdx]);
-            const spd = _speed;
-            const v = spd / 3.6;
-            const travelTime = (v > 0) ? (segDist / v) : 1;
-
-            const tMoveStart = curT;
-            const tMoveEnd = curT + travelTime;
-            segments.push({
-                type: 'move',
-                t0: tMoveStart,
-                t1: tMoveEnd,
-                fromNode: fromIdx,
-                toNode: toIdx,
-                fromDist: distances[fromIdx],
-                toDist: distances[toIdx],
-                travelTime: travelTime
-            });
-            curT = tMoveEnd;
-
-            if (step < sortedIndices.length - 1) {
-                const offTo = offsets ? offsets[members[toIdx].id]?.[pIdx] : undefined;
-                const sig = this.checkSignalAtArrival(members[toIdx], axis, dir, dayIdx, pIdx, cycle, curT, offTo);
-                if (!sig.isGreen && sig.waitTime > 0) {
-                    segments.push({
-                        type: 'stop',
-                        t0: curT,
-                        t1: curT + sig.waitTime,
-                        nodeIdx: toIdx,
-                        dist: distances[toIdx]
-                    });
-                    curT += sig.waitTime;
-                }
-            }
-        }
-        return { depT: depT0, arrT: curT, segments: segments };
-    }
-
-    static getVehicleStateAtTime(traj, T_cur, getY, isUp, m = 0) {
-        if (!traj || T_cur < traj.depT || T_cur > traj.arrT) return null;
-        for (const seg of traj.segments) {
-            if (T_cur >= seg.t0 && T_cur <= seg.t1) {
-                if (seg.type === 'stop') {
-                    const baseY = getY(seg.nodeIdx, seg.dist);
-                    const queueY = baseY + (isUp ? (m * 8 + 3) : (-m * 8 - 3));
-                    return {
-                        isStopped: true,
-                        nodeIdx: seg.nodeIdx,
-                        dist: seg.dist,
-                        y: queueY,
-                        baseY: baseY,
-                        waitTimeRem: Math.max(0, seg.t1 - T_cur),
-                        totalWait: seg.t1 - seg.t0
-                    };
-                } else if (seg.type === 'move') {
-                    const dur = seg.t1 - seg.t0;
-                    const ratio = dur > 0 ? Math.min(1, Math.max(0, (T_cur - seg.t0) / dur)) : 0;
-                    const curDist = seg.fromDist + ratio * (seg.toDist - seg.fromDist);
-                    const interpNode = seg.fromNode + ratio * (seg.toNode - seg.fromNode);
-                    const y = getY(interpNode, curDist);
-
-                    const prevRatio = Math.max(0, ratio - 0.2);
-                    const prevDist = seg.fromDist + prevRatio * (seg.toDist - seg.fromDist);
-                    const prevInterpNode = seg.fromNode + prevRatio * (seg.toNode - seg.fromNode);
-                    const prevY = getY(prevInterpNode, prevDist);
-
-                    return {
-                        isStopped: false,
-                        fromNode: seg.fromNode,
-                        toNode: seg.toNode,
-                        dist: curDist,
-                        y: y,
-                        prevY: prevY,
-                        ratio: ratio
-                    };
-                }
-            }
-        }
-        return null;
-    }
-
-    static optimizeOffsets(members, distances, totalDist, cycle, travelTimes, dayIdx, pIdx, axis, currentOffsetsMap) {
-        if (!members || members.length < 2 || cycle <= 0) return null;
-        const N = members.length;
-        const currentOffsets = members.map(m => (currentOffsetsMap[m.id] ? currentOffsetsMap[m.id][pIdx] || 0 : 0));
-
-        let candidate = [0];
-        const step = cycle > 130 ? 3 : 2;
-
-        for (let i = 1; i < N; i++) {
-            let localBestOffset = 0, localBestW = -1;
-            for (let off = 0; off < cycle; off += step) {
-                const testMap = {};
-                for (let k = 0; k < candidate.length; k++) testMap[members[k].id] = { [pIdx]: candidate[k] };
-                testMap[members[i].id] = { [pIdx]: off };
-                for (let k = i + 1; k < N; k++) testMap[members[k].id] = { [pIdx]: currentOffsets[k] };
-
-                const up = this.calcBand('up', axis, members, distances, totalDist, cycle, travelTimes, dayIdx, pIdx, testMap);
-                const down = this.calcBand('down', axis, members, distances, totalDist, cycle, travelTimes, dayIdx, pIdx, testMap);
-                const score = (up.width || 0) + (down.width || 0);
-                if (score > localBestW) {
-                    localBestW = score;
-                    localBestOffset = off;
-                }
-            }
-            candidate.push(localBestOffset);
-        }
-
-        // 로컬 힐클라이밍 미세조정
-        let bestOffsets = [...candidate];
-        let bestScore = -1;
-        const makeMap = (arr) => {
-            const m = {};
-            members.forEach((mem, idx) => { m[mem.id] = { [pIdx]: arr[idx] }; });
-            return m;
-        };
-
-        for (let iter = 0; iter < 2; iter++) {
-            for (let i = 1; i < N; i++) {
-                const orig = candidate[i];
-                for (let delta of [-2, -1, 1, 2]) {
-                    candidate[i] = (orig + delta + cycle) % cycle;
-                    const testMap = makeMap(candidate);
-                    const up = this.calcBand('up', axis, members, distances, totalDist, cycle, travelTimes, dayIdx, pIdx, testMap);
-                    const down = this.calcBand('down', axis, members, distances, totalDist, cycle, travelTimes, dayIdx, pIdx, testMap);
-                    const score = (up.width || 0) + (down.width || 0);
-                    if (score > bestScore) {
-                        bestScore = score;
-                        bestOffsets = [...candidate];
-                    } else {
-                        candidate[i] = orig;
-                    }
-                }
-            }
-        }
-
-        const finalMap = makeMap(bestOffsets);
-        const finalUp = this.calcBand('up', axis, members, distances, totalDist, cycle, travelTimes, dayIdx, pIdx, finalMap);
-        const finalDown = this.calcBand('down', axis, members, distances, totalDist, cycle, travelTimes, dayIdx, pIdx, finalMap);
-
-        return {
-            offsets: bestOffsets,
-            upWidth: finalUp.width || 0,
-            downWidth: finalDown.width || 0,
-            totalScore: (finalUp.width || 0) + (finalDown.width || 0)
-        };
-    }
-}
-
+// 3. MaxBand 분석 엔진은 공용 js/tsd_analyzer.js(TSDAnalyzer) 사용
 // ─────────────────────────────────────────────────────────────
 // 4. PopupTSD 엔진 클래스
 // ─────────────────────────────────────────────────────────────
@@ -1345,8 +1034,8 @@ class PopupTSD {
         const cacheKey = `${_axis}_${dayIdx}_${pIdx}_${cycle}_${Math.round(this.state.totalDist)}_${offKey}`;
         if (!this._bandCache || this._bandCacheKey !== cacheKey) {
             this._bandCache = {
-                up: Analyzer.calcBand('up', _axis, this.state.members, this.state.distances, this.state.totalDist, cycle, travelTimes, dayIdx, pIdx, offsets),
-                down: Analyzer.calcBand('down', _axis, this.state.members, this.state.distances, this.state.totalDist, cycle, travelTimes, dayIdx, pIdx, offsets)
+                up: TSDAnalyzer.calcBand('up', _axis, this.state.members, this.state.distances, this.state.totalDist, cycle, travelTimes, dayIdx, pIdx, offsets),
+                down: TSDAnalyzer.calcBand('down', _axis, this.state.members, this.state.distances, this.state.totalDist, cycle, travelTimes, dayIdx, pIdx, offsets)
             };
             this._bandCacheKey = cacheKey;
         }
@@ -1732,7 +1421,7 @@ class PopupTSD {
                     ctx.lineTo(tToX(t), getY(i, nd));
 
                     const off = offsets[members[i].id] ? offsets[members[i].id][pIdx] : undefined;
-                    const g = Analyzer.getGreenWindow(members[i], axis, dir, dayIdx, pIdx, cycle, off);
+                    const g = TSDAnalyzer.getGreenWindow(members[i], axis, dir, dayIdx, pIdx, cycle, off);
                     if (!g || !g.length) continue;
 
                     const arr = ((t % cycle) + cycle) % cycle;
@@ -1878,8 +1567,8 @@ class PopupTSD {
             const pDepT = rep * cycle + upBaseStart;
             for (let m = 0; m < numCoord; m++) {
                 const depT = pDepT + m * headway;
-                const traj = Analyzer.buildVehicleTrajectory(members, distances, null, axis, 'up', dayIdx, pIdx, cycle, depT, offsets);
-                const st = Analyzer.getVehicleStateAtTime(traj, T_cur, getY, true, m);
+                const traj = TSDAnalyzer.buildVehicleTrajectory(members, distances, null, axis, 'up', dayIdx, pIdx, cycle, depT, offsets, _speed);
+                const st = TSDAnalyzer.getVehicleStateAtTime(traj, T_cur, getY, true, m);
                 if (st) {
                     const carX = tToX(T_cur);
                     const prevX = st.isStopped ? carX : tToX(T_cur - 1.5);
@@ -1892,8 +1581,8 @@ class PopupTSD {
                 const uncoordDepT = rep * cycle + ((upBaseStart + cycle * 0.5) % cycle);
                 for (let m = 0; m < numUncoord; m++) {
                     const depT = uncoordDepT + m * (headway * 1.15);
-                    const traj = Analyzer.buildVehicleTrajectory(members, distances, null, axis, 'up', dayIdx, pIdx, cycle, depT, offsets);
-                    const st = Analyzer.getVehicleStateAtTime(traj, T_cur, getY, true, m);
+                    const traj = TSDAnalyzer.buildVehicleTrajectory(members, distances, null, axis, 'up', dayIdx, pIdx, cycle, depT, offsets, _speed);
+                    const st = TSDAnalyzer.getVehicleStateAtTime(traj, T_cur, getY, true, m);
                     if (st) {
                         const carX = tToX(T_cur);
                         const prevX = st.isStopped ? carX : tToX(T_cur - 1.5);
@@ -1909,8 +1598,8 @@ class PopupTSD {
             const pDepT = rep * cycle + downBaseStart;
             for (let m = 0; m < numCoord; m++) {
                 const depT = pDepT + m * headway;
-                const traj = Analyzer.buildVehicleTrajectory(members, distances, null, axis, 'down', dayIdx, pIdx, cycle, depT, offsets);
-                const st = Analyzer.getVehicleStateAtTime(traj, T_cur, getY, false, m);
+                const traj = TSDAnalyzer.buildVehicleTrajectory(members, distances, null, axis, 'down', dayIdx, pIdx, cycle, depT, offsets, _speed);
+                const st = TSDAnalyzer.getVehicleStateAtTime(traj, T_cur, getY, false, m);
                 if (st) {
                     const carX = tToX(T_cur);
                     const prevX = st.isStopped ? carX : tToX(T_cur - 1.5);
@@ -1923,8 +1612,8 @@ class PopupTSD {
                 const uncoordDepT = rep * cycle + ((downBaseStart + cycle * 0.5) % cycle);
                 for (let m = 0; m < numUncoord; m++) {
                     const depT = uncoordDepT + m * (headway * 1.15);
-                    const traj = Analyzer.buildVehicleTrajectory(members, distances, null, axis, 'down', dayIdx, pIdx, cycle, depT, offsets);
-                    const st = Analyzer.getVehicleStateAtTime(traj, T_cur, getY, false, m);
+                    const traj = TSDAnalyzer.buildVehicleTrajectory(members, distances, null, axis, 'down', dayIdx, pIdx, cycle, depT, offsets, _speed);
+                    const st = TSDAnalyzer.getVehicleStateAtTime(traj, T_cur, getY, false, m);
                     if (st) {
                         const carX = tToX(T_cur);
                         const prevX = st.isStopped ? carX : tToX(T_cur - 1.5);

@@ -115,6 +115,9 @@ function resetSessionIdleTimer() {
 
 /** 유휴 시간 초과 시 자동 잠금 */
 function lockSessionDueToInactivity() {
+    if (window.SigmaUX && typeof window.SigmaUX.clearAdminSession === 'function') {
+        window.SigmaUX.clearAdminSession();
+    }
     const overlay = document.getElementById('login-overlay');
     if (overlay) {
         overlay.style.display = 'flex';

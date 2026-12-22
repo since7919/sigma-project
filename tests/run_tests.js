@@ -1,0 +1,205 @@
+/**
+ * SIGMA Core Automated Regression Suite (`npm test`)
+ * 1. Syntax check (`node --check`) on every JS module in SIGMA_SIM/js/
+ * 2. 2026 KHCM Examples (ex1, ex2, ex3_base, ex3_imp) & Process View verification
+ * 3. TSDAnalyzer MaxBand, wrap-around continuous movement & offset optimizer verification
+ * 4. RoadManager curved links, Undo stack, sync preservation & MapPlatoonRenderer BFS verification
+ * 5. SigmaUX Dirty Guard & Toast helper verification
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const assert = require('assert');
+const { execFileSync } = require('child_process');
+
+const ROOT = path.resolve(__dirname, '..');
+const JS_DIR = path.join(ROOT, 'SIGMA_SIM', 'js');
+
+function loadScripts(files, extraCtx = {}) {
+    const noop = () => {};
+    const ctx = Object.assign({
+        console,
+        Math, Number, Array, Object, Map, Set, String, Boolean, JSON, Date, RegExp, Error, Promise,
+        parseInt, parseFloat, isNaN, isFinite,
+        document: {
+            readyState: 'complete',
+            getElementById: () => null,
+            querySelector: () => null,
+            querySelectorAll: () => [],
+            createElement: () => ({ style: {}, classList: { add: noop, remove: noop }, appendChild: noop }),
+            head: { appendChild: noop },
+            body: { appendChild: noop },
+            addEventListener: noop
+        },
+        localStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+        sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+        setTimeout: noop,
+        clearTimeout: noop,
+        setInterval: noop,
+        requestAnimationFrame: (fn) => fn(),
+        addEventListener: noop
+    }, extraCtx);
+    ctx.window = ctx;
+    ctx.globalThis = ctx;
+    vm.createContext(ctx);
+    for (const rel of files) {
+        const abs = path.join(ROOT, rel);
+        vm.runInContext(fs.readFileSync(abs, 'utf8'), ctx, { filename: rel });
+    }
+    return ctx;
+}
+
+function testAllJsSyntax() {
+    const files = fs.readdirSync(JS_DIR).filter(f => f.endsWith('.js')).sort();
+    assert(files.length >= 50, `Expected 50+ JS files, got ${files.length}`);
+    for (const f of files) {
+        execFileSync(process.execPath, ['--check', path.join(JS_DIR, f)], { stdio: 'pipe' });
+    }
+    console.log(`[PASS] Syntax check passed for all ${files.length} modules in SIGMA_SIM/js/`);
+}
+
+function testKhcmExamplesAndProcessView() {
+    const ctx = loadScripts([
+        'SIGMA_SIM/js/khcm_presets.js',
+        'SIGMA_SIM/js/khcm_v9_core.js',
+        'SIGMA_SIM/js/khcm_engine.js',
+        'SIGMA_SIM/js/khcm_process_view.js',
+        'SIGMA_SIM/js/khcm_analysis.js',
+        'SIGMA_SIM/js/khcm_ui_tables.js',
+        'SIGMA_SIM/js/khcm_ui_mount.js'
+    ], {
+        STATE: { activeJid: 'TEST1', junctions: { TEST1: { name: '테스트' } } }
+    });
+
+    const expected = {
+        ex1: { delay: 84.8, los: 'E' },
+        ex2: { delay: 30.4, los: 'C' },
+        ex3_base: { delay: 44.9, los: 'C' },
+        ex3_imp: { delay: 32.6, los: 'C' }
+    };
+    const dirs = ['SB', 'WB', 'NB', 'EB'];
+    ctx.KHCM.currentJid = 'TEST1';
+
+    for (const [pid, exp] of Object.entries(expected)) {
+        ctx.KHCM.loadPreset(pid, 'TEST1');
+        const analysis = ctx.KHCM.calculate('TEST1');
+        assert.strictEqual(analysis.intersection.weightedDelay, exp.delay, `${pid} delay mismatch`);
+        assert.strictEqual(analysis.intersection.los, exp.los, `${pid} LOS mismatch`);
+        assert(dirs.every(d => ctx.KHCM.isApproachActive('TEST1', d)), `${pid} should auto-activate 4 approaches`);
+
+        const data = ctx.KHCM.getJunctionData('TEST1');
+        const sHtml = ctx.KHCM.renderSignalPageHtml(data, analysis, dirs);
+        assert(!sHtml.includes('NaN'), `${pid} HTML contains NaN`);
+        assert(sHtml.includes('[1단계]') && sHtml.includes('[4·5단계]'), `${pid} missing stage-by-direction process view`);
+    }
+    console.log('[PASS] KHCM 2026 examples (ex1, ex2, ex3_base, ex3_imp) + process view');
+}
+
+function testTsdAnalyzerAndOptimizer() {
+    const ctx = loadScripts(['SIGMA_SIM/js/tsd_analyzer.js']);
+    const A = ctx.TSDAnalyzer;
+
+    const mapo = {
+        id: 'MAPO',
+        signalMaps: [{ movA: [8, 8, 8], yellowA: [3, 3, 3], movB: [4, 4, 3], yellowB: [3, 3, 3] }],
+        dayPlans: [[{ offset: 71, splitA: [60, 55, 55], splitB: [60, 55, 55] }]],
+        dayPlanMapIds: [0]
+    };
+    const gong = {
+        id: 'GONG',
+        signalMaps: [{ movA: [8, 6, 5], yellowA: [3, 3, 3], movB: [4, 2, 4], yellowB: [3, 3, 3] }],
+        dayPlans: [[{ offset: 150, splitA: [45, 70, 55], splitB: [45, 70, 55] }]],
+        dayPlanMapIds: [0]
+    };
+    const tt = 767 / (50 / 3.6);
+
+    const gMapo8 = A.getGreenWindow(mapo, 'sn', 'down', 0, 0, 170, 71);
+    assert.strictEqual(gMapo8[0].gLen, 170, 'Full-cycle continuous movement must be 170s');
+
+    const bDown = A.calculateBandwidth('down', 'sn', [mapo, gong], [0, 767], 767, 170, [0, tt], 0, 0);
+    assert(Math.abs(bDown.width - 42) < 0.5, `Expected down band 42s, got ${bDown.width}`);
+
+    const opt = A.optimizeOffsets([mapo, gong], [0, 767], 767, 170, [0, tt], 0, 0, 'sn');
+    assert(opt && opt.totalScore >= opt.initialScore, 'optimizeOffsets should not degrade total score');
+    console.log('[PASS] TSDAnalyzer continuous green window, MaxBand & optimizeOffsets');
+}
+
+function testCurvedLinksUndoAndPlatoonBfs() {
+    const attached = new Set();
+    const fakeMap = {
+        getZoom: () => 15,
+        getBounds: () => ({ pad: () => ({ contains: () => true }) }),
+        hasLayer: (l) => attached.has(l),
+        addLayer: (l) => attached.add(l),
+        removeLayer: (l) => attached.delete(l),
+        latLngToContainerPoint: (ll) => ({ x: ll[1] * 100, y: ll[0] * 100 }),
+        on: () => {},
+        off: () => {}
+    };
+    const ctx = loadScripts(['SIGMA_SIM/js/rng_road_network.js', 'SIGMA_SIM/js/map_platoon.js'], {
+        L: {
+            canvas: () => ({}),
+            layerGroup: () => { const g = { addTo: (m) => { m.addLayer(g); return g; }, clearLayers: () => {} }; return g; },
+            polyline: () => ({ addTo: () => {} })
+        },
+        map: fakeMap,
+        STATE: {
+            junctions: {
+                A: { id: 'A', lat: 0, lng: 0, group: '1', name: 'A' },
+                X: { id: 'X', lat: 0.5, lng: 0.5, group: '1', name: 'X' },
+                B: { id: 'B', lat: 1, lng: 0, group: '1', name: 'B' }
+            }
+        }
+    });
+
+    const rm = ctx.RoadManager;
+    rm.isActive = true;
+    rm._handlersSetup = true;
+    rm._syncNodesInternal();
+    const nA = rm.nodes.find(n => n.id === 'A');
+    const nX = rm.nodes.find(n => n.id === 'X');
+    const nB = rm.nodes.find(n => n.id === 'B');
+
+    rm._addEdgeRaw(nA, nX);
+    rm._addEdgeRaw(nX, nB);
+    rm.insertEdgeVertex([nA.index, nX.index], 0, { lat: 0.2, lng: 0.3 });
+    assert.strictEqual(rm.getEdgeLatLngs(nA.index, nX.index).length, 3, 'Vertex insertion failed');
+    assert(rm.undoLastEdit(), 'RoadManager undoLastEdit should succeed');
+    assert.strictEqual(rm.getEdgeLatLngs(nA.index, nX.index).length, 2, 'Undo should restore straight edge');
+
+    const mp = ctx.MapPlatoonRenderer;
+    mp.map = fakeMap;
+    const seg = mp.buildSegmentPath(nA, nB, { x: 0, y: 0 }, { x: 0, y: 100 });
+    const midUp = mp.sampleSegment(seg, 0.5, false);
+    assert.strictEqual(seg.pts.length, 3, 'BFS should route through excluded intermediate node X');
+    assert(Math.abs(midUp.x - 50) < 1e-6 && Math.abs(midUp.y - 50) < 1e-6, 'Curved platoon midpoint mismatch');
+    console.log('[PASS] RoadManager Undo, curved edge geometry & MapPlatoonRenderer BFS routing');
+}
+
+function testSigmaUxDirtyGuard() {
+    const listeners = {};
+    const ctx = loadScripts(['SIGMA_SIM/js/sigma_ux.js'], {
+        addEventListener: (ev, fn) => { listeners[ev] = fn; }
+    });
+    assert.strictEqual(typeof ctx.showToast, 'function', 'window.showToast must be exposed');
+    assert.strictEqual(ctx.SigmaUX.dirty.isDirty(), false);
+    ctx.SigmaUX.dirty.mark('tsd', '시공도');
+    assert.strictEqual(ctx.SigmaUX.dirty.isDirty(), true);
+
+    const evt = { prevented: false, preventDefault() { this.prevented = true; } };
+    listeners.beforeunload(evt);
+    assert.strictEqual(evt.prevented, true, 'beforeunload should warn when dirty');
+
+    ctx.SigmaUX.dirty.clear('tsd');
+    assert.strictEqual(ctx.SigmaUX.dirty.isDirty(), false);
+    console.log('[PASS] SigmaUX toast & dirty beforeunload guard');
+}
+
+testAllJsSyntax();
+testKhcmExamplesAndProcessView();
+testTsdAnalyzerAndOptimizer();
+testCurvedLinksUndoAndPlatoonBfs();
+testSigmaUxDirtyGuard();
+console.log('\nALL SIGMA REGRESSION TESTS PASSED.');

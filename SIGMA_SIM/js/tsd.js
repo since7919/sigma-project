@@ -132,542 +132,7 @@ if (typeof window !== 'undefined') {
 }
 
 // ── TSDAnalyzer: Max Band 대역폭 계산 엔진 ──
-class TSDAnalyzer {
-
-    /**
-     * 특정 교차로의 연동 방향 녹색 시작/길이 반환
-     * 폴백: 정확한 이동류가 없으면 Ring A의 최대 녹색 현시 선택
-     */
-    static getGreenWindow(j, axis, dir, dayIdx, pIdx, cycle, offsetOverride) {
-        const sm = typeof getEffectiveSignalMap === "function" ? getEffectiveSignalMap(j, dayIdx, pIdx) : ((j.signalMaps && j.signalMaps[((j.dayPlanMapIds && j.dayPlanMapIds[dayIdx]) ? j.dayPlanMapIds[dayIdx] : 0)]) ? j.signalMaps[((j.dayPlanMapIds && j.dayPlanMapIds[dayIdx]) ? j.dayPlanMapIds[dayIdx] : 0)] : null);
-        if (!sm) return [];
-
-        const tod = typeof getEffectiveDayPlan === "function" ? getEffectiveDayPlan(j, dayIdx, pIdx) : ((j.dayPlans && j.dayPlans[dayIdx]) ? j.dayPlans[dayIdx][pIdx] : null);
-        if (!tod) return [];
-        const offset = (offsetOverride !== undefined) ? offsetOverride : (tod.offset || 0);
-
-        const targetMov = (dir === 'up') ? (axis === 'ew' ? 2 : 4) : (axis === 'ew' ? 6 : 8);
-
-        let targetRing = -1;
-        if ((sm.movA || []).includes(targetMov)) targetRing = 0;
-        else if ((sm.movB || []).includes(targetMov)) targetRing = 1;
-        
-        if (targetRing === -1) return [];
-
-        const splits = (targetRing === 0) ? (tod.splitA || []) : (tod.splitB || []);
-        const yellows = (targetRing === 0) ? (sm.yellowA || []) : (sm.yellowB || []);
-        const movs = (targetRing === 0) ? (sm.movA || []) : (sm.movB || []);
-
-        // 1. Build list of active blocks based on actual time
-        let currentT = 0;
-        const blocks = [];
-        for (let i = 0; i < splits.length; i++) {
-            const split = splits[i] || 0;
-            if (split <= 0) {
-                // If split is 0, time doesn't advance.
-                continue;
-            }
-            if (movs[i] === targetMov) {
-                blocks.push({
-                    start: currentT,
-                    end: currentT + split,
-                    yellowTime: yellows[i] || 0
-                });
-            }
-            currentT += split;
-        }
-
-        if (blocks.length === 0) return [];
-
-        // 2. Merge contiguous blocks
-        const mergedBlocks = [];
-        let currentBlock = Object.assign({}, blocks[0]);
-
-        for (let i = 1; i < blocks.length; i++) {
-            const b = blocks[i];
-            // If the next block starts EXACTLY when the current one ends, merge them!
-            if (Math.abs(b.start - currentBlock.end) < 0.1) {
-                currentBlock.end = b.end;
-                currentBlock.yellowTime = b.yellowTime; // Only the LAST phase's yellow matters
-            } else {
-                mergedBlocks.push(currentBlock);
-                currentBlock = Object.assign({}, b);
-            }
-        }
-        mergedBlocks.push(currentBlock);
-
-        // 3. Subtract yellow time and handle wrap-around if the first and last blocks connect across the cycle!
-        // (e.g. if a movement is in the last phase and the first phase)
-        if (mergedBlocks.length > 1) {
-            const first = mergedBlocks[0];
-            const last = mergedBlocks[mergedBlocks.length - 1];
-            if (Math.abs(last.end - cycle) < 0.1 && Math.abs(first.start - 0) < 0.1) {
-                // They connect across the cycle boundary!
-                first.start = last.start - cycle;
-                first.yellowTime = first.yellowTime; // The yellow time of the first block (which is chronologically the end)
-                mergedBlocks.pop(); // Remove the last block since it's merged into the first
-            }
-        }
-
-        // 4. Format into final windows
-        const windows = [];
-        for (const mb of mergedBlocks) {
-            const rawSpan = mb.end - mb.start;
-            // 전 주기 동일 이동류(예: [8,8,8]) 연속 녹색인 경우 가상 황색/적색 공백 없이 전 주기 녹색 처리
-            if (rawSpan >= cycle - 0.1) {
-                windows.push({ gStart: 0, gLen: cycle });
-                continue;
-            }
-            const gLen = Math.max(0, rawSpan - mb.yellowTime);
-            if (gLen > 0) {
-                const gStart = ((offset + mb.start) % cycle + cycle) % cycle;
-                windows.push({ gStart, gLen });
-            }
-        }
-
-        return windows;
-    }
-
-    /**
-     * [신규] 특정 교차로에 도착 시각(arrT) 기준 신호 상태 및 대기 시간 계산
-     * @returns { isGreen: boolean, waitTime: number, nextGreenT: number }
-     */
-    static checkSignalAtArrival(member, axis, dir, dayIdx, pIdx, cycle, arrT, offsetOverride) {
-        const greens = this.getGreenWindow(member, axis, dir, dayIdx, pIdx, cycle, offsetOverride);
-        if (!greens || greens.length === 0) {
-            return { isGreen: true, waitTime: 0, nextGreenT: arrT };
-        }
-
-        const tMod = ((arrT % cycle) + cycle) % cycle;
-        let isGreen = false;
-        let minWait = cycle;
-
-        for (const g of greens) {
-            const gS = g.gStart;
-            const gE = (gS + g.gLen) % cycle;
-
-            const inWindow = (gS < gE)
-                ? (tMod >= gS && tMod < gE)
-                : (tMod >= gS || tMod < gE);
-
-            if (inWindow) {
-                isGreen = true;
-                minWait = 0;
-                break;
-            }
-
-            // 적색일 경우 이 녹색 창의 시작까지 대기해야 하는 시간
-            let wait = (gS - tMod);
-            if (wait <= 0) wait += cycle;
-            if (wait < minWait) {
-                minWait = wait;
-            }
-        }
-
-        if (isGreen) {
-            return { isGreen: true, waitTime: 0, nextGreenT: arrT };
-        } else {
-            return { isGreen: false, waitTime: minWait, nextGreenT: arrT + minWait };
-        }
-    }
-
-    /**
-     * [신규] 차량 1대의 전 구간 물리 주행 및 신호 대기 궤적 세그먼트 생성
-     */
-    static buildVehicleTrajectory(members, distances, segSpeeds, axis, dir, dayIdx, pIdx, cycle, depT0) {
-        const N = members.length;
-        const isUp = (dir === 'up');
-        const sortedIndices = isUp
-            ? members.map((_, i) => i)
-            : members.map((_, i) => i).reverse();
-
-        const segments = [];
-        let curT = depT0;
-
-        // 1. 기점 교차로 출발 신호 대기 체크
-        const firstIdx = sortedIndices[0];
-        const firstSig = this.checkSignalAtArrival(members[firstIdx], axis, dir, dayIdx, pIdx, cycle, curT);
-        if (!firstSig.isGreen && firstSig.waitTime > 0) {
-            segments.push({
-                type: 'stop',
-                t0: curT,
-                t1: curT + firstSig.waitTime,
-                nodeIdx: firstIdx,
-                dist: distances[firstIdx]
-            });
-            curT += firstSig.waitTime;
-        }
-
-        // 2. 중간 교차로 순차 주행 및 적신호 정차 대기
-        for (let step = 0; step < sortedIndices.length - 1; step++) {
-            const fromIdx = sortedIndices[step];
-            const toIdx = sortedIndices[step + 1];
-
-            const segDist = Math.abs(distances[toIdx] - distances[fromIdx]);
-            const segSpeedIdx = isUp ? fromIdx : toIdx;
-            const spd = (segSpeeds && segSpeeds[segSpeedIdx]) ? segSpeeds[segSpeedIdx] : 50;
-            const v = (spd / 3.6); // m/s
-            const travelTime = (v > 0) ? (segDist / v) : 1;
-
-            const tMoveStart = curT;
-            const tMoveEnd = curT + travelTime;
-
-            segments.push({
-                type: 'move',
-                t0: tMoveStart,
-                t1: tMoveEnd,
-                fromNode: fromIdx,
-                toNode: toIdx,
-                fromDist: distances[fromIdx],
-                toDist: distances[toIdx],
-                travelTime: travelTime
-            });
-
-            curT = tMoveEnd;
-
-            // 목적지 교차로(toIdx) 도착 시 신호 체크 (마지막 교차로 직전까지 적용)
-            if (step < sortedIndices.length - 1) {
-                const sig = this.checkSignalAtArrival(members[toIdx], axis, dir, dayIdx, pIdx, cycle, curT);
-                if (!sig.isGreen && sig.waitTime > 0) {
-                    segments.push({
-                        type: 'stop',
-                        t0: curT,
-                        t1: curT + sig.waitTime,
-                        nodeIdx: toIdx,
-                        dist: distances[toIdx]
-                    });
-                    curT += sig.waitTime;
-                }
-            }
-        }
-
-        return {
-            depT: depT0,
-            arrT: curT,
-            segments: segments
-        };
-    }
-
-    /**
-     * [신규] 특정 시점(T_cur)에서의 차량 물리 상태(위치, Y좌표, 정차/주행 여부, 대기행렬) 산출
-     * - 신호등 시뮬레이터 활성 시 실시간 교차로 등화(G/Y/R) 상태와 1:1 완벽 동기화
-     */
-    static getVehicleStateAtTime(traj, T_cur, getY, isUp, m = 0, members = null, axis = 'ew') {
-        if (!traj || T_cur < traj.depT || T_cur > traj.arrT) return null;
-        const fnGetY = (typeof getY === 'function') ? getY : (() => 0);
-
-        let st = null;
-        for (const seg of traj.segments) {
-            if (T_cur >= seg.t0 && T_cur <= seg.t1) {
-                if (seg.type === 'stop') {
-                    // 적신호 정차 대기 중: 교차로 정지선 뒤에 차례로 대기행렬(Queue) 형성
-                    const baseY = fnGetY(seg.nodeIdx, seg.dist);
-                    // 상행: 아래에서 올라오므로 정지선보다 아래(+Y), 하행: 위에서 내려오므로 정지선보다 위(-Y)
-                    const queueY = baseY + (isUp ? (m * 8 + 3) : (-m * 8 - 3));
-                    st = {
-                        isStopped: true,
-                        nodeIdx: seg.nodeIdx,
-                        dist: seg.dist,
-                        y: queueY,
-                        baseY: baseY,
-                        waitTimeRem: Math.max(0, seg.t1 - T_cur),
-                        totalWait: seg.t1 - seg.t0
-                    };
-                    break;
-                } else if (seg.type === 'move') {
-                    // 정상 주행 중
-                    const dur = seg.t1 - seg.t0;
-                    const ratio = dur > 0 ? Math.min(1, Math.max(0, (T_cur - seg.t0) / dur)) : 0;
-                    const curDist = seg.fromDist + ratio * (seg.toDist - seg.fromDist);
-                    const interpNode = seg.fromNode + ratio * (seg.toNode - seg.fromNode);
-                    const y = fnGetY(interpNode, curDist);
-
-                    // 꼬리 잔상용 이전 위치 (약 0.25초 또는 이동비율 기준)
-                    const prevRatio = Math.max(0, ratio - 0.2);
-                    const prevDist = seg.fromDist + prevRatio * (seg.toDist - seg.fromDist);
-                    const prevInterpNode = seg.fromNode + prevRatio * (seg.toNode - seg.fromNode);
-                    const prevY = fnGetY(prevInterpNode, prevDist);
-
-                    st = {
-                        isStopped: false,
-                        fromNode: seg.fromNode,
-                        toNode: seg.toNode,
-                        dist: curDist,
-                        y: y,
-                        prevY: prevY,
-                        ratio: ratio
-                    };
-                    break;
-                }
-            }
-        }
-
-        if (!st) return null;
-
-        // [핵심] 신호등 시뮬레이터 실행 중인 경우 교차로 실시간 등화 상태(G/Y/R) 1:1 보정
-        if (members && typeof window.getJunctionSignalState === 'function') {
-            const isSignalSimActive = !!(window.STATE && (window.STATE.simTimer || window.STATE.isSimRunning));
-            if (isSignalSimActive) {
-                if (st.isStopped) {
-                    const j = members[st.nodeIdx];
-                    if (j) {
-                        const sig = window.getJunctionSignalState(j.id, axis, isUp ? 'up' : 'down');
-                        if (sig && sig.st === 'G') {
-                            // 신호가 녹색이므로 즉시 출발 전환
-                            st.isStopped = false;
-                        } else if (sig && (sig.st === 'R' || sig.st === 'Y')) {
-                            if (sig.rem > 0) st.waitTimeRem = sig.rem;
-                        }
-                    }
-                } else if (!st.isStopped && st.ratio >= 0.88) {
-                    // 다음 교차로 정지선 도달 직전
-                    const nextJ = members[st.toNode];
-                    if (nextJ) {
-                        const sig = window.getJunctionSignalState(nextJ.id, axis, isUp ? 'up' : 'down');
-                        if (sig && (sig.st === 'R' || sig.st === 'Y')) {
-                            // 적신호이므로 정지선 뒤 대기행렬로 정차
-                            const baseY = fnGetY(st.toNode, st.dist);
-                            const queueY = baseY + (isUp ? (m * 8 + 3) : (-m * 8 - 3));
-                            st.isStopped = true;
-                            st.nodeIdx = st.toNode;
-                            st.y = queueY;
-                            st.baseY = baseY;
-                            st.waitTimeRem = sig.rem || 15;
-                        }
-                    }
-                }
-            }
-        }
-
-        return st;
-    }
-
-    /**
-     * [신규 공통화] 상행/하행 소대(연동/비연동) 차량군을 일괄 순회하며 상태를 콜백으로 전달
-     * - 중복 루프 제거 및 메모리/CPU 연산 최적화
-     * @param {Object} params - 시뮬레이션 파라미터 모음
-     * @param {Function} callback - (vehicleState, isUp, m, isUncoord) => void
-     */
-    static forEachPlatoonVehicle(params, callback) {
-        const { members, distances, speeds, axis, dayIdx, pIdx, cycle, T_cur, getY, bandUp, bandDown, trafficVolume, offsets } = params;
-        if (!members || members.length < 2 || cycle <= 0 || typeof callback !== 'function') return;
-
-        const volKey = trafficVolume || window.STATE?.tsdTrafficVolume || 'medium';
-        const profile = (window.TSD_TRAFFIC_PROFILES && window.TSD_TRAFFIC_PROFILES[volKey]) || {
-            coordCars: 4, uncoordCars: 3, headway: 2.2
-        };
-        const numCoord = profile.coordCars;
-        const numUncoord = profile.uncoordCars;
-        const headway = profile.headway;
-        const dummyGetY = (typeof getY === 'function') ? getY : (() => 0);
-
-        // 1. 상행 소대 (Up)
-        const upBaseStart = (bandUp && bandUp.width > 0) ? bandUp.start : 15;
-        for (let rep = -2; rep <= 5; rep++) {
-            // 1-1. 연동 녹색 밴드 소대
-            const pDepT = rep * cycle + upBaseStart;
-            for (let m = 0; m < numCoord; m++) {
-                const depT = pDepT + m * headway;
-                const traj = this.buildVehicleTrajectory(members, distances, speeds, axis, 'up', dayIdx, pIdx, cycle, depT, offsets);
-                const st = this.getVehicleStateAtTime(traj, T_cur, dummyGetY, true, m, members, axis);
-                if (st) callback(st, true, m, false);
-            }
-
-            // 1-2. 비연동 적신호 대기열 소대
-            if (bandUp && bandUp.width > 0) {
-                const uncoordDepT = rep * cycle + ((upBaseStart + cycle * 0.5) % cycle);
-                for (let m = 0; m < numUncoord; m++) {
-                    const depT = uncoordDepT + m * (headway * 1.15);
-                    const traj = this.buildVehicleTrajectory(members, distances, speeds, axis, 'up', dayIdx, pIdx, cycle, depT, offsets);
-                    const st = this.getVehicleStateAtTime(traj, T_cur, dummyGetY, true, m, members, axis);
-                    if (st) callback(st, true, m, true);
-                }
-            }
-        }
-
-        // 2. 하행 소대 (Down)
-        const downBaseStart = (bandDown && bandDown.width > 0) ? bandDown.start : 25;
-        for (let rep = -2; rep <= 5; rep++) {
-            // 2-1. 연동 녹색 밴드 소대
-            const pDepT = rep * cycle + downBaseStart;
-            for (let m = 0; m < numCoord; m++) {
-                const depT = pDepT + m * headway;
-                const traj = this.buildVehicleTrajectory(members, distances, speeds, axis, 'down', dayIdx, pIdx, cycle, depT, offsets);
-                const st = this.getVehicleStateAtTime(traj, T_cur, dummyGetY, false, m, members, axis);
-                if (st) callback(st, false, m, false);
-            }
-
-            // 2-2. 비연동 적신호 대기열 소대
-            if (bandDown && bandDown.width > 0) {
-                const uncoordDepT = rep * cycle + ((downBaseStart + cycle * 0.5) % cycle);
-                for (let m = 0; m < numUncoord; m++) {
-                    const depT = uncoordDepT + m * (headway * 1.15);
-                    const traj = this.buildVehicleTrajectory(members, distances, speeds, axis, 'down', dayIdx, pIdx, cycle, depT, offsets);
-                    const st = this.getVehicleStateAtTime(traj, T_cur, dummyGetY, false, m, members, axis);
-                    if (st) callback(st, false, m, true);
-                }
-            }
-        }
-    }
-
-    /**
-     * Max Band Brute-Force Sweep (유효 교차로만 대상)
-     * null 교차로를 완전히 제외한 별도 배열로 계산
-     */
-    static calculateBandwidth(dir, axis, members, distances, totalDist, cycle, travelTimes, dayIdx, pIdx, offsets) {
-        if (!members || members.length < 2 || cycle <= 0)
-            return { width: 0, start: 0, validCount: 0 };
-
-        const totalTT = travelTimes[travelTimes.length - 1] || 1;
-
-        const validNodes = [];
-        for (let i = 0; i < members.length; i++) {
-            const off = (offsets && offsets[members[i].id]) ? offsets[members[i].id][pIdx] : undefined;
-            const greens = this.getGreenWindow(members[i], axis, dir, dayIdx, pIdx, cycle, off);
-            if (greens && greens.length > 0) {
-                validNodes.push({ idx: i, tt: travelTimes[i], greens: greens });
-            }
-        }
-        if (validNodes.length < 2) return { width: 0, start: 0, validCount: validNodes.length };
-
-        let bestW = 0, bestS = 0;
-
-        for (let t = 0; t < cycle; t += 0.25) {
-            let minR = cycle, ok = true;
-
-            for (const node of validNodes) {
-                const travel = (dir === 'up') ? node.tt : (totalTT - node.tt);
-                const arrival = ((t + travel) % cycle + cycle) % cycle;
-                
-                let maxRemForThisNode = -1;
-                for (const g of node.greens) {
-                    if (g.gLen >= cycle - 0.05) {
-                        maxRemForThisNode = cycle;
-                        break;
-                    }
-                    const gS = g.gStart;
-                    const gE = (gS + g.gLen) % cycle;
-
-                    const isGreen = (gS < gE)
-                        ? (arrival >= gS && arrival < gE)
-                        : (arrival >= gS || arrival < gE);
-                    
-                    if (isGreen) {
-                        const rem = (gS < gE)
-                            ? (gE - arrival)
-                            : (arrival >= gS ? cycle - arrival + gE : gE - arrival);
-                        if (rem > maxRemForThisNode) {
-                            maxRemForThisNode = rem;
-                        }
-                    }
-                }
-
-                if (maxRemForThisNode < 0) { ok = false; break; }
-                minR = Math.min(minR, maxRemForThisNode);
-            }
-            if (ok && minR > bestW) { bestW = minR; bestS = t; }
-        }
-
-        return { width: bestW, start: bestS, validCount: validNodes.length };
-    }
-
-    /**
-     * Max Band 단일 인터페이스 래퍼 (ai_report 및 외부 호환용)
-     */
-    static findMaxBand(members, distances, travelTimes, dir, axis, dayIdx, pIdx, cycle, offsets) {
-        if (!members || members.length < 2 || cycle <= 0) {
-            return { bandwidth: 0, width: 0, t0: 0, start: 0, ratio: 0, validCount: 0 };
-        }
-        const totalDist = (distances && distances.length > 0) ? distances[distances.length - 1] : 0;
-        const res = this.calculateBandwidth(dir, axis, members, distances, totalDist, cycle, travelTimes, dayIdx, pIdx, offsets);
-        const w = (res && res.width) ? res.width : 0;
-        const s = (res && res.start) ? res.start : 0;
-        return {
-            bandwidth: w,
-            width: w,
-            t0: s,
-            start: s,
-            ratio: cycle > 0 ? Math.round((w / cycle) * 1000) / 10 : 0,
-            validCount: (res && res.validCount) ? res.validCount : 0
-        };
-    }
-
-    /**
-     * [신규] Max Band 양방향 연동 최적 오프셋 자동 산출 엔진
-     * - 기준 교차로(0번) 오프셋 기준, 구간별 주행시간 및 양방향 위상 최적화
-     * - 상행 대역폭 + 하행 대역폭 합계를 극대화하는 최적 오프셋 벡터 산출
-     */
-    static optimizeOffsets(members, distances, totalDist, cycle, travelTimes, dayIdx, pIdx, axis = 'ew') {
-        if (!members || members.length < 2 || cycle <= 0) return null;
-        
-        const N = members.length;
-        const currentOffsets = members.map(m => {
-            const tod = typeof getEffectiveDayPlan === "function" ? getEffectiveDayPlan(m, dayIdx, pIdx) : (m.dayPlans && m.dayPlans[dayIdx] ? m.dayPlans[dayIdx][pIdx] : null);
-            return tod ? (tod.offset || 0) : 0;
-        });
-
-        // 1. 초기 상태 점수 평가
-        const initUp = this.calculateBandwidth('up', axis, members, distances, totalDist, cycle, travelTimes, dayIdx, pIdx, currentOffsets);
-        const initDown = this.calculateBandwidth('down', axis, members, distances, totalDist, cycle, travelTimes, dayIdx, pIdx, currentOffsets);
-        let bestScore = (initUp.width || 0) + (initDown.width || 0);
-        let bestOffsets = [...currentOffsets];
-
-        // 2. 주행시간 기반 이상적 오프셋 및 하프-사이클 교대 위상 후보군 탐색
-        let candidate = [0];
-        const step = cycle > 130 ? 3 : 2;
-
-        for (let i = 1; i < N; i++) {
-            let localBestOffset = 0;
-            let localBestW = -1;
-            
-            for (let off = 0; off < cycle; off += step) {
-                const testOffsets = [...candidate, off];
-                for (let k = i + 1; k < N; k++) testOffsets.push(currentOffsets[k]);
-                
-                const up = this.calculateBandwidth('up', axis, members, distances, totalDist, cycle, travelTimes, dayIdx, pIdx, testOffsets);
-                const down = this.calculateBandwidth('down', axis, members, distances, totalDist, cycle, travelTimes, dayIdx, pIdx, testOffsets);
-                const score = (up.width || 0) + (down.width || 0);
-                
-                if (score > localBestW) {
-                    localBestW = score;
-                    localBestOffset = off;
-                }
-            }
-            candidate.push(localBestOffset);
-        }
-
-        // 3. 로컬 힐클라이밍 미세조정 (+-1s, +-2s)
-        for (let iter = 0; iter < 2; iter++) {
-            for (let i = 1; i < N; i++) {
-                const orig = candidate[i];
-                for (let delta of [-2, -1, 1, 2]) {
-                    const testOff = (orig + delta + cycle) % cycle;
-                    candidate[i] = testOff;
-                    const up = this.calculateBandwidth('up', axis, members, distances, totalDist, cycle, travelTimes, dayIdx, pIdx, candidate);
-                    const down = this.calculateBandwidth('down', axis, members, distances, totalDist, cycle, travelTimes, dayIdx, pIdx, candidate);
-                    const score = (up.width || 0) + (down.width || 0);
-                    if (score > bestScore) {
-                        bestScore = score;
-                        bestOffsets = [...candidate];
-                    } else {
-                        candidate[i] = orig;
-                    }
-                }
-            }
-        }
-
-        const finalUp = this.calculateBandwidth('up', axis, members, distances, totalDist, cycle, travelTimes, dayIdx, pIdx, bestOffsets);
-        const finalDown = this.calculateBandwidth('down', axis, members, distances, totalDist, cycle, travelTimes, dayIdx, pIdx, bestOffsets);
-
-        return {
-            offsets: bestOffsets,
-            upWidth: finalUp.width || 0,
-            downWidth: finalDown.width || 0,
-            totalScore: (finalUp.width || 0) + (finalDown.width || 0),
-            initialScore: (initUp.width || 0) + (initDown.width || 0)
-        };
-    }
-}
+// TSDAnalyzer 코어 엔진은 js/tsd_analyzer.js 모듈로 분리됨
 
 // ── TSDEngine: 렌더링 & 인터랙션 ──
 class TSDEngine {
@@ -885,6 +350,7 @@ class TSDEngine {
             const hitJid = getHitJid(e, true);
             this.state.lastX = e.clientX;
             if (hitJid) {
+                this.pushOffsetSnapshot();
                 this.state.selectedJid = hitJid;
                 this.state.isDraggingOffset = true;
                 this.state.dragJid = hitJid;
@@ -933,8 +399,21 @@ class TSDEngine {
             this.state.dragJid = null;
             this.state.dragAccumOffset = null;
             this.canvas.style.cursor = 'grab';
-            if (wasDraggingOffset && typeof renderGroupTODTable === 'function') {
-                renderGroupTODTable();
+            if (wasDraggingOffset) {
+                if (typeof renderGroupTODTable === 'function') renderGroupTODTable();
+                if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.mark('tsd', '시공도 오프셋');
+            }
+        });
+
+        // [신규] GROUP/TSD 활성 상태 Ctrl+Z 오프셋 실행 취소
+        window.addEventListener('keydown', (e) => {
+            if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'z') return;
+            const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+            const groupTab = document.getElementById('tab-group');
+            if (!groupTab || !groupTab.classList.contains('active')) return;
+            if (this.undoOffset()) {
+                e.preventDefault();
             }
         });
 
@@ -2112,11 +1591,47 @@ class TSDEngine {
         }
     }
 
+    pushOffsetSnapshot() {
+        if (!this.state.members || this.state.members.length === 0) return;
+        const daySelector = document.getElementById('tsd-day-plan');
+        const dayIdx = daySelector ? (parseInt(daySelector.value, 10) || 0) : (STATE.currentGroupDayTypeIdx || 0);
+        const pIdx = this.state.todIdx || 0;
+        const snap = this.state.members.map(m => {
+            const plan = typeof getEffectiveDayPlan === 'function'
+                ? getEffectiveDayPlan(m, dayIdx, pIdx)
+                : (m.dayPlans && m.dayPlans[dayIdx] ? m.dayPlans[dayIdx][pIdx] : null);
+            return { id: m.id, offset: plan ? (plan.offset || 0) : 0 };
+        });
+        if (!Array.isArray(this._offsetHistory)) this._offsetHistory = [];
+        this._offsetHistory.push({ dayIdx, pIdx, snap });
+        if (this._offsetHistory.length > 25) this._offsetHistory.shift();
+    }
+
+    undoOffset() {
+        if (!Array.isArray(this._offsetHistory) || this._offsetHistory.length === 0) return false;
+        const item = this._offsetHistory.pop();
+        if (!item || !Array.isArray(item.snap)) return false;
+        item.snap.forEach(({ id, offset }) => {
+            const j = STATE.junctions[id];
+            if (!j) return;
+            const plan = typeof getEffectiveDayPlan === 'function'
+                ? getEffectiveDayPlan(j, item.dayIdx, item.pIdx)
+                : (j.dayPlans && j.dayPlans[item.dayIdx] ? j.dayPlans[item.dayIdx][item.pIdx] : null);
+            if (plan) plan.offset = offset;
+        });
+        this.invalidateBandCache();
+        if (typeof renderGroupTODTable === 'function') renderGroupTODTable();
+        this.render();
+        if (typeof window.showToast === 'function') window.showToast('시공도 오프셋 변경을 실행 취소했습니다 (Ctrl+Z).', 'info');
+        return true;
+    }
+
     autoOptimizeOffsets() {
         if (!this.state.members || this.state.members.length < 2) {
             alert("최적화할 교차로 데이터가 없습니다. 교차로가 2개 이상인 그룹을 먼저 선택하세요.");
             return;
         }
+        this.pushOffsetSnapshot();
 
         const axisEl = document.querySelector('input[name="tsd-axis"]:checked');
         const axis = axisEl ? axisEl.value : 'ew';
@@ -2151,6 +1666,7 @@ class TSDEngine {
 
         this.invalidateBandCache();
         if (typeof renderGroupTODTable === 'function') renderGroupTODTable();
+        if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.mark('tsd', '시공도 오프셋');
         this.render();
 
         const effUp = cycle > 0 ? (res.upWidth / cycle * 100).toFixed(1) : 0;

@@ -720,6 +720,7 @@
         if (path === 'signal.timing.G_LT') data[dirId].signal.greenTime.l = value;
 
         KHCM.saveJunctionData(jid);
+        if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.mark('khcm', '신호교차로 분석');
         if (path.startsWith('geom.') && typeof window.syncKhcmApproachToOptimizer === 'function') {
             window.syncKhcmApproachToOptimizer(dirId, data[dirId]);
         }

@@ -801,6 +801,10 @@ async function updateActiveJunctionToDB() {
             notesStatusEl.innerHTML = `<span style="color:#10b981;">✓ DB 동기화됨 (${ts})</span>`;
         }
         hideLoading();
+        if (window.SigmaUX && window.SigmaUX.dirty) {
+            window.SigmaUX.dirty.clear('junction');
+            window.SigmaUX.dirty.clear('khcm');
+        }
         if (Array.isArray(resData.warnings) && resData.warnings.length > 0) {
             alert(`교차로 [${jName}]의 기본·현시 설정이 DB에 반영되었습니다.\n\n[주의]\n${resData.warnings.join('\n')}`);
         } else {
@@ -878,26 +882,28 @@ async function syncSigmaDB(type) {
         return;
     }
 
-    const password = prompt("백엔드 데이터베이스를 직접 수정합니다.\n승인된 관리자만 접근 가능합니다. 비밀번호를 입력하세요:");
-    if (!password) {
-        return;
-    }
-
-    // 사전 비밀번호 검증
-    try {
-        const vResp = await fetch('/api/sim/verify-password', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ password })
-        });
-        const vData = await vResp.json();
-        if (!vResp.ok || !vData.valid) {
-            alert("비밀번호가 일치하지 않습니다: " + (vData.error || '인증 실패'));
+    let password = null;
+    if (window.SigmaUX && typeof window.SigmaUX.verifyAdminPassword === 'function') {
+        password = await window.SigmaUX.verifyAdminPassword('백엔드 데이터베이스를 직접 수정합니다.\n승인된 관리자만 접근 가능합니다.');
+        if (!password) return;
+    } else {
+        password = prompt("백엔드 데이터베이스를 직접 수정합니다.\n승인된 관리자만 접근 가능합니다. 비밀번호를 입력하세요:");
+        if (!password) return;
+        try {
+            const vResp = await fetch('/api/sim/verify-password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ password })
+            });
+            const vData = await vResp.json();
+            if (!vResp.ok || !vData.valid) {
+                alert("비밀번호가 일치하지 않습니다: " + (vData.error || '인증 실패'));
+                return;
+            }
+        } catch (verr) {
+            alert("비밀번호 검증 중 오류가 발생했습니다: " + verr.message);
             return;
         }
-    } catch (verr) {
-        alert("비밀번호 검증 중 오류가 발생했습니다: " + verr.message);
-        return;
     }
 
     // links 타입인 경우 특수 처리 (GeoJSON 업로드)
@@ -940,6 +946,7 @@ async function syncSigmaDB(type) {
                 if (!STATE.loadedFiles) STATE.loadedFiles = {};
                 STATE.loadedFiles['links'] = fileName;
                 refreshDBStats();
+                if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.clear('network');
                 alert(`✅ 총 ${features.length}개 링크의 연동구간 데이터가 백엔드에 성공적으로 동기화되었습니다.`);
             } else {
                 throw new Error(rData.error || '업로드 실패');

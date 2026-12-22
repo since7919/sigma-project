@@ -22,6 +22,7 @@ class RoadNetworkManager {
         this.canvasRenderer = L.canvas({ padding: 0.5, tolerance: 20 }); 
         this._handlersSetup = false; // [최적화] 이벤트 중복 바인딩 방지 플래그
         this._updateTimer = null;    // [최적화] 뷰포트 이동 디바운스 타이머
+        this._undoStack = [];        // [신규] 링크/곡선 중간점 편집 Undo 스택
     }
 
     /**
@@ -845,6 +846,12 @@ class RoadNetworkManager {
             if (e.altKey) {
                 map.getContainer().classList.add('map-edit-delete');
             }
+            if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+                const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+                if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && this.undoLastEdit()) {
+                    e.preventDefault();
+                }
+            }
         });
         window.addEventListener('keyup', (e) => {
             if (this.isActive) {
@@ -924,6 +931,9 @@ class RoadNetworkManager {
             mids.forEach((pt, mIdx) => {
                 const mk = L.marker(pt, { icon, draggable: true, zIndexOffset: 900 });
                 mk.bindTooltip('드래그: 이동 / 우클릭·Alt+클릭: 삭제', { direction: 'top', opacity: 0.85, offset: [0, -6] });
+                mk.on('dragstart', () => {
+                    this._pushUndoSnapshot();
+                });
                 mk.on('drag', (ev) => {
                     const ll = ev.target.getLatLng();
                     mids[mIdx] = [ll.lat, ll.lng];
@@ -933,6 +943,7 @@ class RoadNetworkManager {
                     const ll = ev.target.getLatLng();
                     mids[mIdx] = [ll.lat, ll.lng];
                     if (this.previewLayer) this.previewLayer.clearLayers();
+                    if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.mark('network', '연동망');
                     this.render();
                 });
                 mk.on('contextmenu', (ev) => {
@@ -962,7 +973,44 @@ class RoadNetworkManager {
         }).addTo(this.previewLayer);
     }
 
+    _pushUndoSnapshot() {
+        if (!Array.isArray(this._undoStack)) this._undoStack = [];
+        const edgeSnap = (this.edges || []).map(p => [p[0], p[1]]);
+        const pathSnap = [];
+        if (this.edgePaths) {
+            this.edgePaths.forEach((mids, k) => {
+                pathSnap.push([k, mids.map(pt => [pt[0], pt[1]])]);
+            });
+        }
+        this._undoStack.push({ edgeSnap, pathSnap });
+        if (this._undoStack.length > 25) this._undoStack.shift();
+    }
+
+    undoLastEdit() {
+        if (!Array.isArray(this._undoStack) || this._undoStack.length === 0) return false;
+        const snap = this._undoStack.pop();
+        if (!snap) return false;
+        this.nodes.forEach(n => { if (n && n.adj) n.adj.clear(); });
+        this.edges = [];
+        this.edgeSet.clear();
+        if (this.edgePaths) this.edgePaths.clear();
+        else this.edgePaths = new Map();
+
+        snap.edgeSnap.forEach(([ui, vi]) => {
+            const u = this.nodes[ui];
+            const v = this.nodes[vi];
+            if (u && v) this._addEdgeRaw(u, v);
+        });
+        snap.pathSnap.forEach(([k, mids]) => {
+            if (Array.isArray(mids) && mids.length > 0) this.edgePaths.set(k, mids);
+        });
+        this.render();
+        if (typeof window.showToast === 'function') window.showToast('링크/곡선 편집을 실행 취소했습니다 (Ctrl+Z).', 'info');
+        return true;
+    }
+
     insertEdgeVertex(pair, segIdx, latlng) {
+        this._pushUndoSnapshot();
         const uIdx = Math.min(pair[0], pair[1]);
         const vIdx = Math.max(pair[0], pair[1]);
         const key = `${uIdx}-${vIdx}`;
@@ -971,6 +1019,7 @@ class RoadNetworkManager {
         const insertAt = Math.max(0, Math.min(mids.length, Number.isFinite(segIdx) ? segIdx : mids.length));
         mids.splice(insertAt, 0, [latlng.lat, latlng.lng]);
         this.edgePaths.set(key, mids);
+        if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.mark('network', '연동망');
         this.render();
     }
 
@@ -978,8 +1027,10 @@ class RoadNetworkManager {
         if (!this.edgePaths || !this.edgePaths.has(key)) return;
         const mids = this.edgePaths.get(key);
         if (!Array.isArray(mids) || mIdx < 0 || mIdx >= mids.length) return;
+        this._pushUndoSnapshot();
         mids.splice(mIdx, 1);
         if (mids.length === 0) this.edgePaths.delete(key);
+        if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.mark('network', '연동망');
         this.render();
     }
 
@@ -1039,14 +1090,18 @@ class RoadNetworkManager {
                 const key = [this.selectedNode.index, targetNode.index].sort((a, b) => a - b).join('-');
                 if (this.edgeSet.has(key)) {
                     // 이미 링크가 있으면 삭제
+                    this._pushUndoSnapshot();
                     this._removeEdgeRaw(this.selectedNode, targetNode);
+                    if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.mark('network', '연동망');
                     console.log("[RoadNetwork] Edge Removed:", key);
                 } else {
                     // 링크가 없으면 추가 (교차 확인 후)
                     if (this._wouldIntersect(this.selectedNode, targetNode)) {
                         alert("⚠️ 교차 링크 제한: 해당 구간을 연결하면 기존 링크와 교차하게 됩니다.");
                     } else {
+                        this._pushUndoSnapshot();
                         this._addEdgeRaw(this.selectedNode, targetNode);
+                        if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.mark('network', '연동망');
                         console.log("[RoadNetwork] Edge Created:", key);
                     }
                 }
@@ -1066,6 +1121,7 @@ class RoadNetworkManager {
     }
 
     removeEdge(pair) {
+        this._pushUndoSnapshot();
         const u = this.nodes[pair[0]];
         const v = this.nodes[pair[1]];
         u.adj.delete(v);
@@ -1075,6 +1131,7 @@ class RoadNetworkManager {
         if (this.edgePaths) this.edgePaths.delete(key);
         const idx = this.edges.findIndex(e => e[0] === pair[0] && e[1] === pair[1]);
         if (idx !== -1) this.edges.splice(idx, 1);
+        if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.mark('network', '연동망');
         this.render();
     }
 
@@ -1531,23 +1588,28 @@ window.saveNetworkToDB = async function() {
         return;
     }
 
-    const password = prompt("위상 연동망(GeoJSON) 데이터를 백엔드 데이터베이스에 영구 반영합니다.\n승인된 관리자만 저장할 수 있습니다. 비밀번호를 입력하세요:");
-    if (!password) return;
-
-    try {
-        const vResp = await fetch('/api/sim/verify-password', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ password })
-        });
-        const vData = await vResp.json();
-        if (!vResp.ok || !vData.valid) {
-            alert("비밀번호가 일치하지 않습니다: " + (vData.error || '인증 실패'));
+    let password = null;
+    if (window.SigmaUX && typeof window.SigmaUX.verifyAdminPassword === 'function') {
+        password = await window.SigmaUX.verifyAdminPassword('위상 연동망(GeoJSON) 데이터를 백엔드 데이터베이스에 영구 반영합니다.\n승인된 관리자만 저장할 수 있습니다.');
+        if (!password) return;
+    } else {
+        password = prompt("위상 연동망(GeoJSON) 데이터를 백엔드 데이터베이스에 영구 반영합니다.\n승인된 관리자만 저장할 수 있습니다. 비밀번호를 입력하세요:");
+        if (!password) return;
+        try {
+            const vResp = await fetch('/api/sim/verify-password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ password })
+            });
+            const vData = await vResp.json();
+            if (!vResp.ok || !vData.valid) {
+                alert("비밀번호가 일치하지 않습니다: " + (vData.error || '인증 실패'));
+                return;
+            }
+        } catch (verr) {
+            alert("비밀번호 검증 중 오류가 발생했습니다: " + verr.message);
             return;
         }
-    } catch (verr) {
-        alert("비밀번호 검증 중 오류가 발생했습니다: " + verr.message);
-        return;
     }
 
     const features = window.RoadManager.edges.map(pair => {
@@ -1583,6 +1645,7 @@ window.saveNetworkToDB = async function() {
             if (typeof refreshDBStats === 'function') {
                 refreshDBStats();
             }
+            if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.clear('network');
             alert(`✅ 위상 연동망(${features.length}개 링크) 데이터가 성공적으로 DB에 저장되었습니다. (파일: ${fileName})`);
         } else {
             alert('DB 저장 실패: ' + (result.error || '알 수 없는 오류'));

@@ -543,3 +543,13 @@ sequenceDiagram
    - **원인**: 백그라운드 지연 로딩(3단계)이 끝날 때까지 통계 렌더링을 기다리도록 구성되어 초기 로딩 시 먹통 현상 발생.
    - **해결 원칙**: [`stats.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/stats.js)는 1단계 코어 데이터(IndexedDB 마스터) 수신 즉시 초기 통계를 계산하여 즉각 표출하고, 3단계 완료 시 지표를 업데이트하는 2단계 점진 렌더링 방식을 유지하십시오.
 
+---
+
+## 3.7 고도화 및 모듈화 업데이트 내역 (56개 프론트엔드 모듈 + 자동 회귀 테스트)
+
+* **2026 KHCM 신호교차로 분석 모듈군**: [`khcm_presets.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/khcm_presets.js), [`khcm_v9_core.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/khcm_v9_core.js), [`khcm_engine.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/khcm_engine.js), [`khcm_process_view.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/khcm_process_view.js), [`khcm_analysis.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/khcm_analysis.js), [`khcm_ui_tables.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/khcm_ui_tables.js), [`khcm_ui_mount.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/khcm_ui_mount.js)
+* **시공도(TSD) 단일 진실 공급원 및 Undo**: [`tsd_analyzer.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/tsd_analyzer.js) ([`tsd.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/tsd.js) 및 [`tsd_popup.html`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/tsd_popup.html) 공용), 곡선 링크/차량군 BFS 주행([`rng_road_network.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/rng_road_network.js), [`map_platoon.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/map_platoon.js)) 및 `Ctrl+Z` 실행 취소 지원
+* **통합 UX · 미저장 가드 · 세션 인증**: [`sigma_ux.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/sigma_ux.js) (`showToast`, `SigmaUX.dirty` + `beforeunload`, `SigmaUX.verifyAdminPassword` 세션 모달/캐시)
+* **자동 회귀 테스트 (`npm test`)**: [`tests/run_tests.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/tests/run_tests.js) (전체 56개 JS 구문 검증, KHCM 편람 예제 1~3, TSD MaxBand, 곡선 링크/BFS, Dirty Guard 검증)
+
+
