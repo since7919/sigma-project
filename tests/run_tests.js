@@ -138,7 +138,12 @@ function testCurvedLinksUndoAndPlatoonBfs() {
         on: () => {},
         off: () => {}
     };
-    const ctx = loadScripts(['SIGMA_SIM/js/rng_road_network.js', 'SIGMA_SIM/js/map_platoon.js'], {
+    const ctx = loadScripts([
+        'SIGMA_SIM/js/rng_road_network.js',
+        'SIGMA_SIM/js/rng_geometry.js',
+        'SIGMA_SIM/js/rng_editor.js',
+        'SIGMA_SIM/js/map_platoon.js'
+    ], {
         L: {
             canvas: () => ({}),
             layerGroup: () => { const g = { addTo: (m) => { m.addLayer(g); return g; }, clearLayers: () => {} }; return g; },
