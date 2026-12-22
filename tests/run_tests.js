@@ -214,9 +214,37 @@ function testSigmaUxDirtyGuard() {
     console.log('[PASS] SigmaUX modals, toast, dirty beforeunload guard & zero native prompt()');
 }
 
+function testBackendMiddlewareAndRoutes() {
+    const auth = require(path.join(ROOT, 'SIGMA_API/sigma-backend/middleware/auth.js'));
+    assert.strictEqual(typeof auth.isValidAdminPassword, 'function');
+    assert.strictEqual(auth.isValidAdminPassword(''), false);
+    assert.strictEqual(auth.isValidAdminPassword('wrong-pw'), false);
+    assert.strictEqual(auth.isValidAdminPassword(auth.ADMIN_WRITE_PASSWORD), true);
+
+    const audit = require(path.join(ROOT, 'SIGMA_API/sigma-backend/middleware/audit_log.js'));
+    const entry = audit.recordAudit({ action: 'UPDATE', target: 'L01-TEST', summary: 'unit-test', ip: '127.0.0.1' }, null);
+    assert.strictEqual(entry.action, 'UPDATE');
+    assert.strictEqual(entry.target, 'L01-TEST');
+    const logs = audit.getAuditLogs(5);
+    assert(logs.length >= 1 && logs[0].target === 'L01-TEST', 'Audit log ring buffer should return newest entry');
+
+    const backendFiles = [
+        'SIGMA_API/sigma-backend/app.js',
+        'SIGMA_API/sigma-backend/middleware/auth.js',
+        'SIGMA_API/sigma-backend/middleware/audit_log.js',
+        'SIGMA_API/sigma-backend/routes/ai.js',
+        'SIGMA_API/sigma-backend/routes/proxy.js'
+    ];
+    for (const rel of backendFiles) {
+        execFileSync(process.execPath, ['--check', path.join(ROOT, rel)]);
+    }
+    console.log('[PASS] Backend auth middleware, audit log & modular router syntax checks');
+}
+
 testAllJsSyntax();
 testKhcmExamplesAndProcessView();
 testTsdAnalyzerAndOptimizer();
 testCurvedLinksUndoAndPlatoonBfs();
 testSigmaUxDirtyGuard();
+testBackendMiddlewareAndRoutes();
 console.log('\nALL SIGMA REGRESSION TESTS PASSED.');

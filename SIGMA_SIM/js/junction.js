@@ -746,17 +746,37 @@ window.saveInfoToDB = async function() {
         return;
     }
     payload.password = pwd;
-    
+    if (STATE.junctions[STATE.activeJid] && STATE.junctions[STATE.activeJid]._dbUpdatedAt) {
+        payload.expectedUpdatedAt = STATE.junctions[STATE.activeJid]._dbUpdatedAt;
+    }
+
     try {
-        const response = await fetch('/api/sim/update-junction', {
+        let response = await fetch('/api/sim/update-junction', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
         });
+        if (response.status === 409) {
+            const conflictData = await response.json().catch(() => ({}));
+            const forceOk = window.SigmaUX
+                ? await window.SigmaUX.confirm(
+                    `교차로 [${STATE.activeJid}]가 다른 사용자 또는 탭에서 먼저 수정되었습니다.\n(서버 최신 시각: ${conflictData.currentUpdatedAt || '알 수 없음'})\n\n현재 화면 내용으로 강제 덮어쓰시겠습니까?`,
+                    { title: '⚠️ 동시 편집 충돌 감지', okText: '강제 덮어쓰기', cancelText: '저장 취소', danger: true }
+                )
+                : confirm('다른 사용자 또는 탭에서 먼저 수정되었습니다. 강제 덮어쓰시겠습니까?');
+            if (!forceOk) return;
+            payload.forceOverwrite = true;
+            response = await fetch('/api/sim/update-junction', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+        }
         const result = await response.json();
         if (result.success) {
             if (STATE.junctions[STATE.activeJid]) {
                 STATE.junctions[STATE.activeJid]._isNew = false;
+                if (result.updatedAt) STATE.junctions[STATE.activeJid]._dbUpdatedAt = result.updatedAt;
                 if (window.SigmaIDB) {
                     window.SigmaIDB.saveJunctions({ [STATE.activeJid]: STATE.junctions[STATE.activeJid] }).catch(() => {});
                 }

@@ -758,10 +758,13 @@ async function updateActiveJunctionToDB() {
         if (STATE.junctions && STATE.junctions[jid]) {
             payload.memo = STATE.junctions[jid].memo || "";
             payload.calendarEvents = STATE.junctions[jid].calendarEvents || [];
+            if (STATE.junctions[jid]._dbUpdatedAt) {
+                payload.expectedUpdatedAt = STATE.junctions[jid]._dbUpdatedAt;
+            }
         }
         console.log("DEBUG mapCsvLines:", payload.mapCsvLines);
 
-        const response = await fetch('/api/sim/update-junction', {
+        let response = await fetch('/api/sim/update-junction', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json'
@@ -769,12 +772,35 @@ async function updateActiveJunctionToDB() {
             body: JSON.stringify(payload)
         });
 
+        // [낙관적 락] 동시 편집 충돌(409 Conflict) 발생 시 사용자 선택
+        if (response.status === 409) {
+            hideLoading();
+            const conflictData = await response.json().catch(() => ({}));
+            const forceOk = window.SigmaUX
+                ? await window.SigmaUX.confirm(
+                    `교차로 [${jName}]가 다른 사용자 또는 탭에서 먼저 수정되었습니다.\n(서버 최신 시각: ${conflictData.currentUpdatedAt || '알 수 없음'})\n\n현재 화면 내용으로 강제 덮어쓰시겠습니까?`,
+                    { title: '⚠️ 동시 편집 충돌 감지', okText: '강제 덮어쓰기', cancelText: '저장 취소', danger: true }
+                )
+                : confirm('다른 사용자 또는 탭에서 먼저 수정되었습니다. 강제 덮어쓰시겠습니까?');
+            if (!forceOk) return;
+            showLoading(`교차로 [${jName}] 강제 덮어쓰기 저장 중...`);
+            payload.forceOverwrite = true;
+            response = await fetch('/api/sim/update-junction', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+        }
+
         if (!response.ok) {
             const errData = await response.json().catch(() => ({}));
             throw new Error(errData.error || "서버 통신 실패");
         }
 
         const resData = await response.json().catch(() => ({}));
+        if (resData && resData.updatedAt && STATE.junctions && STATE.junctions[jid]) {
+            STATE.junctions[jid]._dbUpdatedAt = resData.updatedAt;
+        }
         if ('caches' in window) {
             try {
                 const regionPrefix = (jid && jid.includes('-')) ? jid.split('-')[0] : 'L01';
