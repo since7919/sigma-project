@@ -11,8 +11,11 @@ build/
 1_TSI/
 2_SIGMA/
 config.php
-SIGMA_API/sigma-backend/scratch/
-node_modules/
-
 archive/
 SIGMA_SIM/scratch/
+SIGMA_API/sigma-backend/scratch/
+2026_KHCM_*.xlsx
+2026도로용량편람_신호교차로분석.pdf
+SIGMA_SIM/2013년 UTMS 운영매뉴얼.pdf
+SIGMA_SIM/SIGMA_App_Manual_and_Business_Proposal_Guide.pdf
+khcm2026_signalized_intersection.js
