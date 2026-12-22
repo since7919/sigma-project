@@ -793,6 +793,7 @@ function updateSched(idx, f, v) {
     const j = STATE.junctions[STATE.activeJid];
     const dayIdx = STATE.currentJunctionDayTypeIdx;
     j.schedules[dayIdx][idx][f] = parseInt(v) || 0;
+    if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.mark('phase', '신호/TOD');
     // UI.planIdx is pattern index, so we must check if the edited schedule points to current pattern
     const curPIdx = parseInt(UI.planIdx.value) || 0;
     if (j.schedules[dayIdx][idx].idx === (curPIdx + 1)) renderRingTables();
@@ -806,6 +807,7 @@ function updateTargetCycle(v) {
     const dayIdx = STATE.currentJunctionDayTypeIdx;
     if(j.dayPlans && j.dayPlans[dayIdx] && j.dayPlans[dayIdx][pIdx]) {
         j.dayPlans[dayIdx][pIdx].cycle = parseInt(v) || 0;
+        if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.mark('phase', '신호/TOD');
     }
     renderRingTables();
     renderSummaryTable();
@@ -814,6 +816,7 @@ function updateTargetCycle(v) {
 
 function updateOffsetTable(idx, v) {
     STATE.junctions[STATE.activeJid].dayPlans[STATE.currentJunctionDayTypeIdx][idx].offset = parseInt(v) || 0;
+    if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.mark('phase', '신호/TOD');
     if (idx === parseInt(UI.planIdx.value)) renderRingTables();
     renderSummaryTable();
     if (typeof renderTimeSpaceDiagram === 'function') renderTimeSpaceDiagram();
@@ -822,6 +825,7 @@ function updateOffsetTable(idx, v) {
 function updateOffset(v) {
     const idx = parseInt(UI.planIdx.value);
     STATE.junctions[STATE.activeJid].dayPlans[STATE.currentJunctionDayTypeIdx][idx].offset = parseInt(v) || 0;
+    if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.mark('phase', '신호/TOD');
     renderSummaryTable();
     if (typeof renderTimeSpaceDiagram === 'function') renderTimeSpaceDiagram();
 }
@@ -835,6 +839,7 @@ function updateMov(k, i, v) {
     if (!sm) return;
 
     sm[k][i] = parseInt(v) || 0;
+    if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.mark('phase', '신호/TOD');
 
     // [Sync Logic] Dual(각각입력)이 체크해제(!isDual) 상태에서 A링 데이터를 변경하면 B링도 자동으로 따라감
     if (!isDual && k.endsWith('A')) {
@@ -871,6 +876,7 @@ function updatePlanVal(k, i, v) {
 
     // 현재 값 저장
     j.dayPlans[dayIdx][idx][k][i] = parseInt(v) || 0;
+    if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.mark('phase', '신호/TOD');
 
     // [Sync Logic] Dual(각각입력)이 체크해제(!isDual) 상태에서 A링 데이터를 변경하면 B링도 자동으로 따라감
     if (!isDual && k.endsWith('A')) {
@@ -1475,6 +1481,7 @@ function updateWeeklyPlanData(idx, val) {
     let wp = (j.weeklyPlan || "1;1;1;1;1;2;3").split(';');
     wp[idx] = val;
     j.weeklyPlan = wp.join(';');
+    if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.mark('phase', '신호/TOD');
 
     // 라벨 갱신
     const label = document.getElementById(`wp-label-${idx}`);

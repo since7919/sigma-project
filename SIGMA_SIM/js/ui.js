@@ -1306,11 +1306,14 @@ window.startUticBatchSync = async function() {
         + `• 안내: 외부 경찰청 API를 경유하지 않고 수파베이스로부터 초고속으로 동기화됩니다.\n\n`
         + `동기화를 진행하시겠습니까?`;
 
-    if (!confirm(confirmMsg)) {
+    const okSync = window.SigmaUX
+        ? await window.SigmaUX.confirm(confirmMsg, { title: "시그마 클라우드 일괄 동기화", okText: "동기화 시작" })
+        : confirm(confirmMsg);
+    if (!okSync) {
         return;
     }
 
-    const pwd = prompt("일괄 동기화를 진행하기 위해 관리자 비밀번호를 입력하세요.");
+    const pwd = await window.SigmaUX.verifyAdminPassword("일괄 동기화를 진행하기 위해 관리자 비밀번호를 입력하세요.");
     if (!pwd) return;
 
     const progBox = document.getElementById('utic-batch-progress-box');

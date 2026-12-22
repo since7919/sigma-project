@@ -678,6 +678,7 @@ function updateOptValue(dirId, col, type, delta) {
     const curVal = s[col][type] || 0;
     const newVal = Math.max(0, curVal + delta);
     s[col][type] = newVal;
+    if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.mark('opt', '차로/운영');
     
     // 만약 값이 0초과가 되면 해당 방향 자동 활성화
     if (newVal > 0) s.active = true;

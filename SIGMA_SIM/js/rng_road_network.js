@@ -1588,29 +1588,8 @@ window.saveNetworkToDB = async function() {
         return;
     }
 
-    let password = null;
-    if (window.SigmaUX && typeof window.SigmaUX.verifyAdminPassword === 'function') {
-        password = await window.SigmaUX.verifyAdminPassword('위상 연동망(GeoJSON) 데이터를 백엔드 데이터베이스에 영구 반영합니다.\n승인된 관리자만 저장할 수 있습니다.');
-        if (!password) return;
-    } else {
-        password = prompt("위상 연동망(GeoJSON) 데이터를 백엔드 데이터베이스에 영구 반영합니다.\n승인된 관리자만 저장할 수 있습니다. 비밀번호를 입력하세요:");
-        if (!password) return;
-        try {
-            const vResp = await fetch('/api/sim/verify-password', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ password })
-            });
-            const vData = await vResp.json();
-            if (!vResp.ok || !vData.valid) {
-                alert("비밀번호가 일치하지 않습니다: " + (vData.error || '인증 실패'));
-                return;
-            }
-        } catch (verr) {
-            alert("비밀번호 검증 중 오류가 발생했습니다: " + verr.message);
-            return;
-        }
-    }
+    const password = await window.SigmaUX.verifyAdminPassword('위상 연동망(GeoJSON) 데이터를 백엔드 데이터베이스에 영구 반영합니다.\n승인된 관리자만 저장할 수 있습니다.');
+    if (!password) return;
 
     const features = window.RoadManager.edges.map(pair => {
         const u = window.RoadManager.nodes[pair[0]];

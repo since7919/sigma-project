@@ -184,6 +184,9 @@ function testSigmaUxDirtyGuard() {
         addEventListener: (ev, fn) => { listeners[ev] = fn; }
     });
     assert.strictEqual(typeof ctx.showToast, 'function', 'window.showToast must be exposed');
+    assert.strictEqual(typeof ctx.SigmaUX.confirm, 'function', 'SigmaUX.confirm must be exposed');
+    assert.strictEqual(typeof ctx.SigmaUX.promptText, 'function', 'SigmaUX.promptText must be exposed');
+    assert.strictEqual(typeof ctx.SigmaUX.verifyAdminPassword, 'function', 'SigmaUX.verifyAdminPassword must be exposed');
     assert.strictEqual(ctx.SigmaUX.dirty.isDirty(), false);
     ctx.SigmaUX.dirty.mark('tsd', '시공도');
     assert.strictEqual(ctx.SigmaUX.dirty.isDirty(), true);
@@ -194,7 +197,16 @@ function testSigmaUxDirtyGuard() {
 
     ctx.SigmaUX.dirty.clear('tsd');
     assert.strictEqual(ctx.SigmaUX.dirty.isDirty(), false);
-    console.log('[PASS] SigmaUX toast & dirty beforeunload guard');
+
+    // Ensure zero native prompt() calls remain in active JS modules
+    const jsDir = path.join(ROOT, 'SIGMA_SIM/js');
+    const promptHits = [];
+    for (const file of fs.readdirSync(jsDir).filter(f => f.endsWith('.js'))) {
+        const src = fs.readFileSync(path.join(jsDir, file), 'utf8');
+        if (/\bprompt\s*\(/.test(src)) promptHits.push(file);
+    }
+    assert.strictEqual(promptHits.length, 0, `Unexpected native prompt() calls in: ${promptHits.join(', ')}`);
+    console.log('[PASS] SigmaUX modals, toast, dirty beforeunload guard & zero native prompt()');
 }
 
 testAllJsSyntax();

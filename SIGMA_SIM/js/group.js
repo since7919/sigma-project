@@ -991,6 +991,7 @@ function updateGroupSched(idx, f, v, dayIdx = null) {
     if (!currentEditingGroup || !STATE.groups[currentEditingGroup]) return;
     const targetDayIdx = (dayIdx !== null) ? dayIdx : STATE.currentGroupDayTypeIdx;
     STATE.groups[currentEditingGroup].schedules[targetDayIdx][idx][f] = parseInt(v) || 0;
+    if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.mark('group', '그룹 TOD');
 
     // 차트 업데이트 (이전 최적화 유지 - TOD 데이터 변경 시에만 redraw)
     renderGroupCycleChart();
@@ -1000,6 +1001,7 @@ function updateGroupSched(idx, f, v, dayIdx = null) {
 function updateGroupName(val) {
     if (!currentEditingGroup || !STATE.groups[currentEditingGroup]) return;
     STATE.groups[currentEditingGroup].name = val;
+    if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.mark('group', '그룹 TOD');
     renderGroupList();
     updateGroupDayUI();
 }
@@ -1402,6 +1404,7 @@ function updateGroupWeeklyPlanData(idx, val) {
     if(isNaN(val) || val < 1 || val > 10) val = 1;
     parts[idx] = val;
     STATE.groups[gid].weeklyPlan = parts.join(';');
+    if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.mark('group', '그룹 TOD');
     
     if (typeof autoGeneratePlanAliases === 'function') {
         autoGeneratePlanAliases(STATE.groups[gid]);

@@ -165,16 +165,51 @@ function openDataTablePopup(options) {
             statusEl.innerText = filteredData.length.toLocaleString() + '건';
         }
 
-        // 셀 수정 (prompt 활용)
-        window.editCell = function(idx, header) {
+        // 팝업 내부 인앱 모달 헬퍼 (네이티브 prompt/confirm/alert 대체)
+        function openPopupModal(mode, title, message, defaultVal) {
+            return new Promise(function(resolve) {
+                const backdrop = document.createElement('div');
+                backdrop.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,0.72);display:flex;align-items:center;justify-content:center;';
+                const isPrompt = mode === 'prompt';
+                const isDanger = mode === 'confirm-danger';
+                const okBg = isDanger ? '#dc2626' : '#0284c7';
+                const box = document.createElement('div');
+                box.style.cssText = 'width:360px;max-width:92vw;background:#0f172a;border:1px solid ' + (isDanger ? 'rgba(239,68,68,0.5)' : 'rgba(56,189,248,0.4)') + ';border-radius:10px;padding:16px 18px;color:#f1f5f9;font-family:sans-serif;box-shadow:0 18px 40px rgba(0,0,0,0.6);';
+                box.innerHTML = '<div style="font-size:13px;font-weight:800;color:' + (isDanger ? '#f87171' : '#38bdf8') + ';margin-bottom:6px;">' + title + '</div>'
+                    + '<div style="font-size:12px;color:#cbd5e1;white-space:pre-line;line-height:1.45;">' + message + '</div>'
+                    + (isPrompt ? '<input type="text" id="pop-modal-inp" style="width:100%;box-sizing:border-box;padding:7px 10px;margin-top:10px;background:#1e293b;border:1px solid #475569;border-radius:5px;color:#fff;font-size:12.5px;outline:none;">' : '')
+                    + '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">'
+                    + '<button type="button" id="pop-modal-cancel" style="padding:5px 12px;border-radius:5px;border:1px solid #475569;background:#1e293b;color:#cbd5e1;font-size:12px;cursor:pointer;">취소</button>'
+                    + '<button type="button" id="pop-modal-ok" style="padding:5px 14px;border-radius:5px;border:none;background:' + okBg + ';color:#fff;font-size:12px;font-weight:700;cursor:pointer;">확인</button>'
+                    + '</div>';
+                backdrop.appendChild(box);
+                document.body.appendChild(backdrop);
+                const inp = box.querySelector('#pop-modal-inp');
+                if (inp) inp.value = defaultVal == null ? '' : String(defaultVal);
+                const close = function(val) { if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop); resolve(val); };
+                box.querySelector('#pop-modal-ok').onclick = function() { close(isPrompt ? inp.value : true); };
+                box.querySelector('#pop-modal-cancel').onclick = function() { close(isPrompt ? null : false); };
+                if (inp) {
+                    inp.onkeydown = function(ev) {
+                        if (ev.key === 'Enter') { ev.preventDefault(); close(inp.value); }
+                        if (ev.key === 'Escape') { ev.preventDefault(); close(null); }
+                    };
+                    setTimeout(function() { inp.focus(); inp.select(); }, 20);
+                }
+            });
+        }
+        function showPopupToast(msg) {
+            const t = document.createElement('div');
+            t.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:99999;background:rgba(15,23,42,0.95);border:1px solid rgba(16,185,129,0.55);border-left:4px solid #10b981;color:#f1f5f9;padding:8px 14px;border-radius:6px;font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,0.45);';
+            t.textContent = msg;
+            document.body.appendChild(t);
+            setTimeout(function() { if (t.parentNode) t.parentNode.removeChild(t); }, 2600);
+        }
+        window.editCell = async function(idx, header) {
             const obj = filteredData[idx];
             const currentVal = obj[header] || "";
-            const newVal = prompt('수정 [' + header + ']:', currentVal);
-            if (newVal !== null) {
-                obj[header] = newVal;
-                updateVirtualScroll();
-                syncToMain(true);
-            }
+            const newVal = await openPopupModal('prompt', '✏️ 셀 수정', '[' + header + '] 값을 입력하세요.', currentVal);
+            if (newVal !== null) { obj[header] = newVal; updateVirtualScroll(); syncToMain(true); }
         };
 
         window.addRow = function() {
@@ -186,15 +221,15 @@ function openDataTablePopup(options) {
             viewport.scrollTop = 0;
             updateVirtualScroll();
             syncToMain(true);
-            alert("새 행이 추가되었습니다.");
+            showPopupToast("새 행이 추가되었습니다.");
         };
 
-        window.deleteRowPrompt = function() {
-            const rowNo = prompt("삭제할 No 입력:");
+        window.deleteRowPrompt = async function() {
+            const rowNo = await openPopupModal('prompt', '🗑️ 행 삭제', '삭제할 행 번호(No)를 입력하세요.', '');
             if (rowNo === null) return;
             const idx = parseInt(rowNo) - 1;
             if (isNaN(idx) || idx < 0 || idx >= filteredData.length) return;
-            if (!confirm(rowNo + "번 행을 삭제하시겠습니까?")) return;
+            const ok = await openPopupModal('confirm-danger', '⚠️ 행 삭제 확인', rowNo + '번 행을 삭제하시겠습니까?', ''); if (!ok) return;
             
             const targetUid = filteredData[idx]._uid;
             allData = allData.filter(r => r._uid !== targetUid);

@@ -173,6 +173,93 @@
         });
     }
 
+    function openConfirmModal(message, options = {}) {
+        if (typeof document === 'undefined') return Promise.resolve(false);
+        ensureStyles();
+        const title = options.title || (options.danger ? '⚠️ 작업 확인' : '확인');
+        const okText = options.okText || '확인';
+        const cancelText = options.cancelText || '취소';
+        const okBg = options.danger ? '#dc2626' : '#0284c7';
+        const borderCol = options.danger ? 'rgba(239, 68, 68, 0.5)' : 'rgba(56, 189, 248, 0.4)';
+        const titleCol = options.danger ? '#f87171' : '#38bdf8';
+
+        return new Promise((resolve) => {
+            const backdrop = document.createElement('div');
+            backdrop.className = 'sigma-modal-backdrop';
+            backdrop.innerHTML = `
+                <div class="sigma-modal-box" style="border-color:${borderCol};">
+                    <div style="font-size:13.5px; font-weight:800; color:${titleCol}; margin-bottom:8px;">${String(title).replace(/</g, '&lt;')}</div>
+                    <div style="font-size:12.5px; color:#cbd5e1; white-space:pre-line; line-height:1.5;">${String(message || '').replace(/</g, '&lt;')}</div>
+                    <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px;">
+                        <button type="button" id="sigma-modal-confirm-cancel" style="padding:6px 14px; border-radius:5px; border:1px solid #475569; background:#1e293b; color:#cbd5e1; font-size:12px; cursor:pointer;">${String(cancelText).replace(/</g, '&lt;')}</button>
+                        <button type="button" id="sigma-modal-confirm-ok" style="padding:6px 16px; border-radius:5px; border:none; background:${okBg}; color:#fff; font-size:12px; font-weight:700; cursor:pointer;">${String(okText).replace(/</g, '&lt;')}</button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(backdrop);
+
+            const okBtn = backdrop.querySelector('#sigma-modal-confirm-ok');
+            const cancelBtn = backdrop.querySelector('#sigma-modal-confirm-cancel');
+            const onKey = (ev) => {
+                if (ev.key === 'Escape') close(false);
+                if (ev.key === 'Enter') close(true);
+            };
+            const close = (val) => {
+                document.removeEventListener('keydown', onKey, true);
+                if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
+                resolve(val);
+            };
+            okBtn.onclick = () => close(true);
+            cancelBtn.onclick = () => close(false);
+            backdrop.addEventListener('click', (ev) => { if (ev.target === backdrop) close(false); });
+            document.addEventListener('keydown', onKey, true);
+            setTimeout(() => (options.danger ? cancelBtn : okBtn).focus(), 20);
+        });
+    }
+
+    function openPromptTextModal(message, defaultVal = '', options = {}) {
+        if (typeof document === 'undefined') return Promise.resolve(null);
+        ensureStyles();
+        const title = options.title || '입력';
+        const okText = options.okText || '확인';
+        const cancelText = options.cancelText || '취소';
+        const placeholder = options.placeholder || '';
+
+        return new Promise((resolve) => {
+            const backdrop = document.createElement('div');
+            backdrop.className = 'sigma-modal-backdrop';
+            backdrop.innerHTML = `
+                <div class="sigma-modal-box">
+                    <div style="font-size:13.5px; font-weight:800; color:#38bdf8; margin-bottom:6px;">${String(title).replace(/</g, '&lt;')}</div>
+                    <div style="font-size:12px; color:#cbd5e1; white-space:pre-line; line-height:1.45;">${String(message || '').replace(/</g, '&lt;')}</div>
+                    <input type="text" class="sigma-modal-input" id="sigma-modal-text-input" placeholder="${String(placeholder).replace(/"/g, '&quot;')}">
+                    <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+                        <button type="button" id="sigma-modal-text-cancel" style="padding:6px 14px; border-radius:5px; border:1px solid #475569; background:#1e293b; color:#cbd5e1; font-size:12px; cursor:pointer;">${String(cancelText).replace(/</g, '&lt;')}</button>
+                        <button type="button" id="sigma-modal-text-ok" style="padding:6px 16px; border-radius:5px; border:none; background:#0284c7; color:#fff; font-size:12px; font-weight:700; cursor:pointer;">${String(okText).replace(/</g, '&lt;')}</button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(backdrop);
+
+            const input = backdrop.querySelector('#sigma-modal-text-input');
+            input.value = defaultVal == null ? '' : String(defaultVal);
+            const okBtn = backdrop.querySelector('#sigma-modal-text-ok');
+            const cancelBtn = backdrop.querySelector('#sigma-modal-text-cancel');
+            const close = (val) => {
+                if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
+                resolve(val);
+            };
+            okBtn.onclick = () => close(input.value);
+            cancelBtn.onclick = () => close(null);
+            backdrop.addEventListener('click', (ev) => { if (ev.target === backdrop) close(null); });
+            input.onkeydown = (ev) => {
+                if (ev.key === 'Enter') { ev.preventDefault(); close(input.value); }
+                if (ev.key === 'Escape') { ev.preventDefault(); close(null); }
+            };
+            setTimeout(() => { input.focus(); input.select(); }, 20);
+        });
+    }
+
     function openPasswordModal(promptText) {
         if (typeof document === 'undefined') return Promise.resolve(null);
         ensureStyles();
@@ -259,6 +346,8 @@
     const api = {
         toast,
         dirty,
+        confirm: openConfirmModal,
+        promptText: openPromptTextModal,
         verifyAdminPassword,
         clearAdminSession
     };

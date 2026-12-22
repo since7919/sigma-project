@@ -506,15 +506,15 @@ async function deleteJunction(targetJid) {
     const jName = (j && j.name) ? j.name : jid;
 
     // 교차로 영구 삭제 (RDB Supabase, IndexedDB, Cache API 및 화면 동시 반영)
-    if (!confirm(`교차로 [${jName}] (${jid})을(를) 정말 삭제하시겠습니까?\n\n※ 확인 시 데이터베이스(Supabase) 및 화면에서 영구 삭제됩니다.`)) {
+    const okDel = window.SigmaUX
+        ? await window.SigmaUX.confirm(`교차로 [${jName}] (${jid})을(를) 정말 삭제하시겠습니까?\n\n※ 확인 시 데이터베이스(Supabase) 및 화면에서 영구 삭제됩니다.`, { title: "교차로 영구 삭제", okText: "영구 삭제", danger: true })
+        : confirm(`교차로 [${jName}] (${jid})을(를) 정말 삭제하시겠습니까?\n\n※ 확인 시 데이터베이스(Supabase) 및 화면에서 영구 삭제됩니다.`);
+    if (!okDel) {
         return;
     }
 
-    const pwd = prompt("DB 영구 삭제 반영을 위해 관리자 비밀번호를 입력하세요.");
-    if (!pwd || !(typeof verifyAdminAuth === "function" ? await verifyAdminAuth(pwd) : (btoa(pwd) === "MTIzNA==" || pwd === "1234"))) {
-        alert("비밀번호가 일치하지 않습니다. 교차로 삭제가 취소되었습니다.");
-        return;
-    }
+    const pwd = await window.SigmaUX.verifyAdminPassword("DB 영구 삭제 반영을 위해 관리자 비밀번호를 입력하세요.");
+    if (!pwd) return;
 
     if (typeof showLoading === 'function') showLoading(`교차로 [${jName}] DB 영구 삭제 중...`);
 
@@ -727,11 +727,8 @@ window.saveInfoToDB = async function() {
         return;
     }
     
-    const pwd = prompt("DB(수파베이스) 반영을 위해 관리자 비밀번호를 입력하세요.");
-    if (!pwd || !(typeof verifyAdminAuth === "function" ? await verifyAdminAuth(pwd) : btoa(pwd) === "MTIzNA==")) {
-        alert("비밀번호가 일치하지 않습니다. DB 저장이 취소되었습니다.");
-        return;
-    }
+    const pwd = await window.SigmaUX.verifyAdminPassword("DB(수파베이스) 반영을 위해 관리자 비밀번호를 입력하세요.");
+    if (!pwd) return;
 
     // First, apply local changes
     syncActiveJunctionData();
@@ -772,13 +769,22 @@ window.saveInfoToDB = async function() {
                 await invalidateSigmaCache('signal_maps');
                 await invalidateSigmaCache('tod_plans');
             }
+            if (window.SigmaUX && window.SigmaUX.dirty) {
+                window.SigmaUX.dirty.clear('junction');
+                window.SigmaUX.dirty.clear('phase');
+                window.SigmaUX.dirty.clear('opt');
+                window.SigmaUX.dirty.clear('khcm');
+            }
             if (typeof sendToDashboard === 'function') sendToDashboard();
-            alert('DB(수파베이스)에 성공적으로 저장되었습니다.');
+            if (window.SigmaUX) window.SigmaUX.toast('DB(수파베이스)에 성공적으로 저장되었습니다.', 'success');
+            else alert('DB(수파베이스)에 성공적으로 저장되었습니다.');
         } else {
-            alert('DB 저장 실패: ' + (result.error || '알 수 없는 오류'));
+            if (window.SigmaUX) window.SigmaUX.toast('DB 저장 실패: ' + (result.error || '알 수 없는 오류'), 'error');
+            else alert('DB 저장 실패: ' + (result.error || '알 수 없는 오류'));
         }
     } catch (e) {
-        alert('DB 저장 오류: ' + e.message);
+        if (window.SigmaUX) window.SigmaUX.toast('DB 저장 오류: ' + e.message, 'error');
+        else alert('DB 저장 오류: ' + e.message);
     }
 };
 

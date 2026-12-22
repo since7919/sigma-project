@@ -414,15 +414,13 @@ async function executeDBUpdate() {
     const chkYearbook = document.getElementById('chk-db-yearbook').checked;
     
     if (!chkJunctions && !chkGroups && !chkStats && !chkYearbook) {
-        alert("업데이트할 항목을 선택해주세요.");
+        if (window.SigmaUX) window.SigmaUX.toast("업데이트할 항목을 선택해주세요.", "warning");
+        else alert("업데이트할 항목을 선택해주세요.");
         return;
     }
-    
-    const pwd = prompt("DB 반영을 위해 관리자 비밀번호를 입력하세요.");
-    if (!pwd || !(typeof verifyAdminAuth === "function" ? await verifyAdminAuth(pwd) : btoa(pwd) === "MTIzNA==")) {
-        alert("비밀번호가 일치하지 않습니다.");
-        return;
-    }
+
+    const pwd = await window.SigmaUX.verifyAdminPassword("DB 일괄 반영을 위해 관리자 비밀번호를 입력하세요.");
+    if (!pwd) return;
 
     const progContainer = document.getElementById('db-update-progress-container');
     const progBar = document.getElementById('db-update-progress-bar');
@@ -723,20 +721,19 @@ function exportSingleJunctionCSV(jid) {
 async function updateActiveJunctionToDB() {
     const jid = STATE.activeJid;
     if (!jid || !STATE.junctions[jid]) {
-        alert("선택된 교차로가 없습니다.");
+        if (window.SigmaUX) window.SigmaUX.toast("선택된 교차로가 없습니다.", "warning");
         return;
     }
     const jName = STATE.junctions[jid].name || "Node";
-    if (!confirm(`교차로 [${jName}]의 수정한 설정값을 데이터베이스(Supabase)에 반영하시겠습니까?`)) {
+    const okConfirm = window.SigmaUX
+        ? await window.SigmaUX.confirm(`교차로 [${jName}]의 수정한 설정값을 데이터베이스(Supabase)에 반영하시겠습니까?`, { title: "교차로 DB 저장", okText: "저장" })
+        : confirm(`교차로 [${jName}]의 수정한 설정값을 데이터베이스(Supabase)에 반영하시겠습니까?`);
+    if (!okConfirm) {
         return;
     }
 
-    const pwd = prompt("DB 반영을 위해 관리자 비밀번호를 입력하세요.");
-    // 1234 obfuscated to prevent plain text exposure
-    if (!pwd || !(typeof verifyAdminAuth === "function" ? await verifyAdminAuth(pwd) : btoa(pwd) === "MTIzNA==")) {
-        alert("비밀번호가 일치하지 않습니다. DB 반영이 취소되었습니다.");
-        return;
-    }
+    const pwd = await window.SigmaUX.verifyAdminPassword("DB 반영을 위해 관리자 비밀번호를 입력하세요.");
+    if (!pwd) return;
 
     showLoading(`교차로 [${jName}] DB 저장 중...`);
     try {
@@ -803,12 +800,16 @@ async function updateActiveJunctionToDB() {
         hideLoading();
         if (window.SigmaUX && window.SigmaUX.dirty) {
             window.SigmaUX.dirty.clear('junction');
+            window.SigmaUX.dirty.clear('phase');
+            window.SigmaUX.dirty.clear('opt');
             window.SigmaUX.dirty.clear('khcm');
         }
         if (Array.isArray(resData.warnings) && resData.warnings.length > 0) {
-            alert(`교차로 [${jName}]의 기본·현시 설정이 DB에 반영되었습니다.\n\n[주의]\n${resData.warnings.join('\n')}`);
+            if (window.SigmaUX) window.SigmaUX.toast(`교차로 [${jName}] 기본·현시 설정 반영 (주의: ${resData.warnings[0]})`, 'warning', 5200);
+            else alert(`교차로 [${jName}]의 기본·현시 설정이 DB에 반영되었습니다.\n\n[주의]\n${resData.warnings.join('\n')}`);
         } else {
-            alert(`교차로 [${jName}]의 설정이 DB에 반영되었습니다.`);
+            if (window.SigmaUX) window.SigmaUX.toast(`교차로 [${jName}]의 설정이 DB에 반영되었습니다.`, 'success');
+            else alert(`교차로 [${jName}]의 설정이 DB에 반영되었습니다.`);
         }
         refreshDBStats();
     } catch (e) {
@@ -882,29 +883,8 @@ async function syncSigmaDB(type) {
         return;
     }
 
-    let password = null;
-    if (window.SigmaUX && typeof window.SigmaUX.verifyAdminPassword === 'function') {
-        password = await window.SigmaUX.verifyAdminPassword('백엔드 데이터베이스를 직접 수정합니다.\n승인된 관리자만 접근 가능합니다.');
-        if (!password) return;
-    } else {
-        password = prompt("백엔드 데이터베이스를 직접 수정합니다.\n승인된 관리자만 접근 가능합니다. 비밀번호를 입력하세요:");
-        if (!password) return;
-        try {
-            const vResp = await fetch('/api/sim/verify-password', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ password })
-            });
-            const vData = await vResp.json();
-            if (!vResp.ok || !vData.valid) {
-                alert("비밀번호가 일치하지 않습니다: " + (vData.error || '인증 실패'));
-                return;
-            }
-        } catch (verr) {
-            alert("비밀번호 검증 중 오류가 발생했습니다: " + verr.message);
-            return;
-        }
-    }
+    const password = await window.SigmaUX.verifyAdminPassword('백엔드 데이터베이스를 직접 수정합니다.\n승인된 관리자만 접근 가능합니다.');
+    if (!password) return;
 
     // links 타입인 경우 특수 처리 (GeoJSON 업로드)
     if (type === 'links') {
@@ -1114,19 +1094,19 @@ async function fetchJunctionDetail(jid) {
 async function updateGroupToDB() {
     const gid = typeof currentEditingGroup !== 'undefined' ? currentEditingGroup : null;
     if (!gid || !STATE.groups[gid]) {
-        alert("선택된 그룹이 없습니다.");
+        if (window.SigmaUX) window.SigmaUX.toast("선택된 그룹이 없습니다.", "warning");
         return;
     }
     const gName = STATE.groups[gid].name || `그룹 ${gid}`;
-    if (!confirm(`그룹 [${gName}] 및 소속 교차로들의 TOD 설정을 데이터베이스(Supabase)에 반영하시겠습니까?`)) {
+    const okConfirm = window.SigmaUX
+        ? await window.SigmaUX.confirm(`그룹 [${gName}] 및 소속 교차로들의 TOD 설정을 데이터베이스(Supabase)에 반영하시겠습니까?`, { title: "그룹 TOD DB 저장", okText: "저장" })
+        : confirm(`그룹 [${gName}] 및 소속 교차로들의 TOD 설정을 데이터베이스(Supabase)에 반영하시겠습니까?`);
+    if (!okConfirm) {
         return;
     }
 
-    const pwd = prompt("DB 반영을 위해 관리자 비밀번호를 입력하세요.");
-    if (!pwd || !(typeof verifyAdminAuth === "function" ? await verifyAdminAuth(pwd) : btoa(pwd) === "MTIzNA==")) {
-        alert("비밀번호가 일치하지 않습니다. DB 반영이 취소되었습니다.");
-        return;
-    }
+    const pwd = await window.SigmaUX.verifyAdminPassword("DB 반영을 위해 관리자 비밀번호를 입력하세요.");
+    if (!pwd) return;
 
     showLoading(`그룹 [${gName}] DB 저장 중...`);
     try {
@@ -1181,11 +1161,17 @@ todCsvLines: payload.todCsvLines
         }
 
         hideLoading();
-        alert(`그룹 [${gName}] 및 소속 교차로 ${members.length}개의 설정이 DB에 반영되었습니다.`);
+        if (window.SigmaUX && window.SigmaUX.dirty) {
+            window.SigmaUX.dirty.clear('group');
+            window.SigmaUX.dirty.clear('tsd');
+        }
+        if (window.SigmaUX) window.SigmaUX.toast(`그룹 [${gName}] 및 소속 교차로 ${members.length}개의 설정이 DB에 반영되었습니다.`, 'success');
+        else alert(`그룹 [${gName}] 및 소속 교차로 ${members.length}개의 설정이 DB에 반영되었습니다.`);
         if (typeof refreshDBStats === 'function') refreshDBStats();
     } catch (e) {
         hideLoading();
-        alert("DB 저장 실패: " + e.message);
+        if (window.SigmaUX) window.SigmaUX.toast("DB 저장 실패: " + e.message, 'error');
+        else alert("DB 저장 실패: " + e.message);
     }
 }
 

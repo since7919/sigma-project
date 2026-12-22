@@ -569,23 +569,21 @@ function reloadCivilUI() {
 /**
  * 민원 레코드 수정
  */
-function editCivilRecord(uid) {
+async function editCivilRecord(uid) {
     const record = STATE.civilData.find(r => r._uid === uid);
     if (!record) return;
 
-    // 주요 필드 수정 (기본 prompt 활용, 필요시 모달로 확장 가능)
     const h = STATE.civilHeaders;
-    const dateIdx = h.indexOf('날짜');
     const typeIdx = h.findIndex(x => x.includes('유형') || x === '구분');
     const memoIdx = h.findIndex(x => x.includes('비고'));
 
-    const newDate = prompt("📅 날짜 수정 (YYYY-MM-DD):", record['날짜'] || "");
+    const newDate = await window.SigmaUX.promptText("날짜 수정 (YYYY-MM-DD)", record['날짜'] || "", { title: "📅 민원 날짜 수정", placeholder: "YYYY-MM-DD" });
     if (newDate === null) return;
-    
-    const newType = prompt("📂 구분 수정:", record[h[typeIdx]] || "");
+
+    const newType = await window.SigmaUX.promptText("구분 수정", record[h[typeIdx]] || "", { title: "📂 민원 구분 수정" });
     if (newType === null) return;
 
-    const newMemo = prompt("📝 비고(내용) 수정:", record[h[memoIdx]] || "");
+    const newMemo = await window.SigmaUX.promptText("비고(내용) 수정", record[h[memoIdx]] || "", { title: "📝 비고(내용) 수정" });
     if (newMemo === null) return;
 
     // 데이터 반영
@@ -595,20 +593,21 @@ function editCivilRecord(uid) {
 
     // 상태 동기화 및 렌더링
     updateCivilData(STATE.civilData);
-    alert("내역이 성공적으로 수정되었습니다.");
+    window.SigmaUX.toast("민원 내역이 수정되었습니다.", "success");
 }
 
 /**
  * 민원 레코드 삭제
  */
-function deleteCivilRecord(uid) {
-    if (!confirm("정말 이 내역을 삭제하시겠습니까?")) return;
-    
+async function deleteCivilRecord(uid) {
+    const ok = await window.SigmaUX.confirm("정말 이 민원 내역을 삭제하시겠습니까?", { title: "민원 내역 삭제", okText: "삭제", danger: true });
+    if (!ok) return;
+
     const index = STATE.civilData.findIndex(r => r._uid === uid);
     if (index !== -1) {
         STATE.civilData.splice(index, 1);
         updateCivilData(STATE.civilData);
-        alert("내역이 삭제되었습니다.");
+        window.SigmaUX.toast("내역이 삭제되었습니다.", "success");
     }
 }
 
@@ -647,15 +646,16 @@ function addCivilRecord(jid) {
 /**
  * 특정 필드 직접 수정
  */
-function editSpecificCivilField(uid, fieldName) {
+async function editSpecificCivilField(uid, fieldName) {
     const record = STATE.civilData.find(r => r._uid === uid);
     if (!record) return;
 
     const currentVal = record[fieldName] || "";
-    const newVal = prompt(`✏️ [${fieldName}] 입력/수정:`, currentVal);
+    const newVal = await window.SigmaUX.promptText(`[${fieldName}] 값을 입력하세요.`, currentVal, { title: `✏️ ${fieldName} 수정` });
     if (newVal !== null) {
         record[fieldName] = newVal;
         updateCivilData(STATE.civilData);
+        window.SigmaUX.toast(`[${fieldName}] 항목이 수정되었습니다.`, "success");
     }
 }
 
