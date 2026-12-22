@@ -214,6 +214,46 @@ function testSigmaUxDirtyGuard() {
     console.log('[PASS] SigmaUX modals, toast, dirty beforeunload guard & zero native prompt()');
 }
 
+function testPhasePedSumAndDualSync() {
+    const sm = {
+        pedGreenA: [10, 0, 0, 0, 0, 0, 0, 0],
+        pedFlashA: [12, 0, 0, 0, 0, 0, 0, 0],
+        pedGreenB: [0, 0, 0, 0, 0, 0, 0, 0],
+        pedFlashB: [0, 0, 0, 0, 0, 0, 0, 0],
+        pedA: [0, 0, 0, 0, 0, 0, 0, 0],
+        pedB: [0, 0, 0, 0, 0, 0, 0, 0]
+    };
+    const ctx = loadScripts(['SIGMA_SIM/js/phase.js'], {
+        document: {
+            getElementById: (id) => (id === 'chk-dual-ring' ? { checked: false } : null),
+            addEventListener: () => {}
+        },
+        STATE: {
+            activeJid: 'L01-TEST',
+            currentSignalMapIdx: 0,
+            junctions: { 'L01-TEST': { signalMaps: [sm] } }
+        },
+        refreshVisibleArrows: () => {}
+    });
+    ctx.renderRingTables = () => {};
+    ctx.updateMov('pedGreenA', 0, '15');
+    assert.strictEqual(sm.pedA[0], 27, 'pedA should auto-sum pedGreenA(15) + pedFlashA(12)');
+    assert.strictEqual(sm.pedGreenB[0], 15, 'Non-dual mode should mirror ring A to B');
+    console.log('[PASS] phase.js pedestrian sum & dual-ring sync');
+}
+
+function testTsdPopupAndBumpScript() {
+    const popupHtml = fs.readFileSync(path.join(ROOT, 'SIGMA_SIM/tsd_popup.html'), 'utf8');
+    const inlineScripts = [...popupHtml.matchAll(/<script(?![^>]*src=)[^>]*>([\s\S]*?)<\/script>/g)];
+    assert(inlineScripts.length >= 1, 'tsd_popup.html should contain inline script');
+    for (const m of inlineScripts) {
+        new Function(m[1]);
+    }
+    const dryOut = execFileSync(process.execPath, [path.join(ROOT, 'scripts/bump_version.js'), '--dry-run'], { encoding: 'utf8' });
+    assert(dryOut.includes('SIGMA_SIM') && dryOut.includes('DRY-RUN'), 'bump_version.js --dry-run failed');
+    console.log('[PASS] tsd_popup.html inline script syntax & bump_version.js --dry-run');
+}
+
 function testBackendMiddlewareAndRoutes() {
     const auth = require(path.join(ROOT, 'SIGMA_API/sigma-backend/middleware/auth.js'));
     assert.strictEqual(typeof auth.isValidAdminPassword, 'function');
@@ -233,11 +273,16 @@ function testBackendMiddlewareAndRoutes() {
         'SIGMA_API/sigma-backend/middleware/auth.js',
         'SIGMA_API/sigma-backend/middleware/audit_log.js',
         'SIGMA_API/sigma-backend/routes/ai.js',
-        'SIGMA_API/sigma-backend/routes/proxy.js'
+        'SIGMA_API/sigma-backend/routes/proxy.js',
+        'scripts/bump_version.js'
     ];
     for (const rel of backendFiles) {
         execFileSync(process.execPath, ['--check', path.join(ROOT, rel)]);
     }
+    const { createAiRouter } = require(path.join(ROOT, 'SIGMA_API/sigma-backend/routes/ai.js'));
+    const { createProxyRouter } = require(path.join(ROOT, 'SIGMA_API/sigma-backend/routes/proxy.js'));
+    assert.strictEqual(typeof createAiRouter, 'function');
+    assert.strictEqual(typeof createProxyRouter, 'function');
     console.log('[PASS] Backend auth middleware, audit log & modular router syntax checks');
 }
 
@@ -246,5 +291,7 @@ testKhcmExamplesAndProcessView();
 testTsdAnalyzerAndOptimizer();
 testCurvedLinksUndoAndPlatoonBfs();
 testSigmaUxDirtyGuard();
+testPhasePedSumAndDualSync();
+testTsdPopupAndBumpScript();
 testBackendMiddlewareAndRoutes();
 console.log('\nALL SIGMA REGRESSION TESTS PASSED.');

@@ -5,8 +5,17 @@
  * 모든 JS 파일에서 참조하므로 반드시 가장 먼저 로드해야 합니다.
  */
 
+/* ── 단일 버전 메타데이터 ── */
+const SIGMA_VERSION = '2.1.0';
+const SIGMA_TSD_VERSION = 'v3.2';
+if (typeof window !== 'undefined') {
+    window.SIGMA_VERSION = SIGMA_VERSION;
+    window.SIGMA_TSD_VERSION = SIGMA_TSD_VERSION;
+}
+
 /* ── 앱 설정 상수 ── */
 const CONFIG = {
+    VERSION: SIGMA_VERSION,
     MIN_ZOOM_FOR_ARROWS: 15,
     MIN_ZOOM_FOR_TEXT: 15,
     BASE_SPEED: 4,

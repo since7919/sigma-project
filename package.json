@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "test": "node tests/run_tests.js",
+    "bump": "node scripts/bump_version.js",
     "build": "cd SIGMA_API/sigma-frontend && npm install && npm run build",
     "postinstall": "cd SIGMA_API/sigma-frontend && npm install && npm run build"
   },

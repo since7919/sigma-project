@@ -1,9 +1,9 @@
 # SIGMA 시스템 마스터 아키텍처 및 상세 엔지니어링 명세서 (Master Blueprint)
 
-> **문서 버전:** 2.0.0 (3단계 심층 고도화 반영판)  
-> **최종 갱신일:** 2026-11-20  
+> **문서 버전:** 2.1.0 (Stage 0~6 전사 고도화 반영판)  
+> **최종 갱신일:** 2026-12-23  
 > **대상 시스템:** SIGMA 웹 교통신호 시뮬레이터 & 관제 플랫폼  
-> **용도:** 새로운 AI 대화 세션 및 유지보수 엔지니어가 시스템 전체 상태, 44개 프론트엔드 모듈, 데이터 스키마, 백엔드 API, 캐시 트랜잭션을 완전하게 파악하고 즉각 코드를 유지보수할 수 있도록 제작된 표준 기술 명세서입니다.
+> **용도:** 새로운 AI 대화 세션 및 유지보수 엔지니어가 시스템 전체 상태, 64개 프론트엔드 모듈, 데이터 스키마, 백엔드 API·미들웨어·라우터, 캐시 트랜잭션을 완전하게 파악하고 즉각 코드를 유지보수할 수 있도록 제작된 표준 기술 명세서입니다.
 
 ---
 
@@ -545,11 +545,17 @@ sequenceDiagram
 
 ---
 
-## 3.7 고도화 및 모듈화 업데이트 내역 (56개 프론트엔드 모듈 + 자동 회귀 테스트)
+## 3.7 고도화 및 모듈화 업데이트 내역 (v2.1.0 · 64개 프론트엔드 모듈 + 백엔드 라우터 분할 + 자동 CI)
 
 * **2026 KHCM 신호교차로 분석 모듈군**: [`khcm_presets.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/khcm_presets.js), [`khcm_v9_core.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/khcm_v9_core.js), [`khcm_engine.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/khcm_engine.js), [`khcm_process_view.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/khcm_process_view.js), [`khcm_analysis.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/khcm_analysis.js), [`khcm_ui_tables.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/khcm_ui_tables.js), [`khcm_ui_mount.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/khcm_ui_mount.js)
-* **시공도(TSD) 단일 진실 공급원 및 Undo**: [`tsd_analyzer.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/tsd_analyzer.js) ([`tsd.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/tsd.js) 및 [`tsd_popup.html`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/tsd_popup.html) 공용), 곡선 링크/차량군 BFS 주행([`rng_road_network.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/rng_road_network.js), [`map_platoon.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/map_platoon.js)) 및 `Ctrl+Z` 실행 취소 지원
-* **통합 UX · 미저장 가드 · 세션 인증**: [`sigma_ux.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/sigma_ux.js) (`showToast`, `SigmaUX.dirty` + `beforeunload`, `SigmaUX.verifyAdminPassword` 세션 모달/캐시)
-* **자동 회귀 테스트 (`npm test`)**: [`tests/run_tests.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/tests/run_tests.js) (전체 56개 JS 구문 검증, KHCM 편람 예제 1~3, TSD MaxBand, 곡선 링크/BFS, Dirty Guard 검증)
+* **Stage 3 대형 모듈 2차 분할 (전역 API 100% 유지)**:
+  - **시공도(TSD)**: [`tsd_analyzer.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/tsd_analyzer.js) + [`tsd.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/tsd.js) + [`tsd_events.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/tsd_events.js) + [`tsd_renderer.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/tsd_renderer.js)
+  - **연동망/곡선 편집**: [`rng_road_network.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/rng_road_network.js) + [`rng_geometry.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/rng_geometry.js) + [`rng_editor.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/rng_editor.js) + [`map_platoon.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/map_platoon.js)
+  - **연동망 도면 출력**: [`network_print.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/network_print.js) + [`network_print_render.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/network_print_render.js)
+  - **운영통계/최적화**: [`junction_optimizer.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/junction_optimizer.js) + [`opt_renderer.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/opt_renderer.js) + [`opt_sync.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/opt_sync.js)
+  - **AI 리포트**: [`ai_report.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/ai_report.js) + [`ai_report_builders.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/ai_report_builders.js)
+* **통합 UX · 미저장 가드 · 세션 인증 (Stage 2)**: [`sigma_ux.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_SIM/js/sigma_ux.js) (`toast`, `confirm`, `promptText`, `dirty` + `beforeunload`, `verifyAdminPassword` 세션 캐시) — 네이티브 `prompt()` **0건** 달성
+* **백엔드 보안 · 충돌 방지 · 감사 로그 · 모듈화 (Stage 4)**: [`middleware/auth.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_API/sigma-backend/middleware/auth.js), [`middleware/audit_log.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_API/sigma-backend/middleware/audit_log.js) (`GET /api/sim/audit-logs`), [`routes/ai.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_API/sigma-backend/routes/ai.js), [`routes/proxy.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/SIGMA_API/sigma-backend/routes/proxy.js), `/api/sim/update-junction` 낙관적 락(`409 Conflict`)
+* **CI · 자동 캐시 버스팅 · 회귀 테스트 (Stage 0/1/5)**: [`.github/workflows/ci.yml`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/.github/workflows/ci.yml), [`scripts/bump_version.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/scripts/bump_version.js) (`npm run bump`), [`tests/run_tests.js`](file:///c:/Users/since/OneDrive/바탕%20화면/SIGMA/tests/run_tests.js) (`npm test`)
 
 
