@@ -698,6 +698,7 @@ function syncColorName(val) {
 // refreshVisibleArrows → junction.js 정본 사용
 
 function refreshVisibleTooltips() {
+    if (typeof window.syncInfoDropdownUI === 'function') window.syncInfoDropdownUI();
     const zoom = map.getZoom();
     const bounds = map.getBounds();
 
@@ -1531,3 +1532,133 @@ window.updateGroupLineWeight = function(val) {
         }
     }
 };
+
+/* ── 경량 정보표시(라벨) 토글 칩 팝오버 (저사양 PC 최적화: blur/animation 없음) ── */
+(function initLightweightInfoDropdown() {
+    const STORAGE_KEY = 'sigma_info_fields_v1';
+    const FIELD_IDS = [
+        'chk-show-id', 'chk-show-name', 'chk-show-seq',
+        'chk-show-police', 'chk-show-office', 'chk-show-group',
+        'chk-show-cycle', 'chk-show-offset', 'chk-show-controller'
+    ];
+    const PRESETS = {
+        default: ['chk-show-name'],
+        coord: ['chk-show-name', 'chk-show-group', 'chk-show-cycle', 'chk-show-offset'],
+        admin: ['chk-show-id', 'chk-show-name', 'chk-show-police', 'chk-show-office'],
+        none: []
+    };
+    const PREVIEW_MAP = {
+        'chk-show-id': 'L29-1',
+        'chk-show-name': '교동네거리',
+        'chk-show-seq': '#1',
+        'chk-show-police': '중부서',
+        'chk-show-office': '중구',
+        'chk-show-group': 'G12',
+        'chk-show-cycle': 'C180',
+        'chk-show-offset': 'O15',
+        'chk-show-controller': '표준'
+    };
+
+    function ensureInfoChipStyles() {
+        if (typeof document === 'undefined' || document.getElementById('sigma-info-chip-styles')) return;
+        const st = document.createElement('style');
+        st.id = 'sigma-info-chip-styles';
+        st.textContent = `
+            .info-preset-btn { height:24px; padding:0 4px; font-size:11px; font-weight:700; color:#cbd5e1; background:#1e293b; border:1px solid #334155; border-radius:4px; cursor:pointer; }
+            .info-preset-btn:hover { background:#334155; color:#fff; }
+            .info-group-row { display:flex; align-items:center; gap:6px; }
+            .info-group-lbl { width:28px; flex-shrink:0; font-size:10.5px; font-weight:700; color:#94a3b8; }
+            .info-chip-grid { flex:1; display:grid; grid-template-columns:repeat(3,1fr); gap:4px; }
+            .info-chip { position:relative; display:flex; align-items:center; justify-content:center; height:24px; padding:0 4px; font-size:11px; color:#94a3b8; background:#1e293b; border:1px solid #334155; border-radius:4px; cursor:pointer; user-select:none; white-space:nowrap; }
+            .info-chip input { position:absolute; opacity:0; width:0; height:0; pointer-events:none; }
+            .info-chip.is-on { color:#fff; font-weight:700; background:#0284c7; border-color:#38bdf8; }
+        `;
+        document.head.appendChild(st);
+    }
+
+    function saveFields() {
+        try {
+            const active = FIELD_IDS.filter(id => document.getElementById(id)?.checked);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(active));
+        } catch (e) {}
+    }
+
+    window.syncInfoDropdownUI = function () {
+        if (typeof document === 'undefined') return;
+        ensureInfoChipStyles();
+        let activeCount = 0;
+        const previewParts = [];
+        for (let i = 0; i < FIELD_IDS.length; i++) {
+            const id = FIELD_IDS[i];
+            const chk = document.getElementById(id);
+            if (!chk) continue;
+            const label = chk.closest('.info-chip');
+            if (label) label.classList.toggle('is-on', !!chk.checked);
+            if (chk.checked) {
+                activeCount++;
+                previewParts.push(PREVIEW_MAP[id]);
+            }
+        }
+        const badge = document.getElementById('info-count-badge');
+        if (badge) {
+            badge.textContent = String(activeCount);
+            badge.style.background = activeCount > 0 ? '#0284c7' : '#475569';
+        }
+        const preview = document.getElementById('info-label-preview');
+        if (preview) {
+            preview.textContent = previewParts.length > 0 ? ('예) ' + previewParts.join(' · ')) : '표시 항목 없음';
+        }
+    };
+
+    window.toggleInfoDropdown = function (ev) {
+        if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+        ensureInfoChipStyles();
+        const el = document.getElementById('info-dropdown');
+        if (!el) return;
+        const nextShow = el.style.display === 'none' || !el.style.display;
+        el.style.display = nextShow ? 'flex' : 'none';
+        if (nextShow) window.syncInfoDropdownUI();
+    };
+
+    window.onInfoFieldToggle = function () {
+        window.syncInfoDropdownUI();
+        saveFields();
+        if (typeof refreshVisibleTooltips === 'function') refreshVisibleTooltips();
+    };
+
+    window.applyInfoPreset = function (presetKey) {
+        const target = PRESETS[presetKey] || [];
+        const targetSet = new Set(target);
+        for (let i = 0; i < FIELD_IDS.length; i++) {
+            const chk = document.getElementById(FIELD_IDS[i]);
+            if (chk) chk.checked = targetSet.has(FIELD_IDS[i]);
+        }
+        window.syncInfoDropdownUI();
+        saveFields();
+        if (typeof refreshVisibleTooltips === 'function') refreshVisibleTooltips();
+    };
+
+    if (typeof document !== 'undefined') {
+        document.addEventListener('click', (ev) => {
+            const wrap = document.getElementById('info-dropdown-wrapper');
+            const dd = document.getElementById('info-dropdown');
+            if (dd && dd.style.display !== 'none' && wrap && !wrap.contains(ev.target)) {
+                dd.style.display = 'none';
+            }
+        });
+        document.addEventListener('DOMContentLoaded', () => {
+            ensureInfoChipStyles();
+            try {
+                const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+                if (Array.isArray(saved)) {
+                    const set = new Set(saved);
+                    FIELD_IDS.forEach(id => {
+                        const chk = document.getElementById(id);
+                        if (chk) chk.checked = set.has(id);
+                    });
+                }
+            } catch (e) {}
+            window.syncInfoDropdownUI();
+        });
+    }
+})();
