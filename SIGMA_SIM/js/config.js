@@ -17,7 +17,7 @@ if (typeof window !== 'undefined') {
 const CONFIG = {
     VERSION: SIGMA_VERSION,
     MIN_ZOOM_FOR_ARROWS: 15,
-    MIN_ZOOM_FOR_TEXT: 15,
+    MIN_ZOOM_FOR_TEXT: 14,
     BASE_SPEED: 4,
     DEFAULT_LATLNG: [37.570975, 126.977759],
     CYCLE_COLORS: {

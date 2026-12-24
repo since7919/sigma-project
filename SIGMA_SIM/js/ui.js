@@ -713,9 +713,9 @@ function refreshVisibleTooltips() {
     STATE.showGroup = document.getElementById('chk-show-group')?.checked || false;
     STATE.showController = document.getElementById('chk-show-controller')?.checked || false;
 
-    // [최적화] 가시 영역 내 교차로 개수 파악
+    // [최적화] 줌 레벨 14 미만(축소 상태)에서는 성능 보호를 위해 모든 교차로 라벨 숨김
     let visibleCount = 0;
-    const minZoom = STATE.showCycleColors ? 14 : (typeof CONFIG !== 'undefined' ? CONFIG.MIN_ZOOM_FOR_TEXT : 15);
+    const minZoom = (typeof CONFIG !== 'undefined' && CONFIG.MIN_ZOOM_FOR_TEXT) ? CONFIG.MIN_ZOOM_FOR_TEXT : 14;
     const isZoomValid = zoom >= minZoom;
     
     if (isZoomValid) {
@@ -764,7 +764,7 @@ function refreshVisibleTooltips() {
 
         const isVisible = isZoomValid && !forceHide && bounds.contains([j.lat, j.lng]);
 
-        if (!isVisible && j.id !== STATE.activeJid) {
+        if (!isVisible) {
             if (j.marker.getTooltip()) {
                 j.marker.unbindTooltip();
                 j.lastTooltipContent = null;
@@ -784,8 +784,8 @@ function refreshJunctionTooltip(jid) {
     if (window.map) {
         const zoom = map.getZoom();
         const bounds = map.getBounds();
-        const minZoom = STATE.showCycleColors ? 14 : CONFIG.MIN_ZOOM_FOR_TEXT;
-        if ((zoom < minZoom || !bounds.contains([j.lat, j.lng])) && jid !== STATE.activeJid) {
+        const minZoom = (typeof CONFIG !== 'undefined' && CONFIG.MIN_ZOOM_FOR_TEXT) ? CONFIG.MIN_ZOOM_FOR_TEXT : 14;
+        if (zoom < minZoom || !bounds.contains([j.lat, j.lng])) {
             if (j.marker.getTooltip()) {
                 j.marker.unbindTooltip();
                 j.lastTooltipContent = null;
@@ -832,7 +832,7 @@ function refreshJunctionTooltip(jid) {
 
     // [성능최적화] 이전 내용과 동일하고 툴팁이 이미 존재하면 업데이트 건너뜀
     const z = window.map ? window.map.getZoom() : 18;
-    const currentPermanent = (z >= 16 || jid === STATE.activeJid) && (STATE.showAllTooltips || jid === STATE.activeJid || STATE.showCycleColors || STATE.showName || STATE.showId || STATE.showSeq || STATE.showPolice || STATE.showOffice || STATE.showCycle || STATE.showOffset || STATE.showLatLng || STATE.showGroup || STATE.showController);
+    const currentPermanent = (z >= 14) && (STATE.showAllTooltips || STATE.showCycleColors || STATE.showName || STATE.showId || STATE.showSeq || STATE.showPolice || STATE.showOffice || STATE.showCycle || STATE.showOffset || STATE.showLatLng || STATE.showGroup || STATE.showController);
     const hasTooltip = !!j.marker.getTooltip();
     
     if (hasTooltip && j.lastTooltipContent === content && j.lastPermanentState === currentPermanent) {
