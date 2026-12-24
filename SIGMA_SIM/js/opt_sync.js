@@ -136,11 +136,11 @@ function saveOptToActiveJunction() {
 /**
  * 개별 교차로 일괄 설정 (단일 교차로 타겟)
  */
-function syncOptFromSignals() {
+async function syncOptFromSignals() {
     const jid = typeof STATE !== 'undefined' ? STATE.activeJid : null;
-    if (!jid || !STATE.junctions[jid]) { alert("교차로를 먼저 선택하세요."); return; }
+    if (!jid || !STATE.junctions[jid]) { window.SigmaUX.toast("교차로를 먼저 선택하세요.", 'warning', 4200); return; }
 
-    if (!confirm("현재 선택된 교차로의 모든 설정이 신호 데이터 기준으로 초기화됩니다. 계속하시겠습니까?")) return;
+    if (!(await window.SigmaUX.confirm("현재 선택된 교차로의 모든 설정이 신호 데이터 기준으로 초기화됩니다. 계속하시겠습니까?", { title: "신호 데이터 기준 초기화", okText: "초기화", danger: true }))) return;
 
     const j = STATE.junctions[jid];
     
@@ -164,18 +164,18 @@ function syncOptFromSignals() {
     const firstActive = OPT_DIRS.find(d => opt_state[d.id].active);
     selectOptDir(firstActive ? firstActive.id : 'N');
     
-    alert(`[${j.name}] 신호 및 TOD 데이터를 분석하여 상세 운영 속성을 초기화 및 동기화했습니다.`);
+    window.SigmaUX.toast(`[${j.name}] 신호 및 TOD 데이터를 분석하여 상세 운영 속성을 초기화 및 동기화했습니다.`, 'info');
 }
 
 /**
  * 전체 교차로 일괄 설정 (Bulk Operation)
  */
-function syncAllOptFromSignals() {
+async function syncAllOptFromSignals() {
     const junctions = Object.values(STATE.junctions);
-    if (junctions.length === 0) { alert("교차로 데이터가 없습니다."); return; }
+    if (junctions.length === 0) { window.SigmaUX.toast("교차로 데이터가 없습니다.", 'warning', 4200); return; }
 
     const msg = `전체 교차로(${junctions.length}개)의 운영 통계 데이터를 신호 기반으로 일괄 동기화하시겠습니까?\n\n* 기존에 작성된 상세 운영 데이터는 초기화됩니다.`;
-    if (!confirm(msg)) return;
+    if (!(await window.SigmaUX.confirm(msg, { title: "전체 교차로 일괄 동기화", okText: "동기화 진행" }))) return;
 
     // 성능을 위해 대규모 업데이트 시 루프 최적화
     junctions.forEach(j => {
@@ -202,7 +202,7 @@ function syncAllOptFromSignals() {
     if (typeof renderStats === 'function') renderStats();
     if (typeof updateDashboardStats === 'function') updateDashboardStats();
 
-    alert(`전체 ${junctions.length}개 교차로의 운영 통계 일괄 동기화가 완료되었습니다.`);
+    window.SigmaUX.toast(`전체 ${junctions.length}개 교차로의 운영 통계 일괄 동기화가 완료되었습니다.`, 'success');
 }
 
 /**

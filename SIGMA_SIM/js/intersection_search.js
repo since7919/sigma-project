@@ -626,12 +626,12 @@ async function searchAndMoveToLocation(location) {
             }
             if (searchBtn) searchBtn.innerHTML = "✅ 장소 이동 완료";
         } else {
-            alert(`'${location}' 장소를 찾을 수 없습니다.`);
+            window.SigmaUX.toast(`'${location}' 장소를 찾을 수 없습니다.`, 'error', 4200);
             if (searchBtn) searchBtn.innerHTML = "❌ 장소를 찾을 수 없습니다.";
         }
     } catch (error) {
         console.error("Nominatim API 호출 중 오류 발생:", error);
-        alert("장소 검색 API 호출 중 오류가 발생했습니다.");
+        window.SigmaUX.toast("장소 검색 API 호출 중 오류가 발생했습니다.", 'error', 4200);
         if (searchBtn) searchBtn.innerHTML = "❌ 검색 오류 발생";
     }
 }

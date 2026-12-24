@@ -203,15 +203,19 @@ function testSigmaUxDirtyGuard() {
     ctx.SigmaUX.dirty.clear('tsd');
     assert.strictEqual(ctx.SigmaUX.dirty.isDirty(), false);
 
-    // Ensure zero native prompt() calls remain in active JS modules
+    // Ensure zero native alert() / confirm() / prompt() calls remain in active JS modules
     const jsDir = path.join(ROOT, 'SIGMA_SIM/js');
-    const promptHits = [];
+    const dialogHits = [];
     for (const file of fs.readdirSync(jsDir).filter(f => f.endsWith('.js'))) {
-        const src = fs.readFileSync(path.join(jsDir, file), 'utf8');
-        if (/\bprompt\s*\(/.test(src)) promptHits.push(file);
+        const lines = fs.readFileSync(path.join(jsDir, file), 'utf8').split(/\r?\n/);
+        lines.forEach((line, idx) => {
+            if (/^\s*\/\//.test(line) || /^\s*\*/.test(line)) return;
+            const m = line.match(/(?<!\.)\b(alert|confirm|prompt)\s*\(/);
+            if (m) dialogHits.push(`${file}:${idx + 1}[${m[1]}]`);
+        });
     }
-    assert.strictEqual(promptHits.length, 0, `Unexpected native prompt() calls in: ${promptHits.join(', ')}`);
-    console.log('[PASS] SigmaUX modals, toast, dirty beforeunload guard & zero native prompt()');
+    assert.strictEqual(dialogHits.length, 0, `Unexpected native dialogs in: ${dialogHits.join(', ')}`);
+    console.log('[PASS] SigmaUX modals, toast, dirty beforeunload guard & zero native alert/confirm/prompt');
 }
 
 function testPhasePedSumAndDualSync() {

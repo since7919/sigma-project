@@ -372,7 +372,7 @@ async function renderNetworkPrintOverlay(opts) {
     const currentRegionCode = window.CURRENT_REGION_CODE || 'L01';
     const allJunctions = Object.values((typeof STATE !== 'undefined' && STATE.junctions) || {});
     if (allJunctions.length === 0) {
-        alert("교차로 데이터가 없습니다. 먼저 교차로 데이터를 불러와 주십시오.");
+        window.SigmaUX.toast("교차로 데이터가 없습니다. 먼저 교차로 데이터를 불러와 주십시오.", 'warning', 4200);
         return;
     }
 
@@ -384,7 +384,7 @@ async function renderNetworkPrintOverlay(opts) {
     });
 
     if (regionJunctions.length === 0) {
-        alert("선택된 지역의 유효한 교차로 데이터가 없습니다.");
+        window.SigmaUX.toast("선택된 지역의 유효한 교차로 데이터가 없습니다.", 'warning', 4200);
         return;
     }
 
@@ -409,7 +409,7 @@ async function renderNetworkPrintOverlay(opts) {
     }
 
     if (filteredNodes.length === 0) {
-        alert(`[${opts.targetDistrict}] 구역에 포함된 교차로가 없습니다.`);
+        window.SigmaUX.toast(`[${opts.targetDistrict}] 구역에 포함된 교차로가 없습니다.`, 'warning', 4200);
         return;
     }
 

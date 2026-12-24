@@ -256,7 +256,7 @@
                 statusEl.innerHTML = '<span style="color:#f59e0b;">⚠️ 로컬 저장 완료 (서버 동기화 지연)</span>';
             }
             if (showFeedback) {
-                alert('DB 저장 중 오류가 발생했으나 브라우저 로컬 저장소에 안전하게 보존되었습니다.');
+                window.SigmaUX.toast('DB 저장 중 오류가 발생했으나 브라우저 로컬 저장소에 안전하게 보존되었습니다.', 'error', 4200);
             }
         } finally {
             JunctionNotes.state.isSaving = false;
@@ -636,7 +636,7 @@
 
         const handleAddEvent = () => {
             if (!textInput || !textInput.value.trim()) {
-                alert('메모 내용을 입력하세요.');
+                window.SigmaUX.toast('메모 내용을 입력하세요.', 'info');
                 if (textInput) textInput.focus();
                 return;
             }
@@ -672,10 +672,10 @@
 
         // 8) 항목 삭제 클릭
         document.querySelectorAll('.btn-del-event').forEach(btn => {
-            btn.addEventListener('click', (e) => {
+            btn.addEventListener('click', async (e) => {
                 const evId = e.currentTarget.getAttribute('data-id');
                 if (!evId) return;
-                if (!confirm('해당 날짜별 메모 항목을 삭제하시겠습니까?')) return;
+                if (!(await window.SigmaUX.confirm('해당 날짜별 메모 항목을 삭제하시겠습니까?', { title: '메모 삭제', okText: '삭제', danger: true }))) return;
 
                 j.calendarEvents = (j.calendarEvents || []).filter(ev => ev.id !== evId);
                 saveJunctionNotesToDB(false);

@@ -163,7 +163,7 @@ async function fetchAndCopyUTICSignalMap() {
     
     const intName = j.name;
     if (!intName) {
-        alert("교차로 명칭이 없습니다. 명칭을 먼저 입력해주세요.");
+        window.SigmaUX.toast("교차로 명칭이 없습니다. 명칭을 먼저 입력해주세요.", 'warning', 4200);
         return;
     }
 
@@ -213,7 +213,7 @@ async function fetchAndCopyUTICSignalMap() {
         }
 
         if (items.length === 0) {
-            alert(`UTIC에서 '${intName}' 교차로에 대한 검색 결과가 0건입니다. (이름이 다르거나 데이터가 없을 수 있습니다.)`);
+            window.SigmaUX.toast(`UTIC에서 '${intName}' 교차로에 대한 검색 결과가 0건입니다. (이름이 다르거나 데이터가 없을 수 있습니다.)`, 'info');
             return;
         }
 
@@ -287,7 +287,7 @@ async function fetchAndCopyUTICSignalMap() {
         const planKeys = Object.keys(plansData).map(Number).sort((a, b) => a - b);
         const validPlanKeys = planKeys.filter(k => isPlanValid(plansData[k]));
         if (validPlanKeys.length === 0) {
-            alert("조회된 UTIC 시그널맵 데이터 중 유효한 스텝 정보가 없습니다.");
+            window.SigmaUX.toast("조회된 UTIC 시그널맵 데이터 중 유효한 스텝 정보가 없습니다.", 'warning', 4200);
             return;
         }
 
@@ -311,16 +311,16 @@ async function fetchAndCopyUTICSignalMap() {
         }
 
         if (appliedPlans.length > 0) {
-            alert(`UTIC 시그널맵 데이터를 성공적으로 가져와 각 맵번호(${appliedPlans.join(', ')}번)에 저장하고 적용했습니다.`);
+            window.SigmaUX.toast(`UTIC 시그널맵 데이터를 성공적으로 가져와 각 맵번호(${appliedPlans.join(', ')}번)에 저장하고 적용했습니다.`, 'success');
         } else {
-            alert("UTIC 데이터는 가져왔으나 매칭되는 맵번호(1~6)가 없습니다. (수신된 맵번호: " + planKeys.join(', ') + ")");
+            window.SigmaUX.toast("UTIC 데이터는 가져왔으나 매칭되는 맵번호(1~6)가 없습니다. (수신된 맵번호: " + planKeys.join(', ') + ")", 'warning', 4200);
         }
 
         renderSignalMapTab();
         if (typeof renderRingTables === 'function') renderRingTables();
     } catch (e) {
         console.error(e);
-        alert("UTIC 데이터를 가져오는데 실패했습니다: " + e.message);
+        window.SigmaUX.toast("UTIC 데이터를 가져오는데 실패했습니다: " + e.message, 'error', 4200);
     } finally {
         if (loader) loader.style.display = 'none';
     }
@@ -343,7 +343,7 @@ async function loadSignalMapFromExcel(input) {
 
         const jid = STATE.activeJid;
         if (!jid) {
-            alert("먼저 교차로를 선택해주세요.");
+            window.SigmaUX.toast("먼저 교차로를 선택해주세요.", 'warning', 4200);
             return;
         }
         const j = STATE.junctions[jid];
@@ -371,7 +371,7 @@ async function loadSignalMapFromExcel(input) {
             const cleanExcel = excelName.replace(/\s/g, '');
             const cleanJ = j.name.replace(/\s/g, '');
             if (cleanExcel !== cleanJ) {
-                const proceed = confirm(`현재 선택된 교차로("${j.name}")와 엑셀 파일의 교차로명("${excelName}")이 다릅니다.\n계속 진행하시겠습니까?`);
+                const proceed = await window.SigmaUX.confirm(`현재 선택된 교차로("${j.name}")와 엑셀 파일의 교차로명("${excelName}")이 다릅니다.\n계속 진행하시겠습니까?`, { title: "교차로명 불일치", okText: "계속 진행", danger: true });
                 if (!proceed) {
                     input.value = "";
                     return;
@@ -467,13 +467,13 @@ async function loadSignalMapFromExcel(input) {
             loadedCount++;
         }
 
-        alert(`엑셀 파일에서 ${loadedCount}개의 시차맵 데이터를 성공적으로 가져와 저장했습니다.`);
+        window.SigmaUX.toast(`엑셀 파일에서 ${loadedCount}개의 시차맵 데이터를 성공적으로 가져와 저장했습니다.`, 'success');
         renderSignalMapTab();
         if (typeof renderRingTables === 'function') renderRingTables();
 
     } catch (e) {
         console.error(e);
-        alert("엑셀 분석 중 오류가 발생했습니다: " + e.message);
+        window.SigmaUX.toast("엑셀 분석 중 오류가 발생했습니다: " + e.message, 'error', 4200);
     } finally {
         input.value = "";
     }

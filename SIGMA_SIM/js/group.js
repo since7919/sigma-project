@@ -585,20 +585,20 @@ function changeGroupDayType(idx) { setEditGroupDay(idx); }
 /* ══════════════════════════════════════════
  *  그룹 TOD 복사
  * ══════════════════════════════════════════ */
-function copyGroupTODDay() {
+async function copyGroupTODDay() {
     if (!currentEditingGroup || !STATE.groups[currentEditingGroup]) return;
     const fromIdx = parseInt(document.getElementById('copy-from-day').value);
     const toIdx = STATE.currentGroupDayTypeIdx;
 
-    if (fromIdx === toIdx) { alert("출발지와 목적지가 같습니다."); return; }
-    if (!confirm(`${DAY_LABELS[fromIdx]} TOD 데이터를 ${DAY_LABELS[toIdx]}로 복사하시겠습니까?`)) return;
+    if (fromIdx === toIdx) { window.SigmaUX.toast("출발지와 목적지가 같습니다.", 'warning', 4200); return; }
+    if (!(await window.SigmaUX.confirm(`${DAY_LABELS[fromIdx]} TOD 데이터를 ${DAY_LABELS[toIdx]}로 복사하시겠습니까?`, { title: "TOD 일계획 복사", okText: "복사" }))) return;
 
     const fromData = STATE.groups[currentEditingGroup].schedules[fromIdx];
     STATE.groups[currentEditingGroup].schedules[toIdx] = JSON.parse(JSON.stringify(fromData));
 
     renderGroupTODTable();
     renderGroupCycleChart();
-    alert("복사 완료되었습니다.");
+    window.SigmaUX.toast("복사 완료되었습니다.", 'success');
 }
 
 /* ══════════════════════════════════════════
@@ -1006,13 +1006,13 @@ function updateGroupName(val) {
     updateGroupDayUI();
 }
 
-function applyGroupToMembers() {
+async function applyGroupToMembers() {
     try {
         if (!currentEditingGroup || !STATE.groups[currentEditingGroup]) {
-            alert("편집할 그룹이 선택되지 않았습니다.");
+            window.SigmaUX.toast("편집할 그룹이 선택되지 않았습니다.", 'info');
             return;
         }
-        if (!confirm(`그룹 ${currentEditingGroup}의 모든 10일 설정을 소속된 모든 교차로에 일괄 적용하시겠습니까?`)) return;
+        if (!(await window.SigmaUX.confirm(`그룹 ${currentEditingGroup}의 모든 10일 설정을 소속된 모든 교차로에 일괄 적용하시겠습니까?`, { title: "그룹 일괄 적용", okText: "적용" }))) return;
 
         const groupSchedules = STATE.groups[currentEditingGroup].schedules;
         let count = 0;
@@ -1042,10 +1042,10 @@ function applyGroupToMembers() {
         if (STATE.activeJid && STATE.junctions && STATE.junctions[STATE.activeJid] && String(STATE.junctions[STATE.activeJid].group) === String(currentEditingGroup)) {
             renderRingTables();
         }
-        alert(`${count}개 교차로에 그룹 TOD 설정 적용 완료되었습니다.`);
+        window.SigmaUX.toast(`${count}개 교차로에 그룹 TOD 설정 적용 완료되었습니다.`, 'success');
     } catch (e) {
         console.error("Apply Error:", e);
-        alert("적용 중 오류가 발생했습니다: " + e.message);
+        window.SigmaUX.toast("적용 중 오류가 발생했습니다: " + e.message, 'error', 4200);
     }
 }
 
@@ -1066,7 +1066,7 @@ function applyGroupToMembers() {
 
 
 /** 기존 레거시 그룹 CSV 처리 로직 분리 */
-function handleLegacyGroupCSV(lines, isAutoLoad) {
+async function handleLegacyGroupCSV(lines, isAutoLoad) {
     const newGroups = {};
     let count = 0;
     for (let i = 1; i < lines.length; i++) {
@@ -1122,7 +1122,7 @@ function handleLegacyGroupCSV(lines, isAutoLoad) {
         count++;
     }
 
-    if (isAutoLoad || confirm(`총 ${count}개의 그룹 정보를 불러왔습니다. 적용하시겠습니까?`)) {
+    if (isAutoLoad || await window.SigmaUX.confirm(`총 ${count}개의 그룹 정보를 불러왔습니다. 적용하시겠습니까?`, { title: "그룹 정보 적용", okText: "적용" })) {
         Object.assign(STATE.groups, newGroups);
         if (currentEditingGroup) loadGroupInfo();
         renderGroupList();
@@ -1259,7 +1259,7 @@ function renderGroupTsdSets(gid) {
 
 /** [신규] 현재 구성을 특정 TSD 세트에 캡처하여 저장 */
 function captureCurrentTsdToSet(setIdx) {
-    if (!currentEditingGroup) { alert("그룹을 먼저 선택하세요."); return; }
+    if (!currentEditingGroup) { window.SigmaUX.toast("그룹을 먼저 선택하세요.", 'warning', 4200); return; }
     const gid = currentEditingGroup;
     const group = STATE.groups[gid];
 
@@ -1269,7 +1269,7 @@ function captureCurrentTsdToSet(setIdx) {
     valid.sort((a, b) => (a.extra.diagramOrder || 0) - (b.extra.diagramOrder || 0));
 
     if (valid.length < 2) {
-        alert("시공도에 포함된 교차로가 2개 이상이어야 저장할 수 있습니다.");
+        window.SigmaUX.toast("시공도에 포함된 교차로가 2개 이상이어야 저장할 수 있습니다.", 'info');
         return;
     }
 
@@ -1289,7 +1289,7 @@ function captureCurrentTsdToSet(setIdx) {
     };
 
     renderGroupTsdSets(gid);
-    alert(`현재 구성이 SET ${setIdx + 1}에 저장되었습니다.`);
+    window.SigmaUX.toast(`현재 구성이 SET ${setIdx + 1}에 저장되었습니다.`, 'success');
 }
 
 /** [신규] TSD 설정 세트 활성화 여부 업데이트 */
@@ -1495,7 +1495,7 @@ function initGroupDayDragAndDrop() {
             th.style.backgroundColor = '';
         });
         
-        th.addEventListener('drop', (e) => {
+        th.addEventListener('drop', async (e) => {
             e.preventDefault();
             th.style.backgroundColor = '';
             
@@ -1506,7 +1506,7 @@ function initGroupDayDragAndDrop() {
             const targetDay = d;
             
             if (sourceDay !== targetDay && !isNaN(sourceDay) && currentEditingGroup) {
-                if (confirm('일계획 ' + (sourceDay + 1) + '의 스케줄을 일계획 ' + (targetDay + 1) + '로 복사하시겠습니까?')) {
+                if (await window.SigmaUX.confirm('일계획 ' + (sourceDay + 1) + '의 스케줄을 일계획 ' + (targetDay + 1) + '로 복사하시겠습니까?', { title: '일계획 복사', okText: '복사' })) {
                     const group = STATE.groups[currentEditingGroup];
                     if (group && group.schedules) {
                         group.schedules[targetDay] = JSON.parse(JSON.stringify(group.schedules[sourceDay]));
@@ -1531,9 +1531,9 @@ function initGroupDayDragAndDrop() {
             clearBtn.title = '일계획 초기화';
             clearBtn.onmouseover = () => clearBtn.style.opacity = '1';
             clearBtn.onmouseout = () => clearBtn.style.opacity = '0.7';
-            clearBtn.onclick = (e) => {
+            clearBtn.onclick = async (e) => {
                 e.stopPropagation();
-                if (confirm('일계획 ' + (d + 1) + '의 스케줄을 모두 초기화(비우기) 하시겠습니까?')) {
+                if (await window.SigmaUX.confirm('일계획 ' + (d + 1) + '의 스케줄을 모두 초기화(비우기) 하시겠습니까?', { title: '일계획 초기화', okText: '초기화', danger: true })) {
                     if (currentEditingGroup && STATE.groups[currentEditingGroup]) {
                         const group = STATE.groups[currentEditingGroup];
                         const emptyDay = Array.from({ length: 16 }, (_, i) => ({ h: -1, m: 0, cycle: 100, idx: (i % 16) + 1 }));

@@ -300,7 +300,7 @@ function selectJunction(jid, isMulti = false, suppressPopupArg = false) {
                 <div style="display:flex; flex-direction:column; gap:5px; margin-top:10px;">
                   <button class="btn-detail" onclick="STATE.activeJid='${jid}'; openDetailOverlay('${jid}'); map.closePopup();">상세보기</button>
                   <button class="btn-detail" style="background:#e67e22; margin-top:3px;" onclick="STATE.activeJid='${jid}'; openStatsOverlay('${jid}'); map.closePopup();">통계/분석</button>
-                  <button class="btn-detail" style="background:#27ae60; margin-top:3px;" onclick="STATE.activeJid='${jid}'; if(typeof openDbReportOverlay === 'function') openDbReportOverlay('${jid}'); else alert('준비중입니다.'); map.closePopup();">DB보기</button>
+                  <button class="btn-detail" style="background:#27ae60; margin-top:3px;" onclick="STATE.activeJid='${jid}'; if(typeof openDbReportOverlay === 'function') openDbReportOverlay('${jid}'); else window.SigmaUX.toast('준비중입니다.', 'warning'); map.closePopup();">DB보기</button>
                 </div>
               </div>
             `;
@@ -484,7 +484,7 @@ function toggleSelectJunction(jid) {
  * ══════════════════════════════════════════ */
 function toggleAddMode() {
     if (STATE.appMode === CONFIG.APP_MODE.MAP_EDIT) {
-        alert("신호등 편집을 먼저 종료하세요.");
+        window.SigmaUX.toast("신호등 편집을 먼저 종료하세요.", 'warning', 4200);
         return;
     }
     
@@ -498,7 +498,7 @@ function toggleAddMode() {
 async function deleteJunction(targetJid) {
     const jid = targetJid || STATE.activeJid;
     if (!jid || !STATE.junctions[jid]) {
-        alert("삭제할 교차로를 먼저 지도나 좌측 목록에서 선택해 주십시오.");
+        window.SigmaUX.toast("삭제할 교차로를 먼저 지도나 좌측 목록에서 선택해 주십시오.", 'warning', 4200);
         return;
     }
 
@@ -506,9 +506,7 @@ async function deleteJunction(targetJid) {
     const jName = (j && j.name) ? j.name : jid;
 
     // 교차로 영구 삭제 (RDB Supabase, IndexedDB, Cache API 및 화면 동시 반영)
-    const okDel = window.SigmaUX
-        ? await window.SigmaUX.confirm(`교차로 [${jName}] (${jid})을(를) 정말 삭제하시겠습니까?\n\n※ 확인 시 데이터베이스(Supabase) 및 화면에서 영구 삭제됩니다.`, { title: "교차로 영구 삭제", okText: "영구 삭제", danger: true })
-        : confirm(`교차로 [${jName}] (${jid})을(를) 정말 삭제하시겠습니까?\n\n※ 확인 시 데이터베이스(Supabase) 및 화면에서 영구 삭제됩니다.`);
+    const okDel = await window.SigmaUX.confirm(`교차로 [${jName}] (${jid})을(를) 정말 삭제하시겠습니까?\n\n※ 확인 시 데이터베이스(Supabase) 및 화면에서 영구 삭제됩니다.`, { title: "교차로 영구 삭제", okText: "영구 삭제", danger: true });
     if (!okDel) {
         return;
     }
@@ -582,10 +580,10 @@ async function deleteJunction(targetJid) {
         if (typeof refreshDBStats === 'function') refreshDBStats();
 
         if (typeof hideLoading === 'function') hideLoading();
-        alert(`교차로 [${jName}]이(가) 데이터베이스와 화면에서 성공적으로 삭제되었습니다.`);
+        window.SigmaUX.toast(`교차로 [${jName}]이(가) 데이터베이스와 화면에서 성공적으로 삭제되었습니다.`, 'success');
     } catch (err) {
         if (typeof hideLoading === 'function') hideLoading();
-        alert(`교차로 DB 삭제 실패: ${err.message}`);
+        window.SigmaUX.toast(`교차로 DB 삭제 실패: ${err.message}`, 'error', 4200);
     }
 }
 
@@ -723,7 +721,7 @@ function syncActiveJunctionData() {
 
 window.saveInfoToDB = async function() {
     if (!STATE.activeJid) {
-        alert("선택된 교차로가 없습니다.\n\n💡 교차로 추가 / 삭제 저장 안내:\n• [교차로 추가]: '➕ 추가' 후 지도 클릭으로 생성된 교차로를 선택하고 '✅ DB 저장'을 누르면 Supabase에 영구 등록됩니다.\n• [교차로 삭제]: 지도나 목록에서 교차로를 선택한 후 '🗑️ 삭제' 버튼을 누르면 관리자 인증을 통해 DB에서 즉시 영구 삭제됩니다.");
+        window.SigmaUX.toast("선택된 교차로가 없습니다.\n\n💡 교차로 추가 / 삭제 저장 안내:\n• [교차로 추가]: '➕ 추가' 후 지도 클릭으로 생성된 교차로를 선택하고 '✅ DB 저장'을 누르면 Supabase에 영구 등록됩니다.\n• [교차로 삭제]: 지도나 목록에서 교차로를 선택한 후 '🗑️ 삭제' 버튼을 누르면 관리자 인증을 통해 DB에서 즉시 영구 삭제됩니다.", 'warning', 4200);
         return;
     }
     
@@ -737,12 +735,12 @@ window.saveInfoToDB = async function() {
     
     // Convert to CSV lines
     if (typeof exportSingleJunctionCSV !== 'function') {
-        alert("exportSingleJunctionCSV 함수를 찾을 수 없습니다.");
+        window.SigmaUX.toast("exportSingleJunctionCSV 함수를 찾을 수 없습니다.", 'error', 4200);
         return;
     }
     const payload = exportSingleJunctionCSV(STATE.activeJid);
     if (!payload) {
-        alert("교차로 데이터 추출에 실패했습니다.");
+        window.SigmaUX.toast("교차로 데이터 추출에 실패했습니다.", 'error', 4200);
         return;
     }
     payload.password = pwd;
@@ -758,12 +756,10 @@ window.saveInfoToDB = async function() {
         });
         if (response.status === 409) {
             const conflictData = await response.json().catch(() => ({}));
-            const forceOk = window.SigmaUX
-                ? await window.SigmaUX.confirm(
-                    `교차로 [${STATE.activeJid}]가 다른 사용자 또는 탭에서 먼저 수정되었습니다.\n(서버 최신 시각: ${conflictData.currentUpdatedAt || '알 수 없음'})\n\n현재 화면 내용으로 강제 덮어쓰시겠습니까?`,
-                    { title: '⚠️ 동시 편집 충돌 감지', okText: '강제 덮어쓰기', cancelText: '저장 취소', danger: true }
-                )
-                : confirm('다른 사용자 또는 탭에서 먼저 수정되었습니다. 강제 덮어쓰시겠습니까?');
+            const forceOk = await window.SigmaUX.confirm(
+                `교차로 [${STATE.activeJid}]가 다른 사용자 또는 탭에서 먼저 수정되었습니다.\n(서버 최신 시각: ${conflictData.currentUpdatedAt || '알 수 없음'})\n\n현재 화면 내용으로 강제 덮어쓰시겠습니까?`,
+                { title: '⚠️ 동시 편집 충돌 감지', okText: '강제 덮어쓰기', cancelText: '저장 취소', danger: true }
+            );
             if (!forceOk) return;
             payload.forceOverwrite = true;
             response = await fetch('/api/sim/update-junction', {
@@ -796,15 +792,12 @@ window.saveInfoToDB = async function() {
                 window.SigmaUX.dirty.clear('khcm');
             }
             if (typeof sendToDashboard === 'function') sendToDashboard();
-            if (window.SigmaUX) window.SigmaUX.toast('DB(수파베이스)에 성공적으로 저장되었습니다.', 'success');
-            else alert('DB(수파베이스)에 성공적으로 저장되었습니다.');
+            window.SigmaUX.toast('DB(수파베이스)에 성공적으로 저장되었습니다.', 'success');
         } else {
-            if (window.SigmaUX) window.SigmaUX.toast('DB 저장 실패: ' + (result.error || '알 수 없는 오류'), 'error');
-            else alert('DB 저장 실패: ' + (result.error || '알 수 없는 오류'));
+            window.SigmaUX.toast('DB 저장 실패: ' + (result.error || '알 수 없는 오류'), 'error');
         }
     } catch (e) {
-        if (window.SigmaUX) window.SigmaUX.toast('DB 저장 오류: ' + e.message, 'error');
-        else alert('DB 저장 오류: ' + e.message);
+        window.SigmaUX.toast('DB 저장 오류: ' + e.message, 'error');
     }
 };
 
@@ -832,23 +825,23 @@ function selectJunctionAndZoom(jid, noSwitchTab) {
 /* ══════════════════════════════════════════
  *  그룹 TOD 적용
  * ══════════════════════════════════════════ */
-function applyGroupTOD() {
+async function applyGroupTOD() {
     if (!STATE.activeJid) return;
     const gid = parseInt(document.getElementById('inp-group-assign').value);
 
     if (gid === 0) {
-        if (!confirm("현재 교차로를 그룹에서 해제하시겠습니까?")) return;
+        if (!(await window.SigmaUX.confirm("현재 교차로를 그룹에서 해제하시겠습니까?", { title: "그룹 해제", okText: "해제", danger: true }))) return;
         STATE.junctions[STATE.activeJid].group = 0;
         document.getElementById('inp-group-id').value = 0;
-        alert("그룹 해제되었습니다.");
+        window.SigmaUX.toast("그룹 해제되었습니다.", 'success');
         return;
     }
 
     if (!gid || !STATE.groups[gid]) {
-        alert("존재하지 않는 그룹입니다.\nGroup TOD 탭에서 그룹을 먼저 생성한 후 그룹번호를 지정하세요.");
+        window.SigmaUX.toast("존재하지 않는 그룹입니다.\nGroup TOD 탭에서 그룹을 먼저 생성한 후 그룹번호를 지정하세요.", 'warning', 4200);
         return;
     }
-    if (!confirm(`${gid}번 그룹(${STATE.groups[gid].name || ''})의 모든 요일 TOD 시간표를 현재 교차로에 적용하고 그룹을 지정하시겠습니까?`)) return;
+    if (!(await window.SigmaUX.confirm(`${gid}번 그룹(${STATE.groups[gid].name || ''})의 모든 요일 TOD 시간표를 현재 교차로에 적용하고 그룹을 지정하시겠습니까?`, { title: "그룹 TOD 적용", okText: "적용" }))) return;
 
     const j = STATE.junctions[STATE.activeJid];
     j.group = gid;
@@ -856,7 +849,7 @@ function applyGroupTOD() {
     j.schedules = JSON.parse(JSON.stringify(STATE.groups[gid].schedules));
     renderRingTables();
     if (typeof sendToDashboard === 'function') sendToDashboard();
-    alert(`그룹 ${gid}번으로 지정 및 5일 TOD 일괄 적용되었습니다.`);
+    window.SigmaUX.toast(`그룹 ${gid}번으로 지정 및 5일 TOD 일괄 적용되었습니다.`, 'success');
 }
 
 /**
@@ -866,13 +859,13 @@ function applyGroupTOD() {
 async function autoMatchNearestAPIIntersection() {
     const jid = STATE.activeJid;
     if (!jid || !STATE.junctions[jid]) {
-        alert("교차로를 먼저 선택해 주세요.");
+        window.SigmaUX.toast("교차로를 먼저 선택해 주세요.", 'warning', 4200);
         return;
     }
 
     const j = STATE.junctions[jid];
     if (!j.lat || !j.lng) {
-        alert("교차로의 위도와 경도가 유효하지 않습니다.");
+        window.SigmaUX.toast("교차로의 위도와 경도가 유효하지 않습니다.", 'info');
         return;
     }
 
@@ -884,7 +877,7 @@ async function autoMatchNearestAPIIntersection() {
         
         if (result.success && result.int_no !== undefined) {
             if (result.distance <= 0.03) { // 30m 이내
-                if (confirm(`가장 가까운 유틱 교차로를 찾았습니다.\n\n교차로명: ${result.int_nm} (${result.origin_type})\n번호: ${result.int_no}\n거리: ${(result.distance * 1000).toFixed(1)} m\n\n이 교차로 번호로 매칭하시겠습니까?`)) {
+                if (await window.SigmaUX.confirm(`가장 가까운 유틱 교차로를 찾았습니다.\n\n교차로명: ${result.int_nm} (${result.origin_type})\n번호: ${result.int_no}\n거리: ${(result.distance * 1000).toFixed(1)} m\n\n이 교차로 번호로 매칭하시겠습니까?`, { title: "UTIC 교차로 매칭", okText: "매칭" })) {
                     
                     const el = document.getElementById('inp-api-int-no');
                     if (el) {
@@ -892,17 +885,17 @@ async function autoMatchNearestAPIIntersection() {
                         // 모델 데이터 동기화
                         j.apiIntNo = result.int_no;
                         syncActiveJunctionData();
-                        alert(`✅ 유틱 교차로 번호 [${result.int_no}]가 정상 매칭되었습니다.`);
+                        window.SigmaUX.toast(`✅ 유틱 교차로 번호 [${result.int_no}]가 정상 매칭되었습니다.`, 'success');
                     }
                 }
             } else {
-                alert("30m 이내에 유틱 교차로가 없습니다.");
+                window.SigmaUX.toast("30m 이내에 유틱 교차로가 없습니다.", 'warning', 4200);
             }
         } else {
-            alert("30m 이내에 유틱 교차로가 없습니다.");
+            window.SigmaUX.toast("30m 이내에 유틱 교차로가 없습니다.", 'warning', 4200);
         }
     } catch (e) {
         console.error("자동 매칭 중 오류 발생:", e);
-        alert("자동 매칭 요청 중 오류가 발생했습니다. 백엔드 서버 상태를 확인해 주세요.");
+        window.SigmaUX.toast("자동 매칭 요청 중 오류가 발생했습니다. 백엔드 서버 상태를 확인해 주세요.", 'error', 4200);
     }
 }

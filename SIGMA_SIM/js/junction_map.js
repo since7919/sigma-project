@@ -458,7 +458,7 @@ const ArrowEditManager = {
         if (!j || !j.arrowConfigs) return;
         if (!j.arrowConfigs[m]) j.arrowConfigs[m] = [];
         if (j.arrowConfigs[m].length >= 2) {
-            alert("해당 번호의 신호등은 최대 2개까지만 설치할 수 있습니다.");
+            window.SigmaUX.toast("해당 번호의 신호등은 최대 2개까지만 설치할 수 있습니다.", 'info');
             return;
         }
         const original = j.arrowConfigs[m][idx] || { dLat: 0.0001, dLng: 0.0001, rot: 0 };
@@ -480,7 +480,7 @@ const ArrowEditManager = {
         const j = STATE.junctions[this.activeJid];
         if (!j || !j.arrowConfigs) return;
         if (!j.arrowConfigs[m] || j.arrowConfigs[m].length <= 1) {
-            alert("마지막 하나 남은 화살표는 삭제할 수 없습니다.");
+            window.SigmaUX.toast("마지막 하나 남은 화살표는 삭제할 수 없습니다.", 'warning', 4200);
             return;
         }
         j.arrowConfigs[m].splice(idx, 1);
@@ -514,15 +514,15 @@ const ArrowEditManager = {
         this.render();
     },
 
-    reset() {
+    async reset() {
         if (!this.activeJid) return;
-        if (!confirm("현재 교차로의 모든 화살표 위치와 수량을 기본값(1개)으로 초기화하겠습니까?")) return;
+        if (!(await window.SigmaUX.confirm("현재 교차로의 모든 화살표 위치와 수량을 기본값(1개)으로 초기화하겠습니까?", { title: "화살표 초기화", okText: "초기화", danger: true }))) return;
         const j = STATE.junctions[this.activeJid];
         if (!j) return;
         j.arrowConfigs = {};
         j._isDirty = true;
         this.render();
-        alert("화살표 위치 및 수량이 초기화되었습니다.");
+        window.SigmaUX.toast("화살표 위치 및 수량이 초기화되었습니다.", 'success');
     }
 };
 
@@ -722,7 +722,7 @@ function duplicateArrow(jid, m, idx) {
     if (!j || !j.arrowConfigs) return;
     if (!j.arrowConfigs[m]) j.arrowConfigs[m] = [];
     if (j.arrowConfigs[m].length >= 2) {
-        alert("해당 번호의 신호등은 최대 2개까지만 설치할 수 있습니다.");
+        window.SigmaUX.toast("해당 번호의 신호등은 최대 2개까지만 설치할 수 있습니다.", 'info');
         return;
     }
     const original = j.arrowConfigs[m][idx] || { dLat: 0.0001, dLng: 0.0001, rot: 0 };
@@ -748,7 +748,7 @@ function deleteArrow(jid, m, idx) {
     const j = STATE.junctions[jid];
     if (!j || !j.arrowConfigs) return;
     if (!j.arrowConfigs[m] || j.arrowConfigs[m].length <= 1) {
-        alert("마지막 하나 남은 화살표는 삭제할 수 없습니다.");
+        window.SigmaUX.toast("마지막 하나 남은 화살표는 삭제할 수 없습니다.", 'warning', 4200);
         return;
     }
     j.arrowConfigs[m].splice(idx, 1);
@@ -865,20 +865,20 @@ function rotateAllArrows(jid, angleDeg) {
     createArrows(jid);
 }
 
-function resetArrowPositions() {
+async function resetArrowPositions() {
     if (!STATE.activeJid) return;
     if (window.ArrowEditManager && window.ArrowEditManager.isActive()) {
         window.ArrowEditManager.reset();
         return;
     }
-    if (!confirm("현재 교차로의 모든 화살표 위치와 수량을 초기 상태(1개)로 초기화하겠습니까?")) return;
+    if (!(await window.SigmaUX.confirm("현재 교차로의 모든 화살표 위치와 수량을 초기 상태(1개)로 초기화하겠습니까?", { title: "화살표 위치 초기화", okText: "초기화", danger: true }))) return;
     const j = STATE.junctions[STATE.activeJid];
     if (!j) return;
     j.arrowConfigs = {};
     j._isDirty = true;
     createArrows(STATE.activeJid);
     if (typeof updateSim === 'function') updateSim();
-    alert("화살표 위치 및 수량이 초기화되었습니다.");
+    window.SigmaUX.toast("화살표 위치 및 수량이 초기화되었습니다.", 'success');
 }
 
 

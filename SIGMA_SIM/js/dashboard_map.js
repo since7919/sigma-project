@@ -150,10 +150,10 @@ function processPolyData(data) {
         if (typeof STATE !== 'undefined') STATE.polyData = geoData;
         
         console.log("[Poly] Administrative boundary data processed and rendered.");
-        alert("행정경계 데이터가 지도에 반영되었습니다.");
+        window.SigmaUX.toast("행정경계 데이터가 지도에 반영되었습니다.", 'success');
     } catch(e) {
         console.error("[Poly] Error processing data:", e);
-        alert("행정경계 데이터 처리 중 오류가 발생했습니다.");
+        window.SigmaUX.toast("행정경계 데이터 처리 중 오류가 발생했습니다.", 'error', 4200);
     }
 }
 

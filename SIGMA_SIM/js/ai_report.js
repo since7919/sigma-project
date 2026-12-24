@@ -328,7 +328,7 @@ async function startAIGroupAnalysis() {
 
     const gid = document.getElementById('ai-group-single-select')?.value;
     if (!gid) {
-        alert("분석할 연동 그룹을 선택해주세요.");
+        window.SigmaUX.toast("분석할 연동 그룹을 선택해주세요.", 'warning', 4200);
         return;
     }
 
@@ -730,13 +730,13 @@ function openAIReportWindow(autoPrint = false) {
     const title = window.__lastAIReportTitle || 'SIGMA 교통운영 분석 리포트';
     const reportHtml = window.__lastAIReportHTML;
     if (!reportHtml) {
-        alert("출력할 리포트 데이터가 없습니다. 먼저 분석을 실행해주세요.");
+        window.SigmaUX.toast("출력할 리포트 데이터가 없습니다. 먼저 분석을 실행해주세요.", 'warning', 4200);
         return;
     }
 
     const reportWin = window.open('', '_blank', 'width=1320,height=960,scrollbars=yes,resizable=yes');
     if (!reportWin) {
-        alert("브라우저 팝업이 차단되었습니다. 상단 주소창에서 팝업을 허용해주세요.");
+        window.SigmaUX.toast("브라우저 팝업이 차단되었습니다. 상단 주소창에서 팝업을 허용해주세요.", 'error', 4200);
         return;
     }
 

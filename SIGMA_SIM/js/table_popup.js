@@ -4,12 +4,12 @@ function openDataTablePopup(options) {
     const { title = "SIGMA Data Viewer", headers = [], data = [], type = "default", onSync, existingIds = new Set() } = options;
     
     if (data.length === 0 && headers.length === 0) {
-        alert("표시할 데이터가 없습니다.");
+        window.SigmaUX.toast("표시할 데이터가 없습니다.", 'warning', 4200);
         return;
     }
 
     const win = window.open('', '_blank', 'width=1280,height=900,scrollbars=yes');
-    if (!win) { alert("팝업이 차단되었습니다."); return; }
+    if (!win) { window.SigmaUX.toast("팝업이 차단되었습니다.", 'error', 4200); return; }
 
     const headersStr = JSON.stringify(headers).replace(/`/g, "\\`").replace(/\${/g, "\\${");
     const dataStr = JSON.stringify(data).replace(/`/g, "\\`").replace(/\${/g, "\\${");
@@ -249,7 +249,7 @@ function openDataTablePopup(options) {
                     // 범용 DB 갱신 핸들러 호출
                     op.updateGlobalDBState(type, allData);
                 }
-                if (!silent) alert("수정사항이 반영되었습니다.");
+                if (!silent) showPopupToast("수정사항이 반영되었습니다.");
             }
         };
 

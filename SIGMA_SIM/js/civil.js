@@ -105,7 +105,7 @@ function processCivilCSV(csvString, isSilent = false) {
     if (!csvString) {
         if (!isSilent) {
             hideLoading();
-            alert("파일 내용이 없습니다.");
+            window.SigmaUX.toast("파일 내용이 없습니다.", 'warning', 4200);
         }
         return Promise.resolve();
     }
@@ -122,7 +122,7 @@ function processCivilCSV(csvString, isSilent = false) {
                 if (allRows.length < 2) {
                     if (!isSilent) {
                         hideLoading();
-                        alert("유효한 데이터 행이 없습니다.");
+                        window.SigmaUX.toast("유효한 데이터 행이 없습니다.", 'warning', 4200);
                     }
                     resolve();
                     return;
@@ -135,7 +135,7 @@ function processCivilCSV(csvString, isSilent = false) {
                 if (idIdx === -1) {
                     if (!isSilent) {
                         hideLoading();
-                        alert("필수 컬럼 'ID'를 찾을 수 없습니다.\n현재 헤더: " + headers.join(', '));
+                        window.SigmaUX.toast("필수 컬럼 'ID'를 찾을 수 없습니다.\n현재 헤더: " + headers.join(', '), 'error', 4200);
                     }
                     resolve();
                     return;
@@ -187,7 +187,7 @@ function processCivilCSV(csvString, isSilent = false) {
             } catch (err) {
                 if (!isSilent) {
                     hideLoading();
-                    alert("분석 작업 중 오류 발생: " + err.message);
+                    window.SigmaUX.toast("분석 작업 중 오류 발생: " + err.message, 'error', 4200);
                 }
                 console.error(err);
             } finally {
@@ -468,7 +468,7 @@ function renderCivilStats(jid) {
                 </select>
             </div>
             <div style="display:flex; gap:5px;">
-                <button class="btn-sm" onclick="${jid ? `addCivilRecord('${jid}')` : 'alert(\\\'교차로를 선택하세요.\\\')'}" style="height:24px; padding:0 10px; font-size:11px; background:rgba(34,197,94,0.1); border:1px solid #22c55e; color:#22c55e;">➕ 추가</button>
+                <button class="btn-sm" onclick="${jid ? `addCivilRecord('${jid}')` : "window.SigmaUX.toast('교차로를 선택하세요.', 'warning', 4200)"}" style="height:24px; padding:0 10px; font-size:11px; background:rgba(34,197,94,0.1); border:1px solid #22c55e; color:#22c55e;">➕ 추가</button>
                 <button class="btn-sm" onclick="clearCivilHighlight()" style="height:24px; padding:0 10px; font-size:11px; background:rgba(255,255,255,0.05);">강조 제거</button>
             </div>
         </div>
@@ -557,7 +557,7 @@ window.updateCivilData = function(newData) {
  */
 function reloadCivilUI() {
     if (!STATE.civilData || STATE.civilData.length === 0) {
-        alert("로드된 민원 데이터가 없습니다.");
+        window.SigmaUX.toast("로드된 민원 데이터가 없습니다.", 'warning', 4200);
         return;
     }
     // 인덱스 및 요약 재계산
@@ -664,7 +664,7 @@ async function editSpecificCivilField(uid, fieldName) {
  * ══════════════════════════════════════════ */
 function showCivilFullTable() {
     if (!STATE.civilData || STATE.civilData.length === 0) {
-        alert("먼저 민원 데이터(연보) 파일을 불러와 주세요.");
+        window.SigmaUX.toast("먼저 민원 데이터(연보) 파일을 불러와 주세요.", 'warning', 4200);
         return;
     }
 
@@ -691,7 +691,7 @@ function toggleCivilMapLayer() {
     }
 
     if (!STATE.civilData || STATE.civilData.length === 0) {
-        alert("민원 데이터(연보)를 먼저 로드해주세요.");
+        window.SigmaUX.toast("민원 데이터(연보)를 먼저 로드해주세요.", 'warning', 4200);
         STATE.showCivilMap = false;
         if (btn) btn.classList.remove('active');
         return;
@@ -753,7 +753,7 @@ function refreshCivilMarkers() {
         map.addLayer(STATE.civilClusterLayer);
     } else {
         STATE.showCivilMap = false;
-        alert("표시할 민원 교차로가 맵 상에 없습니다.");
+        window.SigmaUX.toast("표시할 민원 교차로가 맵 상에 없습니다.", 'warning', 4200);
     }
 }
 
@@ -810,7 +810,7 @@ window.highlightMatchingCivil = function (field, value) {
         showLoading(`'${value}' 항목 매칭 교차로 ${matchingJids.size}개 발견`);
         setTimeout(hideLoading, 1500);
     } else {
-        alert("해당 항목을 가진 교차로가 현재 맵 데이터에 존재하지 않습니다.");
+        window.SigmaUX.toast("해당 항목을 가진 교차로가 현재 맵 데이터에 존재하지 않습니다.", 'info');
     }
 };
 
@@ -822,7 +822,7 @@ window.goToJunction = function (jid) {
         selectJunctionAndZoom(jid, true);
         window.focus();
     } else {
-        alert("교차로를 찾을 수 없습니다. (ID: " + jid + ")");
+        window.SigmaUX.toast("교차로를 찾을 수 없습니다. (ID: " + jid + ")", 'error', 4200);
     }
 };
 

@@ -462,10 +462,10 @@ function openCopyModal(type) {
 
     document.getElementById('modal-btn-cancel').onclick = () => document.body.removeChild(overlay);
 
-    document.getElementById('modal-btn-confirm').onclick = () => {
+    document.getElementById('modal-btn-confirm').onclick = async () => {
         if (selectedIdx === null) return;
         
-        if (!confirm(`'${labels[selectedIdx]}'의 데이터를 '${labels[toIdx]}' 화면으로 복사하여 덮어쓰시겠습니까?`)) return;
+        if (!(await window.SigmaUX.confirm(`'${labels[selectedIdx]}'의 데이터를 '${labels[toIdx]}' 화면으로 복사하여 덮어쓰시겠습니까?`, { title: '데이터 복사', okText: '덮어쓰기', danger: true }))) return;
         
         document.body.removeChild(overlay);
         
@@ -502,7 +502,7 @@ function executeCopySignalMap(fromIdx, toIdx) {
 
     renderRingTables();
     refreshVisibleArrows();
-    alert(`복사가 완료되었습니다. '변경사항 적용'을 눌러 확정하세요.`);
+    window.SigmaUX.toast(`복사가 완료되었습니다. '변경사항 적용'을 눌러 확정하세요.`, 'success');
 }
 
 /* ══════════════════════════════════════════
@@ -567,7 +567,7 @@ function executeCopySignalMap(fromIdx, toIdx) {
     renderSummaryTable();
     refreshVisibleArrows();
 
-    alert("현재 교차로의 모든 변경사항이 엔진(STATE)에 적용되었습니다.\n전체 DB에 영구 반영하려면 'DB 업데이트' 또는 'DB 통합 저장'을 클릭하세요.");
+    window.SigmaUX.toast("현재 교차로의 모든 변경사항이 엔진(STATE)에 적용되었습니다.\n전체 DB에 영구 반영하려면 'DB 업데이트' 또는 'DB 통합 저장'을 클릭하세요.", 'success');
 }
 
 /* ══════════════════════════════════════════
@@ -578,7 +578,7 @@ function limitCheck(el) {
     let checked = scope.querySelectorAll('.inp-main-mov:checked');
     if (checked.length > 1) {
         el.checked = false;
-        alert("주현시는 1개의 현시만 선택할 수 있습니다.");
+        window.SigmaUX.toast("주현시는 1개의 현시만 선택할 수 있습니다.", 'info');
         checked = scope.querySelectorAll('.inp-main-mov:checked');
     }
 
@@ -753,13 +753,13 @@ function renderSummaryTable() {
 /**
  * [사용자 요청] 모든 TOD 슬롯의 주기를 스플릿 합계(A링 기준)로 자동 동기화
  */
-function autoFillCycleFromSplits() {
+async function autoFillCycleFromSplits() {
     const jid = STATE.activeJid;
     if (!jid) return;
     const j = STATE.junctions[jid];
     const dayIdx = STATE.currentJunctionDayTypeIdx;
     
-    if (!confirm("모든 슬롯의 주기를 현재 스플릿 합계로 변경하시겠습니까?")) return;
+    if (!(await window.SigmaUX.confirm("모든 슬롯의 주기를 현재 스플릿 합계로 변경하시겠습니까?", { title: "주기 일괄 동기화", okText: "변경" }))) return;
 
     for (let i = 0; i < 16; i++) {
         const p = j.dayPlans[dayIdx][i];
@@ -781,7 +781,7 @@ function autoFillCycleFromSplits() {
         document.getElementById('tod-inp-cycle').value = Math.round(curSumA);
     }
     
-    alert("모든 슬롯의 주기가 스플릿 합계와 동기화되었습니다.");
+    window.SigmaUX.toast("모든 슬롯의 주기가 스플릿 합계와 동기화되었습니다.", 'success');
 }
 
 /* ══════════════════════════════════════════
@@ -971,7 +971,7 @@ function executeCopyTODDay(fromIdx, toIdx) {
 
     renderRingTables();
     renderSummaryTable();
-    alert(`복사가 완료되었습니다. '변경사항 적용'을 눌러 확정하세요.`);
+    window.SigmaUX.toast(`복사가 완료되었습니다. '변경사항 적용'을 눌러 확정하세요.`, 'success');
 }
 
 
@@ -1497,9 +1497,9 @@ function updateWeeklyPlanData(idx, val) {
 /**
  * 템플릿 기반 현시 정보 적용
  */
-function applyPhaseTemplate(type) {
+async function applyPhaseTemplate(type) {
     if (!STATE.activeJid) {
-        alert("교차로를 먼저 선택하세요.");
+        window.SigmaUX.toast("교차로를 먼저 선택하세요.", 'warning', 4200);
         return;
     }
     const templateNames = {
@@ -1509,7 +1509,7 @@ function applyPhaseTemplate(type) {
     };
     const templateName = templateNames[type] || type;
 
-    if (!confirm(`${templateName} 템플릿을 적용하시겠습니까? 기존 현시 구성 데이터가 덮어씌워집니다.`)) return;
+    if (!(await window.SigmaUX.confirm(`${templateName} 템플릿을 적용하시겠습니까? 기존 현시 구성 데이터가 덮어씌워집니다.`, { title: "현시 템플릿 적용", okText: "적용", danger: true }))) return;
 
     const j = STATE.junctions[STATE.activeJid];
     const smIdx = STATE.currentSignalMapIdx || 0;
@@ -1583,7 +1583,7 @@ function applyPhaseTemplate(type) {
 
     renderRingTables();
     refreshVisibleArrows();
-    alert(`${DAY_LABELS[smIdx]}에 ${templateName} 템플릿 데이터가 설정되었습니다. '변경사항 적용' 버튼을 눌러 확정하세요.`);
+    window.SigmaUX.toast(`${DAY_LABELS[smIdx]}에 ${templateName} 템플릿 데이터가 설정되었습니다. '변경사항 적용' 버튼을 눌러 확정하세요.`, 'info');
 }
 
 

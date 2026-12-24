@@ -63,10 +63,10 @@ function toggleMapEdit() {
     if (STATE.appMode === CONFIG.APP_MODE.MAP_EDIT) {
         AppStateMachine.setMode(CONFIG.APP_MODE.SELECT);
         if (typeof applyInfo === 'function') applyInfo();
-        alert("신호화살표 편집이 완료되어 변경사항이 적용되었습니다.");
+        window.SigmaUX.toast("신호화살표 편집이 완료되어 변경사항이 적용되었습니다.", 'success');
     } else {
         if (!STATE.activeJid) {
-            alert("편집할 교차로를 먼저 지도나 목록에서 선택해주세요.");
+            window.SigmaUX.toast("편집할 교차로를 먼저 지도나 목록에서 선택해주세요.", 'warning', 4200);
             return;
         }
         if (STATE.simTimer) pauseSim();

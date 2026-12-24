@@ -569,7 +569,7 @@ function updateOptValue(dirId, col, type, delta) {
 function applyLanePreset(presetValue) {
     if (!presetValue) return;
     if (opt_selectedIds.length === 0) {
-        alert("먼저 왼쪽 다이어그램에서 적용할 방향(노드)을 선택해주세요.");
+        window.SigmaUX.toast("먼저 왼쪽 다이어그램에서 적용할 방향(노드)을 선택해주세요.", 'warning', 4200);
         document.getElementById('lane-preset-select').value = "";
         return;
     }

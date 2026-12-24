@@ -315,7 +315,7 @@ async function submitPasswordChange() {
     }
 
     // 성공 처리
-    alert("보안 계정 정보 및 다중인증 설정이 안전하게 암호화 저장되었습니다.\n새로운 계정 정보로 로그인해 주세요.");
+    window.SigmaUX.toast("보안 계정 정보 및 다중인증 설정이 안전하게 암호화 저장되었습니다.\n새로운 계정 정보로 로그인해 주세요.", 'success');
     closePasswordChangeModal();
 
     // 잠금 화면 필드 초기화 (평문 노출 차단)

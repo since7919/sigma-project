@@ -12,7 +12,7 @@ function openDbReportOverlay(jid, mapIdx = 0) {
             }
         }
     }
-    if (!j) return alert("교차로 데이터를 찾을 수 없습니다.");
+    if (!j) return window.SigmaUX.toast("교차로 데이터를 찾을 수 없습니다.", 'error', 4200);
     
     // 로컬 스토리지 캐시에서 최신 메모/캘린더 복원 연동 (다중 키 보정 검색)
     try {

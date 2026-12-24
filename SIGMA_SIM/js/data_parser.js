@@ -302,7 +302,7 @@ async function handleExcelSignalLoad(input, isSingle = false) {
     if (files.length === 0) return;
 
     if (isSingle && files.length > 1) {
-        alert("하나의 파일만 선택해 주세요.");
+        window.SigmaUX.toast("하나의 파일만 선택해 주세요.", 'warning', 4200);
         return;
     }
     
@@ -315,7 +315,7 @@ async function handleExcelSignalLoad(input, isSingle = false) {
     const optTod = chkTod ? chkTod.checked : true;
     
     if (!optMaster && !optMap && !optTod) {
-        alert("업데이트할 옵션을 하나 이상 선택해 주세요.");
+        window.SigmaUX.toast("업데이트할 옵션을 하나 이상 선택해 주세요.", 'warning', 4200);
         return;
     }
 
@@ -417,11 +417,11 @@ async function handleExcelSignalLoad(input, isSingle = false) {
                 let seqWarning = (!isNaN(activeSeq) && activeSeq !== expectedSeq);
 
                 if (nameWarning) {
-                    if (!confirm(`현재 선택된 교차로명(${activeName})과 업로드하신 엑셀 파일의 교차로명(${expectedName})이 일치하지 않습니다.\n교차로명이 다른데도 업데이트를 계속하시겠습니까?`)) {
+                    if (!(await window.SigmaUX.confirm(`현재 선택된 교차로명(${activeName})과 업로드하신 엑셀 파일의 교차로명(${expectedName})이 일치하지 않습니다.\n교차로명이 다른데도 업데이트를 계속하시겠습니까?`, { title: "교차로명 불일치", okText: "계속 업데이트", danger: true }))) {
                         throw new Error(`사용자 취소 (교차로명 불일치)`);
                     }
                 } else if (seqWarning) {
-                    if (!confirm(`현재 선택된 교차로(No. ${activeSeq})와 업로드하신 엑셀 파일의 교차로(No. ${expectedSeq})가 일치하지 않습니다.\n선택된 교차로(No. ${activeSeq})에 이 데이터를 업데이트하시겠습니까?`)) {
+                    if (!(await window.SigmaUX.confirm(`현재 선택된 교차로(No. ${activeSeq})와 업로드하신 엑셀 파일의 교차로(No. ${expectedSeq})가 일치하지 않습니다.\n선택된 교차로(No. ${activeSeq})에 이 데이터를 업데이트하시겠습니까?`, { title: "교차로 번호 불일치", okText: "계속 업데이트", danger: true }))) {
                         throw new Error(`사용자 취소 (교차로번호 불일치)`);
                     }
                 }
@@ -907,7 +907,7 @@ async function handleExcelSignalLoad(input, isSingle = false) {
     }
     updateProgress(100, "분석 완료!");
     setTimeout(() => {
-        alert(`분석 완료: 총 ${files.length}개 중 ${successCount}개 성공`);
+        window.SigmaUX.toast(`분석 완료: 총 ${files.length}개 중 ${successCount}개 성공`, 'success');
         if (typeof renderRingTables === 'function') renderRingTables();
         if (typeof renderSummaryTable === 'function') renderSummaryTable();
         if (typeof refreshDBStats === 'function') refreshDBStats();

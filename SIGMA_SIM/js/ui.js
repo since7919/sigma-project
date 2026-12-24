@@ -1213,7 +1213,7 @@ window.applyUticDataToJunction = applyUticDataToJunction;
  */
 window.importActiveJunctionUTIC = async function() {
     if (!STATE.activeJid) {
-        alert("선택된 교차로가 없습니다. 먼저 지도나 검색창에서 교차로를 선택해주세요.");
+        window.SigmaUX.toast("선택된 교차로가 없습니다. 먼저 지도나 검색창에서 교차로를 선택해주세요.", 'warning', 4200);
         return;
     }
     const j = STATE.junctions[STATE.activeJid];
@@ -1227,7 +1227,7 @@ window.importActiveJunctionUTIC = async function() {
         + `• 가져올 데이터: TOD 운영계획(1~10 일계획), 주간계획, 시그널맵(Ring A/B), 주현시\n`
         + `• 일반 사용자 모드: 현재 편집창에 즉시 불러오며, 확인 후 상단의 [☁️ 클라우드 저장]을 눌러 서버에 영구 반영할 수 있습니다.`;
 
-    if (!confirm(confirmMsg)) {
+    if (!(await window.SigmaUX.confirm(confirmMsg, { title: "UTIC 데이터 가져오기", okText: "가져오기" }))) {
         return;
     }
 
@@ -1276,9 +1276,9 @@ window.importActiveJunctionUTIC = async function() {
         }
 
         const srcTxt = resData.source === 'supabase_sigma_api' ? '시그마 클라우드 DB' : '경찰청 UTIC';
-        alert(`[${j.name} (${regionName})] ${srcTxt}에서 신호데이터(시그널맵 ${resData.signalMapsCount || 6}개 플랜, TOD 1~10 일계획, 주간계획${resData.mainPhase ? `, 주현시: ${resData.mainPhase}` : ''})를 성공적으로 불러왔습니다!\n\n편집 화면에서 검토 후 [☁️ 클라우드 저장]을 누르면 영구 보존됩니다.`);
+        window.SigmaUX.toast(`[${j.name} (${regionName})] ${srcTxt}에서 신호데이터(시그널맵 ${resData.signalMapsCount || 6}개 플랜, TOD 1~10 일계획, 주간계획${resData.mainPhase ? `, 주현시: ${resData.mainPhase}` : ''})를 성공적으로 불러왔습니다!\n\n편집 화면에서 검토 후 [☁️ 클라우드 저장]을 누르면 영구 보존됩니다.`, 'success');
     } catch (err) {
-        alert("신호데이터 가져오기 실패: " + err.message);
+        window.SigmaUX.toast("신호데이터 가져오기 실패: " + err.message, 'error', 4200);
     } finally {
         if (typeof hideLoading === 'function') {
             hideLoading();
@@ -1306,9 +1306,7 @@ window.startUticBatchSync = async function() {
         + `• 안내: 외부 경찰청 API를 경유하지 않고 수파베이스로부터 초고속으로 동기화됩니다.\n\n`
         + `동기화를 진행하시겠습니까?`;
 
-    const okSync = window.SigmaUX
-        ? await window.SigmaUX.confirm(confirmMsg, { title: "시그마 클라우드 일괄 동기화", okText: "동기화 시작" })
-        : confirm(confirmMsg);
+    const okSync = await window.SigmaUX.confirm(confirmMsg, { title: "시그마 클라우드 일괄 동기화", okText: "동기화 시작" });
     if (!okSync) {
         return;
     }
@@ -1354,7 +1352,7 @@ window.startUticBatchSync = async function() {
         if (_uticBatchTimer) clearInterval(_uticBatchTimer);
         _uticBatchTimer = setInterval(pollUticBatchStatus, 1500);
     } catch (err) {
-        alert("일괄 동기화 시작 실패: " + err.message);
+        window.SigmaUX.toast("일괄 동기화 시작 실패: " + err.message, 'error', 4200);
         if (btnStop) btnStop.style.display = 'none';
         if (statusText) statusText.innerText = "오류: " + err.message;
     }
@@ -1400,7 +1398,7 @@ async function pollUticBatchStatus() {
 
             if (wasRunning && st.processed > 0) {
                 setTimeout(async () => {
-                    const ok = confirm(`[동기화 완료] Supabase 시그마 클라우드 데이터 동기화가 완료되었습니다!\n(성공: ${st.successCount}건)\n\n브라우저 로컬 캐시를 초기화하고 클라우드 최신 데이터를 화면에 불러오시겠습니까?`);
+                    const ok = await window.SigmaUX.confirm(`Supabase 시그마 클라우드 데이터 동기화가 완료되었습니다! (성공: ${st.successCount}건)\n\n브라우저 로컬 캐시를 초기화하고 최신 데이터를 화면에 불러오시겠습니까?`, { title: "동기화 완료", okText: "최신 데이터 불러오기" });
                     if (ok) {
                         try {
                             if ('caches' in window) {
@@ -1419,14 +1417,14 @@ async function pollUticBatchStatus() {
 window.pollUticBatchStatus = pollUticBatchStatus;
 
 window.stopUticBatchSync = async function() {
-    if (!confirm("진행 중인 일괄 동기화를 중단하시겠습니까?")) return;
+    if (!(await window.SigmaUX.confirm("진행 중인 일괄 동기화를 중단하시겠습니까?", { title: "동기화 중단", okText: "중단", danger: true }))) return;
     try {
         const statusText = document.getElementById('utic-batch-status-text');
         if (statusText) statusText.innerText = "중단 요청 전송 완료. 잔여 작업 정리 중...";
         await fetch('/api/sim/batch-sync-utic/stop', { method: 'POST' });
         setTimeout(pollUticBatchStatus, 500);
     } catch (e) {
-        alert("중단 요청 실패: " + e.message);
+        window.SigmaUX.toast("중단 요청 실패: " + e.message, 'error', 4200);
     }
 };
 

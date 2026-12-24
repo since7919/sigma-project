@@ -43,7 +43,7 @@ function processGroupCSV(csvString, isAutoLoad = false) {
             try {
                 const lines = csvString.trim().split(/\r?\n/);
                 if (lines.length < 2) {
-                    if (!isAutoLoad) { alert("불러오기 실패: 파일이 비어있습니다."); hideLoading(); }
+                    if (!isAutoLoad) { window.SigmaUX.toast("불러오기 실패: 파일이 비어있습니다.", 'error', 4200); hideLoading(); }
                     resolve();
                     return;
                 }
@@ -69,14 +69,14 @@ function processGroupCSV(csvString, isAutoLoad = false) {
 function handleTodPlansAsGroup(csvString) {
     const gid = currentEditingGroup;
     if (!gid) {
-        alert("먼저 편집할 그룹을 목록에서 선택하세요.");
+        window.SigmaUX.toast("먼저 편집할 그룹을 목록에서 선택하세요.", 'warning', 4200);
         return;
     }
 
     const targetMembers = Object.values(STATE.junctions).filter(j => String(j.group) === String(gid));
     
     if (targetMembers.length === 0) {
-        alert(`그룹 ${gid}에 속한 교차로가 없습니다. 교차로 정보에서 그룹 ID를 먼저 설정하세요.`);
+        window.SigmaUX.toast(`그룹 ${gid}에 속한 교차로가 없습니다. 교차로 정보에서 그룹 ID를 먼저 설정하세요.`, 'warning', 4200);
         return;
     }
 
@@ -90,7 +90,7 @@ function handleTodPlansAsGroup(csvString) {
     const refJunction = STATE.junctions[refJid];
 
     if (!refJunction || !refJunction.dayPlans) {
-        alert(`파일 내에 그룹 멤버인 교차로(${refJid})의 데이터가 없습니다.`);
+        window.SigmaUX.toast(`파일 내에 그룹 멤버인 교차로(${refJid})의 데이터가 없습니다.`, 'warning', 4200);
         return;
     }
 
@@ -112,6 +112,6 @@ function handleTodPlansAsGroup(csvString) {
         }
     }
 
-    alert(`해당 파일의 교차로 개별 데이터가 모두 적용되었으며, 그룹 ${gid}의 기준 스케줄은 교차로(${refJid}) 데이터를 기반으로 업데이트되었습니다.`);
+    window.SigmaUX.toast(`해당 파일의 교차로 개별 데이터가 모두 적용되었으며, 그룹 ${gid}의 기준 스케줄은 교차로(${refJid}) 데이터를 기반으로 업데이트되었습니다.`, 'success');
     loadGroupInfo();
 }

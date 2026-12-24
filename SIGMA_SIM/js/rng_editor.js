@@ -328,7 +328,7 @@ Object.assign(RoadNetworkManager.prototype, {
                 } else {
                     // 링크가 없으면 추가 (교차 확인 후)
                     if (this._wouldIntersect(this.selectedNode, targetNode)) {
-                        alert("⚠️ 교차 링크 제한: 해당 구간을 연결하면 기존 링크와 교차하게 됩니다.");
+                        window.SigmaUX.toast("⚠️ 교차 링크 제한: 해당 구간을 연결하면 기존 링크와 교차하게 됩니다.", 'info');
                     } else {
                         this._pushUndoSnapshot();
                         this._addEdgeRaw(this.selectedNode, targetNode);

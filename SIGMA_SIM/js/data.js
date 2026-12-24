@@ -165,7 +165,7 @@ async function handleDBFileLoad(el, type) {
 
 /** 📤 전체 데이터 통합 데이터 내보내기 */
 function exportNormalizedDBFiles() {
-    if (Object.keys(STATE.junctions).length === 0) { alert("저장할 데이터가 없습니다."); return; }
+    if (Object.keys(STATE.junctions).length === 0) { window.SigmaUX.toast("저장할 데이터가 없습니다.", 'warning', 4200); return; }
     // 다운로드 시 비밀번호 체크 제거 (세션 인증 기반)
     const { interCsv, mapCsv, todCsv, groupCsv, statsCsv } = exportNormalizedDB();
     const now = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -178,19 +178,19 @@ function exportNormalizedDBFiles() {
     download(todCsv, `db_tod_plans_${now}.csv`);
     if (groupCsv) download(groupCsv, `db_groups_${now}.csv`);
     if (statsCsv) download(statsCsv, `db_stats_${now}.csv`);
-    alert("5종의 통합 DB 파일이 저장되었습니다.");
+    window.SigmaUX.toast("5종의 통합 DB 파일이 저장되었습니다.", 'success');
 }
 
 /** 🔍 로드된 파일 데이터 미리보기 (데이터보기 기능) */
 function viewDBFile(type) {
     try {
         const fileName = STATE.loadedFiles ? STATE.loadedFiles[type] : null;
-        if (!fileName && Object.keys(STATE.junctions || {}).length === 0) { alert("먼저 데이터를 로드해 주세요."); return; }
+        if (!fileName && Object.keys(STATE.junctions || {}).length === 0) { window.SigmaUX.toast("먼저 데이터를 로드해 주세요.", 'warning', 4200); return; }
         
         // 데이터 뷰어 팝업 띄우기 공통 함수
         const openViewer = (csvText) => {
             if (!csvText || csvText.startsWith("[")) {
-                alert(csvText || "표시할 데이터가 없습니다.");
+                window.SigmaUX.toast(csvText || "표시할 데이터가 없습니다.", 'warning', 4200);
                 return;
             }
             const lines = csvText.trim().split('\n');
@@ -245,7 +245,7 @@ function viewDBFile(type) {
                 `);
                 win.document.close();
             } else {
-                alert("팝업이 차단되었습니다. 팝업 차단을 해제해 주세요.");
+                window.SigmaUX.toast("팝업이 차단되었습니다. 팝업 차단을 해제해 주세요.", 'error', 4200);
             }
         };
 
@@ -274,7 +274,7 @@ function viewDBFile(type) {
             }
 
             if (!exportData) {
-                alert(`[${type}] 미리보기를 생성하는 데 실패했습니다. 데이터 구조가 호환되지 않습니다.`);
+                window.SigmaUX.toast(`[${type}] 미리보기를 생성하는 데 실패했습니다. 데이터 구조가 호환되지 않습니다.`, 'error', 4200);
                 return;
             }
             
@@ -290,20 +290,20 @@ function viewDBFile(type) {
             }
 
             if (!content || content.startsWith("[")) {
-                alert(content || "표시할 데이터가 없습니다.");
+                window.SigmaUX.toast(content || "표시할 데이터가 없습니다.", 'warning', 4200);
             } else {
                 openViewer(content);
             }
         }
     } catch (err) {
         console.error("viewDBFile Error:", err);
-        alert("데이터보기 실행 중 에러가 발생했습니다: " + err.message);
+        window.SigmaUX.toast("데이터보기 실행 중 에러가 발생했습니다: " + err.message, 'error', 4200);
     }
 }
 
 /** 💾 개별 파일 저장 기능 (파일별 💾 버튼) */
 function saveDBFile(type) {
-    if (Object.keys(STATE.junctions).length === 0) { alert("데이터가 없습니다."); return; }
+    if (Object.keys(STATE.junctions).length === 0) { window.SigmaUX.toast("데이터가 없습니다.", 'warning', 4200); return; }
     // 다운로드 시 비밀번호 체크 제거 (세션 인증 기반)
     const regionSelect = { value: window.CURRENT_REGION_CODE || 'L01' };
     const regionCode = regionSelect ? regionSelect.value : 'L01';
@@ -328,15 +328,15 @@ function saveDBFile(type) {
             const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
             a.download = `db_${regionCode}_coordlink_${now}.geojson`; a.click();
         } else {
-            alert("다운로드할 연동구간 데이터가 없습니다.");
+            window.SigmaUX.toast("다운로드할 연동구간 데이터가 없습니다.", 'warning', 4200);
         }
     }
 }
 
 /** ❌ 개별 파일 초기화 기능 (파일별 ❌ 버튼) */
-function clearDBFile(type) {
+async function clearDBFile(type) {
     if (!STATE.loadedFiles) return;
-    if (!confirm(`[${type}] 관련 데이터를 초기화하시겠습니까?`)) return;
+    if (!(await window.SigmaUX.confirm(`[${type}] 관련 데이터를 초기화하시겠습니까?`, { title: "데이터 초기화", okText: "초기화", danger: true }))) return;
     delete STATE.loadedFiles[type];
     if (type === 'inter') {
         Object.values(STATE.junctions).forEach(j => { if (j.marker && window.map) window.map.removeLayer(j.marker); });
@@ -367,12 +367,12 @@ function clearDBFile(type) {
 
     refreshDBStats();
     if (typeof renderRingTables === 'function') renderRingTables();
-    alert(`[${type}] 데이터가 초기화되었습니다.`);
+    window.SigmaUX.toast(`[${type}] 데이터가 초기화되었습니다.`, 'success');
 }
 
 /** 💾 전체 저장 (내부 IndexedDB) */
 async function saveNormalizedDBFiles() {
-    if (Object.keys(STATE.junctions).length === 0) { alert("저장할 데이터가 없습니다."); return; }
+    if (Object.keys(STATE.junctions).length === 0) { window.SigmaUX.toast("저장할 데이터가 없습니다.", 'warning', 4200); return; }
     showLoading("데이터베이스 내부 저장 중...");
     try {
         const { interCsv, mapCsv, todCsv, groupCsv, statsCsv } = exportNormalizedDB();
@@ -381,8 +381,8 @@ async function saveNormalizedDBFiles() {
         await DB_STORAGE.set('SIGMA_DB_TOD_PLANS', todCsv);
         if (groupCsv) await DB_STORAGE.set('SIGMA_DB_GROUPS', groupCsv);
         if (statsCsv) await DB_STORAGE.set('SIGMA_DB_STATS', statsCsv);
-        setTimeout(() => { hideLoading(); alert("작업 내용이 브라우저 DB에 업데이트되었습니다."); refreshDBStats(); }, 300);
-    } catch (e) { hideLoading(); alert("저장 실패: " + e.message); }
+        setTimeout(() => { hideLoading(); window.SigmaUX.toast("작업 내용이 브라우저 DB에 업데이트되었습니다.", 'info'); refreshDBStats(); }, 300);
+    } catch (e) { hideLoading(); window.SigmaUX.toast("저장 실패: " + e.message, 'error', 4200); }
 }
 
 function openDBUpdateModal() {
@@ -414,8 +414,7 @@ async function executeDBUpdate() {
     const chkYearbook = document.getElementById('chk-db-yearbook').checked;
     
     if (!chkJunctions && !chkGroups && !chkStats && !chkYearbook) {
-        if (window.SigmaUX) window.SigmaUX.toast("업데이트할 항목을 선택해주세요.", "warning");
-        else alert("업데이트할 항목을 선택해주세요.");
+        window.SigmaUX.toast("업데이트할 항목을 선택해주세요.", "warning");
         return;
     }
 
@@ -435,7 +434,7 @@ async function executeDBUpdate() {
             let targets = Object.values(STATE.junctions).filter(j => j._isDirty);
             // If none are dirty but user checked it, force upload all (or prompt)
             if (targets.length === 0) {
-                if(confirm("현재 화면에서 변경/수정된 교차로가 없습니다.\n\n[주의] 이 작업은 '현재 화면에 로드된 데이터'로 클라우드 DB를 덮어씁니다.\n최신 클라우드 데이터를 화면으로 내려받으려면 [취소] 후 화면을 새로고침하세요.\n\n그래도 화면의 전체 교차로를 클라우드로 강제 전송(덮어쓰기)하시겠습니까?")) {
+                if (await window.SigmaUX.confirm("현재 화면에서 변경/수정된 교차로가 없습니다.\n\n[주의] 이 작업은 '현재 화면에 로드된 데이터'로 클라우드 DB를 덮어씁니다.\n최신 클라우드 데이터를 화면으로 내려받으려면 [취소] 후 화면을 새로고침하세요.\n\n그래도 화면의 전체 교차로를 클라우드로 강제 전송(덮어쓰기)하시겠습니까?", { title: "클라우드 전체 덮어쓰기", okText: "강제 전송", danger: true })) {
                     targets = Object.values(STATE.junctions);
                 } else {
                     progInfo.textContent = '교차로 업데이트 건너뜀';
@@ -512,7 +511,7 @@ async function executeDBUpdate() {
         }, 1500);
 
     } catch (e) {
-        alert("업데이트 중 오류가 발생했습니다: " + e.message);
+        window.SigmaUX.toast("업데이트 중 오류가 발생했습니다: " + e.message, 'error', 4200);
         progInfo.textContent = '오류 발생: ' + e.message;
         progInfo.style.color = '#e74c3c';
     }
@@ -725,9 +724,7 @@ async function updateActiveJunctionToDB() {
         return;
     }
     const jName = STATE.junctions[jid].name || "Node";
-    const okConfirm = window.SigmaUX
-        ? await window.SigmaUX.confirm(`교차로 [${jName}]의 수정한 설정값을 데이터베이스(Supabase)에 반영하시겠습니까?`, { title: "교차로 DB 저장", okText: "저장" })
-        : confirm(`교차로 [${jName}]의 수정한 설정값을 데이터베이스(Supabase)에 반영하시겠습니까?`);
+    const okConfirm = await window.SigmaUX.confirm(`교차로 [${jName}]의 수정한 설정값을 데이터베이스(Supabase)에 반영하시겠습니까?`, { title: "교차로 DB 저장", okText: "저장" });
     if (!okConfirm) {
         return;
     }
@@ -776,12 +773,10 @@ async function updateActiveJunctionToDB() {
         if (response.status === 409) {
             hideLoading();
             const conflictData = await response.json().catch(() => ({}));
-            const forceOk = window.SigmaUX
-                ? await window.SigmaUX.confirm(
-                    `교차로 [${jName}]가 다른 사용자 또는 탭에서 먼저 수정되었습니다.\n(서버 최신 시각: ${conflictData.currentUpdatedAt || '알 수 없음'})\n\n현재 화면 내용으로 강제 덮어쓰시겠습니까?`,
-                    { title: '⚠️ 동시 편집 충돌 감지', okText: '강제 덮어쓰기', cancelText: '저장 취소', danger: true }
-                )
-                : confirm('다른 사용자 또는 탭에서 먼저 수정되었습니다. 강제 덮어쓰시겠습니까?');
+            const forceOk = await window.SigmaUX.confirm(
+                `교차로 [${jName}]가 다른 사용자 또는 탭에서 먼저 수정되었습니다.\n(서버 최신 시각: ${conflictData.currentUpdatedAt || '알 수 없음'})\n\n현재 화면 내용으로 강제 덮어쓰시겠습니까?`,
+                { title: '⚠️ 동시 편집 충돌 감지', okText: '강제 덮어쓰기', cancelText: '저장 취소', danger: true }
+            );
             if (!forceOk) return;
             showLoading(`교차로 [${jName}] 강제 덮어쓰기 저장 중...`);
             payload.forceOverwrite = true;
@@ -831,16 +826,14 @@ async function updateActiveJunctionToDB() {
             window.SigmaUX.dirty.clear('khcm');
         }
         if (Array.isArray(resData.warnings) && resData.warnings.length > 0) {
-            if (window.SigmaUX) window.SigmaUX.toast(`교차로 [${jName}] 기본·현시 설정 반영 (주의: ${resData.warnings[0]})`, 'warning', 5200);
-            else alert(`교차로 [${jName}]의 기본·현시 설정이 DB에 반영되었습니다.\n\n[주의]\n${resData.warnings.join('\n')}`);
+            window.SigmaUX.toast(`교차로 [${jName}] 기본·현시 설정 반영 (주의: ${resData.warnings[0]})`, 'warning', 5200);
         } else {
-            if (window.SigmaUX) window.SigmaUX.toast(`교차로 [${jName}]의 설정이 DB에 반영되었습니다.`, 'success');
-            else alert(`교차로 [${jName}]의 설정이 DB에 반영되었습니다.`);
+            window.SigmaUX.toast(`교차로 [${jName}]의 설정이 DB에 반영되었습니다.`, 'success');
         }
         refreshDBStats();
     } catch (e) {
         hideLoading();
-        alert("DB 저장 실패: " + e.message);
+        window.SigmaUX.toast("DB 저장 실패: " + e.message, 'error', 4200);
     }
 }
 
@@ -848,11 +841,11 @@ async function updateActiveJunctionToDB() {
 async function revertActiveJunctionFromDB() {
     const jid = STATE.activeJid;
     if (!jid || !STATE.junctions[jid]) {
-        alert("선택된 교차로가 없습니다.");
+        window.SigmaUX.toast("선택된 교차로가 없습니다.", 'warning', 4200);
         return;
     }
     const jName = STATE.junctions[jid].name || "Node";
-    if (!confirm(`교차로 [${jName}]의 데이터를 데이터베이스 원본 값으로 복원하시겠습니까?\n브라우저에서 수정 중인 값은 모두 유실됩니다.`)) {
+    if (!(await window.SigmaUX.confirm(`교차로 [${jName}]의 데이터를 데이터베이스 원본 값으로 복원하시겠습니까?\n브라우저에서 수정 중인 값은 모두 유실됩니다.`, { title: "DB 원본 복원", okText: "복원", danger: true }))) {
         return;
     }
 
@@ -881,7 +874,7 @@ async function revertActiveJunctionFromDB() {
         }
 
         hideLoading();
-        alert(`교차로 [${jName}]의 데이터가 DB 값으로 복원되었습니다.`);
+        window.SigmaUX.toast(`교차로 [${jName}]의 데이터가 DB 값으로 복원되었습니다.`, 'info');
         
         // UI 리렌더링
         if (typeof renderRingTables === 'function') renderRingTables();
@@ -890,7 +883,7 @@ async function revertActiveJunctionFromDB() {
         refreshDBStats();
     } catch (e) {
         hideLoading();
-        alert("데이터 복원 실패: " + e.message);
+        window.SigmaUX.toast("데이터 복원 실패: " + e.message, 'error', 4200);
     }
 }
 
@@ -905,7 +898,7 @@ async function syncSigmaDB(type) {
     };
 
     if (!typeToTable[type]) {
-        alert("해당 데이터(통계, 연감, 폴리곤 등)는 아직 백엔드 DB 일괄 동기화가 지원되지 않습니다.");
+        window.SigmaUX.toast("해당 데이터(통계, 연감, 폴리곤 등)는 아직 백엔드 DB 일괄 동기화가 지원되지 않습니다.", 'info');
         return;
     }
 
@@ -915,14 +908,14 @@ async function syncSigmaDB(type) {
     // links 타입인 경우 특수 처리 (GeoJSON 업로드)
     if (type === 'links') {
         if (!window.RoadManager || !window.RoadManager.edges || window.RoadManager.edges.length === 0) {
-            alert("동기화할 연동구간(링크) 데이터가 메모리에 없습니다.");
+            window.SigmaUX.toast("동기화할 연동구간(링크) 데이터가 메모리에 없습니다.", 'warning', 4200);
             return;
         }
 
         const regionCode = window.CURRENT_REGION_CODE || 'L01';
         const fileName = `db_${regionCode}_coordlink.geojson`;
 
-        if (!confirm(`현재 메모리의 연동구간(${window.RoadManager.edges.length}개 링크)을 클라우드 DB(${fileName})에 덮어쓰기 하시겠습니까?`)) return;
+        if (!(await window.SigmaUX.confirm(`현재 메모리의 연동구간(${window.RoadManager.edges.length}개 링크)을 클라우드 DB(${fileName})에 덮어쓰기 하시겠습니까?`, { title: "연동망 덮어쓰기", okText: "덮어쓰기", danger: true }))) return;
 
         const features = window.RoadManager.edges.map(pair => {
             const u = window.RoadManager.nodes[pair[0]];
@@ -953,17 +946,17 @@ async function syncSigmaDB(type) {
                 STATE.loadedFiles['links'] = fileName;
                 refreshDBStats();
                 if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.clear('network');
-                alert(`✅ 총 ${features.length}개 링크의 연동구간 데이터가 백엔드에 성공적으로 동기화되었습니다.`);
+                window.SigmaUX.toast(`✅ 총 ${features.length}개 링크의 연동구간 데이터가 백엔드에 성공적으로 동기화되었습니다.`, 'success');
             } else {
                 throw new Error(rData.error || '업로드 실패');
             }
         } catch (e) {
-            alert("백엔드 동기화 실패: " + e.message);
+            window.SigmaUX.toast("백엔드 동기화 실패: " + e.message, 'error', 4200);
         }
         return;
     }
 
-    if (!confirm(`현재 로드된 [${type}] 데이터를 백엔드 데이터베이스(${typeToTable[type]})에 일괄 덮어쓰기 하시겠습니까?`)) return;
+    if (!(await window.SigmaUX.confirm(`현재 로드된 [${type}] 데이터를 백엔드 데이터베이스(${typeToTable[type]})에 일괄 덮어쓰기 하시겠습니까?`, { title: "DB 일괄 덮어쓰기", okText: "덮어쓰기", danger: true }))) return;
 
     try {
         const { interCsv, mapCsv, todCsv, groupCsv } = exportNormalizedDB();
@@ -974,13 +967,13 @@ async function syncSigmaDB(type) {
         else if (type === 'groups') targetCsv = groupCsv;
 
         if (!targetCsv) {
-            alert("동기화할 데이터가 없습니다.");
+            window.SigmaUX.toast("동기화할 데이터가 없습니다.", 'warning', 4200);
             return;
         }
 
         const records = parseCSV(targetCsv);
         if (!records || records.length === 0) {
-            alert("파싱된 데이터가 없습니다.");
+            window.SigmaUX.toast("파싱된 데이터가 없습니다.", 'warning', 4200);
             return;
         }
 
@@ -1004,9 +997,9 @@ async function syncSigmaDB(type) {
             console.log(`[${tableName}] Uploaded ${Math.min(i + chunkSize, records.length)} / ${records.length}`);
         }
         
-        alert(`✅ 총 ${totalCount}건의 ${tableName} 데이터가 백엔드에 성공적으로 동기화되었습니다.`);
+        window.SigmaUX.toast(`✅ 총 ${totalCount}건의 ${tableName} 데이터가 백엔드에 성공적으로 동기화되었습니다.`, 'success');
     } catch (err) {
-        alert("백엔드 동기화 실패: " + err.message);
+        window.SigmaUX.toast("백엔드 동기화 실패: " + err.message, 'error', 4200);
     }
 }
 
@@ -1124,9 +1117,7 @@ async function updateGroupToDB() {
         return;
     }
     const gName = STATE.groups[gid].name || `그룹 ${gid}`;
-    const okConfirm = window.SigmaUX
-        ? await window.SigmaUX.confirm(`그룹 [${gName}] 및 소속 교차로들의 TOD 설정을 데이터베이스(Supabase)에 반영하시겠습니까?`, { title: "그룹 TOD DB 저장", okText: "저장" })
-        : confirm(`그룹 [${gName}] 및 소속 교차로들의 TOD 설정을 데이터베이스(Supabase)에 반영하시겠습니까?`);
+    const okConfirm = await window.SigmaUX.confirm(`그룹 [${gName}] 및 소속 교차로들의 TOD 설정을 데이터베이스(Supabase)에 반영하시겠습니까?`, { title: "그룹 TOD DB 저장", okText: "저장" });
     if (!okConfirm) {
         return;
     }
@@ -1191,13 +1182,11 @@ todCsvLines: payload.todCsvLines
             window.SigmaUX.dirty.clear('group');
             window.SigmaUX.dirty.clear('tsd');
         }
-        if (window.SigmaUX) window.SigmaUX.toast(`그룹 [${gName}] 및 소속 교차로 ${members.length}개의 설정이 DB에 반영되었습니다.`, 'success');
-        else alert(`그룹 [${gName}] 및 소속 교차로 ${members.length}개의 설정이 DB에 반영되었습니다.`);
+        window.SigmaUX.toast(`그룹 [${gName}] 및 소속 교차로 ${members.length}개의 설정이 DB에 반영되었습니다.`, 'success');
         if (typeof refreshDBStats === 'function') refreshDBStats();
     } catch (e) {
         hideLoading();
-        if (window.SigmaUX) window.SigmaUX.toast("DB 저장 실패: " + e.message, 'error');
-        else alert("DB 저장 실패: " + e.message);
+        window.SigmaUX.toast("DB 저장 실패: " + e.message, 'error');
     }
 }
 

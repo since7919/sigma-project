@@ -534,7 +534,7 @@ Object.assign(TSDEngine.prototype, {
     // ── 차량군 시뮬레이션 루프 컨트롤러 ──
     togglePlatoonAnimation() {
         if (!this.state.members || this.state.members.length < 2) {
-            alert("시공도 차량군 주행 시뮬레이션을 실행할 연동 교차로(2개 이상)를 먼저 선택하십시오.");
+            window.SigmaUX.toast("시공도 차량군 주행 시뮬레이션을 실행할 연동 교차로(2개 이상)를 먼저 선택하십시오.", 'warning', 4200);
             return;
         }
         this.state.isPlatoonSimActive = !this.state.isPlatoonSimActive;
@@ -964,7 +964,7 @@ Object.assign(TSDEngine.prototype, {
 
     exportEngineeringDiagram() {
         if (!this.state.members || this.state.members.length < 2) {
-            alert("내보낼 시공도 데이터가 없습니다. 교차로가 2개 이상인 그룹을 먼저 선택하세요.");
+            window.SigmaUX.toast("내보낼 시공도 데이터가 없습니다. 교차로가 2개 이상인 그룹을 먼저 선택하세요.", 'warning', 4200);
             return;
         }
 

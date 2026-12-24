@@ -458,7 +458,7 @@ class TSDEngine {
 
     autoOptimizeOffsets() {
         if (!this.state.members || this.state.members.length < 2) {
-            alert("최적화할 교차로 데이터가 없습니다. 교차로가 2개 이상인 그룹을 먼저 선택하세요.");
+            window.SigmaUX.toast("최적화할 교차로 데이터가 없습니다. 교차로가 2개 이상인 그룹을 먼저 선택하세요.", 'warning', 4200);
             return;
         }
         this.pushOffsetSnapshot();
@@ -482,7 +482,7 @@ class TSDEngine {
         );
 
         if (!res || !res.offsets) {
-            alert("오프셋 최적화 연산에 실패했습니다.");
+            window.SigmaUX.toast("오프셋 최적화 연산에 실패했습니다.", 'error', 4200);
             return;
         }
 
@@ -501,7 +501,7 @@ class TSDEngine {
 
         const effUp = cycle > 0 ? (res.upWidth / cycle * 100).toFixed(1) : 0;
         const effDown = cycle > 0 ? (res.downWidth / cycle * 100).toFixed(1) : 0;
-        alert(`✨ MaxBand 자동 최적화 완료!\n\n• 상행 대역폭: ${res.upWidth.toFixed(1)}초 (${effUp}%)\n• 하행 대역폭: ${res.downWidth.toFixed(1)}초 (${effDown}%)\n• 양방향 총 대역폭: ${res.totalScore.toFixed(1)}초 (기존: ${res.initialScore.toFixed(1)}초)`);
+        window.SigmaUX.toast(`✨ MaxBand 자동 최적화 완료!\n\n• 상행 대역폭: ${res.upWidth.toFixed(1)}초 (${effUp}%)\n• 하행 대역폭: ${res.downWidth.toFixed(1)}초 (${effDown}%)\n• 양방향 총 대역폭: ${res.totalScore.toFixed(1)}초 (기존: ${res.initialScore.toFixed(1)}초)`, 'success');
     }
 
 }
@@ -597,7 +597,7 @@ function renderTimeSpaceDiagram() {
  */
 function resetTsdOffsets() {
     if (!currentEditingGroup || Object.keys(_tsdOffsetSnapshot).length === 0) {
-        alert('초기화할 오프셋 정보가 없습니다. ANALYZE를 먼저 실행하세요.');
+        window.SigmaUX.toast('초기화할 오프셋 정보가 없습니다. ANALYZE를 먼저 실행하세요.', 'warning', 4200);
         return;
     }
     const dayIdx = STATE.currentGroupDayTypeIdx || 0;
@@ -637,7 +637,7 @@ function openTsdPopup() {
     );
 
     if (!_tsdPopupWindow) {
-        alert('팝업이 차단되었습니다. 브라우저 팝업 허용 설정을 확인해주세요.');
+        window.SigmaUX.toast('팝업이 차단되었습니다. 브라우저 팝업 허용 설정을 확인해주세요.', 'error', 4200);
         return;
     }
 

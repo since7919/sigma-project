@@ -683,7 +683,7 @@ class RoadNetworkManager {
 
         const junctions = Object.values(STATE.junctions || {});
         if (junctions.length === 0) {
-            alert("❌ 교차로 데이터가 없습니다. 먼저 교차로 CSV 파일을 불러오세요.");
+            window.SigmaUX.toast("❌ 교차로 데이터가 없습니다. 먼저 교차로 CSV 파일을 불러오세요.", 'warning', 4200);
             return false;
         }
 
@@ -907,19 +907,19 @@ function toggleRoadNetworkVisibility() {
 
     console.log(`[RoadNetwork] Force Visibility => ${nextShow ? 'ON' : 'OFF'}`);
 }
-function analyzeRoadNetwork() {
+async function analyzeRoadNetwork() {
     if (!window.RoadManager) return;
     
     const mgr = window.RoadManager;
     const junctions = Object.values(STATE.junctions || {});
     if (junctions.length === 0) {
-        alert("❌ 교차로 데이터가 없습니다. 먼저 교차로 CSV 파일을 불러오세요.");
+        window.SigmaUX.toast("❌ 교차로 데이터가 없습니다. 먼저 교차로 CSV 파일을 불러오세요.", 'warning', 4200);
         return;
     }
 
     // [강화] 로드된 파일 데이터가 있을 경우 명시적 경고
     if (mgr.edges.length > 0) {
-        const proceed = confirm(`⚠️ [전체 분석 경고]\n현재 로드되어 있는 [${mgr.edges.length}개]의 연동구간 데이터를 '전부 삭제'하고 새로 분석하시겠습니까?\n(불러온 파일 데이터가 모두 유실됩니다)`);
+        const proceed = await window.SigmaUX.confirm(`현재 로드되어 있는 [${mgr.edges.length}개]의 연동구간 데이터를 전부 삭제하고 새로 분석하시겠습니까?\n(불러온 파일 데이터가 모두 유실됩니다)`, { title: "전체 연동망 재분석", okText: "삭제 후 분석", danger: true });
         if (!proceed) return;
     }
 
@@ -930,13 +930,13 @@ function analyzeRoadNetwork() {
 /**
  * 선택된 그룹만 분석 (불러온 파일 데이터 위에서 특정 그룹만 '수정')
  */
-function analyzeSelectedGroupNetwork() {
+async function analyzeSelectedGroupNetwork() {
     if (!window.RoadManager) return;
     
     const mgr = window.RoadManager;
     const junctions = Object.values(STATE.junctions || {});
     if (junctions.length === 0) {
-        alert("❌ 교차로 데이터가 없어서 분석을 진행할 수 없습니다.");
+        window.SigmaUX.toast("❌ 교차로 데이터가 없어서 분석을 진행할 수 없습니다.", 'warning', 4200);
         return;
     }
 
@@ -953,7 +953,7 @@ function analyzeSelectedGroupNetwork() {
     }
 
     if (!targetGroupId || targetGroupId === "0" || targetGroupId === "null") {
-        alert("🎯 분석할 그룹을 선택해주세요.\n(교차로를 클릭하거나 그룹 메뉴에서 그룹을 선택하세요)");
+        window.SigmaUX.toast("🎯 분석할 그룹을 선택해주세요.\n(교차로를 클릭하거나 그룹 메뉴에서 그룹을 선택하세요)", 'warning', 4200);
         return;
     }
 
@@ -965,7 +965,7 @@ function analyzeSelectedGroupNetwork() {
         msg += `해당 그룹의 연동망 작성을 시작하시겠습니까?`;
     }
 
-    const proceed = confirm(msg);
+    const proceed = await window.SigmaUX.confirm(msg, { title: "선택 그룹 연동망 분석", okText: "분석 진행" });
     if (!proceed) return;
 
     console.log(`[RoadNetwork] Partially modifying group ${targetGroupId}...`);
@@ -976,13 +976,13 @@ function analyzeSelectedGroupNetwork() {
 /**
  * [신규] 시간대별 동일주기 분석
  */
-function analyzeCycleNetwork() {
+async function analyzeCycleNetwork() {
     if (!window.RoadManager) return;
     
     const mgr = window.RoadManager;
     const junctions = Object.values(STATE.junctions || {});
     if (junctions.length === 0) {
-        alert("❌ 교차로 데이터가 없습니다. 먼저 교차로 CSV 파일을 불러오세요.");
+        window.SigmaUX.toast("❌ 교차로 데이터가 없습니다. 먼저 교차로 CSV 파일을 불러오세요.", 'warning', 4200);
         return;
     }
 
@@ -995,7 +995,7 @@ function analyzeCycleNetwork() {
     const dIdx = daySelect ? parseInt(daySelect.getAttribute('data-day') || 0) : 0;
     
     if (mgr.edges.length > 0) {
-        const proceed = confirm(`⚠️ [전체 분석 경고]\n현재 로드되어 있는 [${mgr.edges.length}개]의 연동구간 데이터를 '전부 삭제'하고 ${targetHour}시 기준 '동일주기' 분석을 진행하시겠습니까?\n(불러온 파일 데이터가 모두 유실됩니다)`);
+        const proceed = await window.SigmaUX.confirm(`현재 로드되어 있는 [${mgr.edges.length}개]의 연동구간 데이터를 전부 삭제하고 ${targetHour}시 기준 동일주기 분석을 진행하시겠습니까?\n(불러온 파일 데이터가 모두 유실됩니다)`, { title: "동일주기 분석", okText: "삭제 후 분석", danger: true });
         if (!proceed) return;
     }
 
@@ -1041,7 +1041,7 @@ function toggleNetworkEditMode() {
         const btnVisibility = document.getElementById('btn-road-network-toggle');
         if (btnVisibility) btnVisibility.classList.add('active');
 
-        alert(`✏️ 편집 모드가 활성화되었습니다.\n(현재 로드된 피쳐: ${edgeCount}개)`);
+        window.SigmaUX.toast(`✏️ 편집 모드가 활성화되었습니다.\n(현재 로드된 피쳐: ${edgeCount}개)`, 'info');
     } else {
         AppStateMachine.setMode(CONFIG.APP_MODE.SELECT);
     }
@@ -1057,13 +1057,13 @@ window.exportRoadNetwork = function() {
     if (window.RoadManager) {
         window.RoadManager.exportJSON();
     } else {
-        alert("연동망 관리자가 준비되지 않았습니다.");
+        window.SigmaUX.toast("연동망 관리자가 준비되지 않았습니다.", 'info');
     }
 };
 
 window.saveNetworkToDB = async function() {
     if (!window.RoadManager || !window.RoadManager.isActive || window.RoadManager.edges.length === 0) {
-        alert("저장할 네트워크 데이터가 없습니다.");
+        window.SigmaUX.toast("저장할 네트워크 데이터가 없습니다.", 'warning', 4200);
         return;
     }
 
@@ -1104,12 +1104,12 @@ window.saveNetworkToDB = async function() {
                 refreshDBStats();
             }
             if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.clear('network');
-            alert(`✅ 위상 연동망(${features.length}개 링크) 데이터가 성공적으로 DB에 저장되었습니다. (파일: ${fileName})`);
+            window.SigmaUX.toast(`✅ 위상 연동망(${features.length}개 링크) 데이터가 성공적으로 DB에 저장되었습니다. (파일: ${fileName})`, 'success');
         } else {
-            alert('DB 저장 실패: ' + (result.error || '알 수 없는 오류'));
+            window.SigmaUX.toast('DB 저장 실패: ' + (result.error || '알 수 없는 오류'), 'error', 4200);
         }
     } catch (e) {
-        alert('DB 저장 오류: ' + e.message);
+        window.SigmaUX.toast('DB 저장 오류: ' + e.message, 'error', 4200);
     }
 };
 
@@ -1120,7 +1120,7 @@ window.saveNetworkToDB = async function() {
 function importRoadNetwork(event) {
     const junctions = Object.values(STATE.junctions || {});
     if (junctions.length === 0) {
-        alert("❌ 교차로 데이터가 없습니다. 먼저 교차로 CSV 파일을 불러오세요.");
+        window.SigmaUX.toast("❌ 교차로 데이터가 없습니다. 먼저 교차로 CSV 파일을 불러오세요.", 'warning', 4200);
         event.target.value = ""; // 입력 초기화
         return;
     }
@@ -1137,7 +1137,7 @@ function importRoadNetwork(event) {
                 // Success message removed per user request
             }
         } catch (err) {
-            alert("❌ 파일 파싱 오류: 올바른 GeoJSON 형식이 아닙니다.");
+            window.SigmaUX.toast("❌ 파일 파싱 오류: 올바른 GeoJSON 형식이 아닙니다.", 'error', 4200);
             console.error(err);
         } finally {
             event.target.value = ""; // 다음 불러오기를 위해 초기화

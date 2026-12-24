@@ -99,7 +99,7 @@ async function fetchAndDrawSafetyZones(regionCode = 'L01') {
         }
 
         if (!items || items.length === 0 || items[0] == null) {
-            alert("조회된 보호구역 데이터가 없습니다. (지역: " + regionCode + ")");
+            window.SigmaUX.toast("조회된 보호구역 데이터가 없습니다. (지역: " + regionCode + ")", 'warning', 4200);
             if (typeof hideLoading === 'function') hideLoading();
             const btn = document.getElementById('btn-safety-zone');
             if (btn) btn.classList.remove('active');
@@ -198,7 +198,7 @@ async function fetchAndDrawSafetyZones(regionCode = 'L01') {
         
     } catch (e) {
         console.error("보호구역 로딩 오류:", e);
-        alert("보호구역 데이터를 가져오는데 실패했습니다: " + e.message);
+        window.SigmaUX.toast("보호구역 데이터를 가져오는데 실패했습니다: " + e.message, 'error', 4200);
         const btn = document.getElementById('btn-safety-zone');
         if (btn) btn.classList.remove('active');
         isSafetyZoneVisible = false;

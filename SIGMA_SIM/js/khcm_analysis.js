@@ -869,7 +869,7 @@
         const data = KHCM.getJunctionData(jid);
         const ok = KHCM.autoFillFromJunctionState(jid, data);
         if (!ok) {
-            alert('동기화할 교차로 상태 데이터를 찾지 못했습니다.');
+            window.SigmaUX.toast('동기화할 교차로 상태 데이터를 찾지 못했습니다.', 'error', 4200);
             return;
         }
         data._meta.activePreset = '';
@@ -914,7 +914,7 @@
         jid = jid || KHCM.currentJid;
         if (!jid || !presetId) return;
         if (typeof window.KHCM_PRESETS === 'undefined' || !window.KHCM_PRESETS[presetId]) {
-            alert('편람 예제 프리셋을 찾을 수 없습니다.');
+            window.SigmaUX.toast('편람 예제 프리셋을 찾을 수 없습니다.', 'error', 4200);
             return;
         }
         const preset = window.KHCM_PRESETS[presetId];

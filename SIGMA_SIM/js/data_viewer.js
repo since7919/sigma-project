@@ -184,7 +184,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnModalConfirm) {
         btnModalConfirm.addEventListener('click', async () => {
             if (!pendingSaveData || pendingSaveData.length === 0) {
-                alert('저장할 데이터가 유효하지 않습니다.');
+                window.SigmaUX.toast('저장할 데이터가 유효하지 않습니다.', 'info');
                 closePasswordModal();
                 return;
             }
@@ -278,7 +278,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 setTimeout(() => {
                     closePasswordModal();
-                    alert(`총 ${totalCount.toLocaleString()}건이 데이터베이스에 성공적으로 저장되었습니다.`);
+                    window.SigmaUX.toast(`총 ${totalCount.toLocaleString()}건이 데이터베이스에 성공적으로 저장되었습니다.`, 'success');
                     loadData();
                 }, 600);
 
@@ -308,7 +308,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             
             if (validData.length === 0) {
-                alert("저장할 유효한 데이터(ID가 존재하는 행)가 없습니다.");
+                window.SigmaUX.toast("저장할 유효한 데이터(ID가 존재하는 행)가 없습니다.", 'warning', 4200);
                 return;
             }
 
