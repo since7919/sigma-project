@@ -471,7 +471,7 @@ class RoadNetworkManager {
     }
 
 
-    render() {
+    _renderEdges() {
         if (!map) return;
         if (!this.layerGroup) {
             this.layerGroup = L.layerGroup().addTo(map);
@@ -483,9 +483,9 @@ class RoadNetworkManager {
         }
 
         const zoom = map.getZoom();
-        const bounds = map.getBounds().pad(0.1);
+        const bounds = map.getBounds().pad(0.15);
 
-        // 1. Edges Rendering (뷰포트 컬링: 확대 상태에서는 화면 내/교차 에지만 선별 렌더링)
+        // Edges Rendering (뷰포트 컬링 + moveend/zoomend 시 동적 재렌더링)
         this.edges.forEach((pair) => {
             const u = this.nodes[pair[0]];
             const v = this.nodes[pair[1]];
@@ -501,9 +501,9 @@ class RoadNetworkManager {
             const latlngs = this.getEdgeLatLngs(pair[0], pair[1]);
 
             L.polyline(latlngs, {
-                color: isHighlightGroup ? '#2ecc71' : color, // 강조 시에만 에메랄드 컬러
+                color: isHighlightGroup ? '#2ecc71' : color,
                 weight: isHighlightGroup ? (this.baseWeight * 1.5) : this.baseWeight,
-                opacity: isHighlightGroup ? 0.8 : 0.4, // 반투명 감각 강조
+                opacity: isHighlightGroup ? 0.8 : 0.4,
                 lineJoin: 'round',
                 lineCap: 'round',
                 renderer: this.canvasRenderer,
@@ -511,6 +511,13 @@ class RoadNetworkManager {
                 pane: 'overlayPane'
             }).addTo(this.layerGroup);
         });
+    }
+
+    render() {
+        if (!map) return;
+
+        // 1. Edges Rendering (뷰포트 내/교차 에지 선별 렌더링)
+        this._renderEdges();
 
         // 2. [핵심 최적화] 화면 가시영역(Viewport Bounds) 기반 노드, 중간점 핸들 및 라벨 선별 렌더링
         this._updateNodesView();

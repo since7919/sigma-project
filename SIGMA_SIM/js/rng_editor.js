@@ -13,14 +13,16 @@ Object.assign(RoadNetworkManager.prototype, {
 
         // [성능] 지도 이동 및 줌 변경 시 뷰포트 내 노드와 라벨만 디바운스로 동적 갱신
         map.on('moveend zoomend', () => {
-            if (this.isActive && (this.isEditMode || this.highlightGroupId)) {
-                if (this._updateTimer) clearTimeout(this._updateTimer);
-                this._updateTimer = setTimeout(() => {
+            if (!this.isActive) return;
+            if (this._updateTimer) clearTimeout(this._updateTimer);
+            this._updateTimer = setTimeout(() => {
+                if (typeof this._renderEdges === 'function') this._renderEdges();
+                if (this.isEditMode || this.highlightGroupId) {
                     this._updateNodesView();
                     this._updateVertexHandles();
                     this._updateLabelsView();
-                }, 50);
-            }
+                }
+            }, 60);
         });
 
         // Visual Feedback Layer for Deletion
