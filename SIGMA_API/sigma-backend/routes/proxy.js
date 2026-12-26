@@ -4,6 +4,8 @@
 const express = require('express');
 const https = require('https');
 const axios = require('axios');
+const { supabase } = require('../services/shared');
+const { getUticSignalBundle } = require('../services/utic_bundle');
 
 function createProxyRouter({
     UTIC_API_KEY,
@@ -15,7 +17,7 @@ function createProxyRouter({
 }) {
     const router = express.Router();
     const uticProxyCache = new Map();
-    const UTIC_CACHE_TTL_MS = 5 * 60 * 1000;
+    const UTIC_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24시간 캐싱 (준정적 신호계획/시그널맵)
     const UTIC_MAX_CONCURRENT = 12;
     let uticActiveCount = 0;
     const uticWaitQueue = [];
@@ -46,6 +48,29 @@ function createProxyRouter({
             else uticWaitQueue.push(run);
         });
     }
+
+    // ── UTIC 신호계획 통합 번들 API (24h 캐시 → Supabase DB 우선 → 미적재 시 UTIC 폴백) ──
+    router.get('/api/utic/signal-bundle', async (req, res) => {
+        const { regionCode, intNo, intNm, refresh } = req.query;
+        if (!regionCode || (!intNo && !intNm)) {
+            return res.status(400).json({ error: 'regionCode와 intNo(또는 intNm)가 필요합니다.' });
+        }
+        try {
+            const bundle = await getUticSignalBundle({
+                supabase,
+                regionCode,
+                intNo,
+                intNm,
+                serviceKey: UTIC_SERVICE_KEY || UTIC_API_KEY,
+                enqueueUticFetch,
+                forceRefresh: refresh === '1' || refresh === 'true'
+            });
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+            res.json(bundle);
+        } catch (error) {
+            sendErrorResponse(res, error, 'UTIC 신호 번들 조회에 실패했습니다.');
+        }
+    });
 
     router.get('/api/proxy/utic', async (req, res) => {
         let { url, regionCode, itstNm } = req.query;
@@ -86,7 +111,7 @@ function createProxyRouter({
 
         const fetchPromise = enqueueUticFetch(url).then(r => r.data);
         uticProxyCache.set(url, { timestamp: now, promise: fetchPromise });
-        if (uticProxyCache.size > 500) {
+        if (uticProxyCache.size > 1500) {
             uticProxyCache.delete(uticProxyCache.keys().next().value);
         }
 

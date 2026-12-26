@@ -64,7 +64,7 @@ setInterval(() => {
 }, 60000);
 
 app.use('/api', (req, res, next) => {
-    if (req.url === '/ping' || req.url === '/health') return next();
+    if (req.url === '/ping' || req.url === '/health' || req.path.startsWith('/utic/signal-bundle')) return next();
 
     const clientIp = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || 'unknown';
     const now = Date.now();
