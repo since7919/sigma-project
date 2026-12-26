@@ -15,7 +15,8 @@ export default function MapSignalOverlay({ intersection, uticUpdateTick, onMapSi
     phaseB,
     remainA,
     remainB,
-    sigMapData
+    sigMapData,
+    sigMapDataList
   } = useRealtimeSignal({ intersection, mainPhases });
 
   const isSeoul = useMemo(() => {
@@ -33,7 +34,8 @@ export default function MapSignalOverlay({ intersection, uticUpdateTick, onMapSi
     remainA, 
     remainB, 
     uticUpdateTick, 
-    sigMapData, 
+    sigMapData,
+    sigMapDataList,
     customAngles: intersection.custom_angles 
   });
 
@@ -90,11 +92,14 @@ export default function MapSignalOverlay({ intersection, uticUpdateTick, onMapSi
     });
 
     const hasAnyData = compassStates.some(s => s.vehHasData || s.pedHasData);
-    if (!hasAnyData) return null;
-
     const connectingBadge = isConnecting
       ? `<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(15, 23, 42, 0.92); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.7); border-radius: 10px; padding: 2px 7px; font-size: 10px; font-weight: 700; white-space: nowrap; z-index: 10002; box-shadow: 0 0 8px rgba(56,189,248,0.4);">⏳ 연결중</div>`
       : '';
+    if (!hasAnyData) {
+      return isConnecting
+        ? `<div class="compass-center-overlay-wrapper" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 180px; height: 180px; pointer-events: none; z-index: 9999;">${connectingBadge}</div>`
+        : null;
+    }
 
     return `
       <div class="compass-center-overlay-wrapper" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); zoom: var(--compass-scale-11, 1.1); transform-origin: center; pointer-events: none; z-index: 9999; width: 180px; height: 180px;">
@@ -137,7 +142,7 @@ export default function MapSignalOverlay({ intersection, uticUpdateTick, onMapSi
         ${connectingBadge}
       </div>
     `;
-  }, [intersection, cropData, phaseA, phaseB, remainA, remainB, sigMapData, isSeoul, displayMode, isSeoul ? uticUpdateTick : 0]);
+  }, [intersection, cropData, phaseA, phaseB, remainA, remainB, sigMapData, sigMapDataList, isSeoul, displayMode, isSeoul ? uticUpdateTick : 0]);
 
   const map = useMap();
   

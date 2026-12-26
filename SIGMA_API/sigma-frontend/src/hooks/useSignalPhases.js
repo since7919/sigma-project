@@ -128,6 +128,64 @@ export function useSignalPhases({ intersection, isSeoul, cropData, phaseA, phase
           }
         });
       }
+    } else if (activeSigMapList.length > 0) {
+      // TSI 허브 공통 양식(SigMap) 기반 자동 현시 추출 (대구 L29, 대전 L30 등 L02 외 모든 지역 대응)
+      const fbMap = { 1: 0, 2: 90, 3: 180, 4: 270, 5: 45, 6: 135, 7: 225, 8: 315 };
+      const fbDirMap = { 1: '북', 2: '동', 3: '남', 4: '서', 5: '북동', 6: '남동', 7: '남서', 8: '북서' };
+      const seenKeys = new Set();
+
+      const primaryPlan = activeSigMapList[0];
+      ['A', 'B'].forEach(ring => {
+        const ringData = ring === 'A' ? (primaryPlan.ringA || []) : (primaryPlan.ringB || []);
+        for (let i = 0; i < ringData.length; i++) {
+          const step = ringData[i];
+          const phaseNo = getPhaseNoForStep(i, primaryPlan);
+          for (let lsuIdx = 1; lsuIdx <= 8; lsuIdx++) {
+            const carHex = toHex(step[`car${lsuIdx}`]);
+            const angle = fbMap[lsuIdx] ?? 0;
+            const direction = fbDirMap[lsuIdx] || '북';
+
+            if (carHex === '01' || carHex === '10' || carHex === '11') {
+              const vType = carHex === '01' ? 'S' : 'L';
+              const vKey = `${ring}_${phaseNo}_${lsuIdx}_${vType}`;
+              if (!seenKeys.has(vKey)) {
+                seenKeys.add(vKey);
+                phases.push({
+                  direction,
+                  outputType: vType === 'S' ? '직진(1)' : '좌회전(2)',
+                  pedestrian: 0,
+                  type: vType,
+                  angle,
+                  exactAngle: angle,
+                  ring,
+                  idx: phaseNo,
+                  lsuIdx,
+                  inferred: true
+                });
+              }
+            }
+
+            if (isPedActive(step[`ped${lsuIdx}`])) {
+              const pKey = `${ring}_${phaseNo}_${lsuIdx}_P`;
+              if (!seenKeys.has(pKey)) {
+                seenKeys.add(pKey);
+                phases.push({
+                  direction,
+                  outputType: '보행(3)',
+                  pedestrian: 0,
+                  type: 'P',
+                  angle,
+                  exactAngle: angle,
+                  ring,
+                  idx: phaseNo,
+                  lsuIdx,
+                  inferred: true
+                });
+              }
+            }
+          }
+        }
+      });
     }
 
     // Apply custom angles
@@ -379,5 +437,5 @@ export function useSignalPhases({ intersection, isSeoul, cropData, phaseA, phase
       }),
       all: phases
     };
-  }, [intersection, isSeoul, cropData, phaseA, phaseB, remainA, remainB, uticUpdateTick, sigMapData, customAngles]);
+  }, [intersection, isSeoul, cropData, phaseA, phaseB, remainA, remainB, uticUpdateTick, sigMapData, sigMapDataList, customAngles]);
 }
