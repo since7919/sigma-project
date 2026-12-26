@@ -264,7 +264,11 @@ function testBackendMiddlewareAndRoutes() {
     assert.strictEqual(auth.isValidAdminPassword(''), false);
     assert.strictEqual(auth.isValidAdminPassword('wrong-pw'), false);
     assert.strictEqual(auth.isValidAdminPassword('1234'), false, 'Legacy password bypass 1234 must be rejected');
-    assert.strictEqual(auth.isValidAdminPassword(auth.ADMIN_WRITE_PASSWORD), true);
+    if (auth.ADMIN_WRITE_PASSWORD) {
+        assert.strictEqual(auth.isValidAdminPassword(auth.ADMIN_WRITE_PASSWORD), true);
+    } else {
+        assert.strictEqual(auth.isValidAdminPassword('251227'), false, 'Hardcoded fallback password must be rejected');
+    }
 
     const audit = require(path.join(ROOT, 'SIGMA_API/sigma-backend/middleware/audit_log.js'));
     const entry = audit.recordAudit({ action: 'UPDATE', target: 'L01-TEST', summary: 'unit-test', ip: '127.0.0.1' }, null);

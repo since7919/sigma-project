@@ -4,7 +4,9 @@ import axios from 'axios';
 const API_BASE = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
   ? 'http://localhost:4000' : 'https://sigma-project-245n.onrender.com';
 
-const requestCache = {};
+const requestCache = new Map();
+const REQUEST_CACHE_TTL_MS = 30 * 60 * 1000; // 30분 TTL
+const REQUEST_CACHE_MAX = 300; // 최대 300개 유지 (메모리 누수 방지)
 const MAX_CONCURRENT_REQUESTS = 8;
 let activeRequestCount = 0;
 const requestQueue = [];
@@ -46,12 +48,25 @@ function enqueueClientGet(url) {
 }
 
 async function cachedGet(url) {
-  if (requestCache[url]) return requestCache[url];
+  const now = Date.now();
+  const cached = requestCache.get(url);
+  if (cached) {
+    if (now - cached.timestamp < REQUEST_CACHE_TTL_MS) {
+      return cached.promise;
+    }
+    requestCache.delete(url);
+  }
+
   const promise = enqueueClientGet(url).catch(err => {
-    delete requestCache[url];
+    requestCache.delete(url);
     throw err;
   });
-  requestCache[url] = promise;
+  requestCache.set(url, { timestamp: now, promise });
+
+  if (requestCache.size > REQUEST_CACHE_MAX) {
+    const oldestKey = requestCache.keys().next().value;
+    requestCache.delete(oldestKey);
+  }
   return promise;
 }
 

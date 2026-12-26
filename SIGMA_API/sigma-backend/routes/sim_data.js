@@ -666,7 +666,6 @@ router.get('/api/sim/junction-detail/:id', async (req, res) => {
       tod_plans: cleanedTodPlans
     });
   } catch (err) {
-    generationLocks[file] = false;
     sendErrorResponse(res, err, '교차로 상세 정보 조회에 실패했습니다.');
   }
 });

@@ -7,9 +7,9 @@ const crypto = require('crypto');
 
 const _envPassword = process.env.ADMIN_WRITE_PASSWORD || process.env.ADMIN_PASSWORD || '';
 if (!_envPassword) {
-    console.warn('[SECURITY WARN] ADMIN_WRITE_PASSWORD 환경변수가 설정되지 않았습니다. Render 환경변수 설정을 권장합니다.');
+    console.warn('[SECURITY WARN] ADMIN_WRITE_PASSWORD 환경변수가 설정되지 않았습니다. 관리자 쓰기 API가 차단됩니다(fail-closed).');
 }
-const ADMIN_WRITE_PASSWORD = _envPassword || '251227';
+const ADMIN_WRITE_PASSWORD = _envPassword;
 
 function safeEquals(a, b) {
     const ba = Buffer.from(String(a), 'utf8');
@@ -19,7 +19,7 @@ function safeEquals(a, b) {
 }
 
 function isValidAdminPassword(password) {
-    if (!password || typeof password !== 'string') return false;
+    if (!ADMIN_WRITE_PASSWORD || !password || typeof password !== 'string') return false;
     return safeEquals(password, ADMIN_WRITE_PASSWORD);
 }
 

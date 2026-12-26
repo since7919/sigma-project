@@ -11,7 +11,6 @@ const {
     BASE_DIR,
     supabase,
     isValidAdminPassword,
-    generationLocks,
     fetchUrl,
     fetchAllSupabase,
     sendErrorResponse,
@@ -245,7 +244,6 @@ router.get('/api/intersections/nearest', async (req, res) => {
       res.json({ success: false, message: '가장 가까운 교차로를 찾을 수 없습니다.' });
     }
   } catch (err) {
-    generationLocks[file] = false;
     sendErrorResponse(res, err, '가장 가까운 교차로 조회 중 오류가 발생했습니다.');
   }
 });
@@ -303,7 +301,6 @@ router.get('/api/intersections', async (req, res) => {
     
     res.json(allData);
   } catch (err) {
-    generationLocks[file] = false;
     sendErrorResponse(res, err, '교차로 데이터 조회 중 오류가 발생했습니다.');
   }
 });

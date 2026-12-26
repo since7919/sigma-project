@@ -54,13 +54,8 @@ const REGION_MAP = {
 
 // [5] 메인 레이아웃
 function App() {
-  // Render 서버 슬립 방지용 Keep-Alive 핑 (1분 간격)
+  // Render 서버 슬립 방지용 Keep-Alive 핑 (1분 간격, DB 미조회 /health 경량 호출)
   useEffect(() => {
-    fetch(`${API_BASE}/api/intersections`)
-      .then(res => res.json())
-      .then(data => setIntersections(data))
-      .catch(err => console.error(err));
-      
     // 주현시 로드
     const fetchMainPhases = () => {
       fetch(`${API_BASE}/api/main-phases`)
@@ -69,10 +64,9 @@ function App() {
         .catch(err => console.error(err));
     };
     fetchMainPhases();
-    // Expose fetch function if needed outside, but since we can just update local state on save, it's fine.
-      
+
     const pingInterval = setInterval(() => {
-      fetch(`${API_BASE}/api/intersections?limit=1`)
+      fetch(`${API_BASE}/health`)
         .catch(err => console.log('Keep-alive ping error:', err));
     }, 60000);
     return () => clearInterval(pingInterval);

@@ -22,7 +22,6 @@ const {
     csvHeaderToStatsDbCol,
     escapeCsvCell,
     stripCsvRowsByJid,
-    generationLocks,
     uploadToCDN
 } = require('../services/shared');
 
@@ -163,7 +162,6 @@ router.get('/api/sim/revert-junction', async (req, res) => {
 
     res.json(result);
   } catch (err) {
-    generationLocks[file] = false;
     sendErrorResponse(res, err, '교차로 데이터 복원에 실패했습니다.');
   }
 });
@@ -916,7 +914,6 @@ router.post('/api/sim/batch-update-groups', async (req, res) => {
 
     res.json(result);
   } catch (err) {
-    generationLocks[file] = false;
     sendErrorResponse(res, err, '그룹마스터 일괄 업데이트에 실패했습니다.');
   }
 });
@@ -965,7 +962,6 @@ router.post('/api/sim/batch-update-stats', async (req, res) => {
     });
     res.json(result);
   } catch (err) {
-    generationLocks[file] = false;
     sendErrorResponse(res, err, '통계 데이터 일괄 업데이트에 실패했습니다.');
   }
 });
@@ -1014,7 +1010,6 @@ router.post('/api/sim/batch-update-yearbook', async (req, res) => {
     });
     res.json(result);
   } catch (err) {
-    generationLocks[file] = false;
     sendErrorResponse(res, err, '민원 데이터 일괄 업데이트에 실패했습니다.');
   }
 });
