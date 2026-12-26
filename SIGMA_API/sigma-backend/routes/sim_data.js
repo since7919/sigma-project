@@ -21,6 +21,7 @@ const {
     STATS_DB_COLUMNS,
     dbStatsRowToCsvLine,
     escapeCsvCell,
+    parseCsvRow,
     SIM_REGION_MAP,
     SIM_REGION_ORDER,
     generationLocks,
