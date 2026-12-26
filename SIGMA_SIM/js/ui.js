@@ -854,7 +854,8 @@ function refreshJunctionTooltip(jid) {
 
 function bindNewTooltip(j, jid, content) {
     const z = window.map ? window.map.getZoom() : 18;
-    const isPermanent = (z >= 16 || jid === STATE.activeJid) && (STATE.showAllTooltips || jid === STATE.activeJid || STATE.showCycleColors || STATE.showName || STATE.showId || STATE.showSeq || STATE.showPolice || STATE.showOffice || STATE.showCycle || STATE.showOffset || STATE.showLatLng || STATE.showGroup || STATE.showController);
+    const isPermanent = (z >= 14) && (STATE.showAllTooltips || STATE.showCycleColors || STATE.showName || STATE.showId || STATE.showSeq || STATE.showPolice || STATE.showOffice || STATE.showCycle || STATE.showOffset || STATE.showLatLng || STATE.showGroup || STATE.showController);
+    j.lastPermanentState = isPermanent;
     j.marker.bindTooltip(content, {
         permanent: isPermanent,
         direction: 'top',
