@@ -9,12 +9,19 @@ const { supabase, fetchUrl, fetchAllSupabase, sendErrorResponse, UTIC_API_KEY } 
 function normalizeUpdDtime(val) {
   if (val === undefined || val === null || val === '') return null;
   if (typeof val === 'number' && !isNaN(val)) {
-    // Excel serial date -> ISO string (UTC 기준)
-    const utcMs = Math.round((val - 25569) * 86400 * 1000);
-    const d = new Date(utcMs);
-    if (!isNaN(d.getTime())) return d.toISOString();
+    return val;
   }
-  return String(val).trim() || null;
+  const str = String(val).trim();
+  if (!str) return null;
+  const asNum = Number(str);
+  if (!isNaN(asNum)) return asNum;
+  // 날짜 문자열("YYYY-MM-DD HH:mm:ss") -> Excel serial date (double precision 호환)
+  const isoLike = str.includes('T') ? str : str.replace(' ', 'T') + 'Z';
+  const d = new Date(isoLike);
+  if (!isNaN(d.getTime())) {
+    return Math.round(((d.getTime() / 86400000) + 25569) * 1e6) / 1e6;
+  }
+  return null;
 }
 
 async function syncUticIntersections(regionCode) {

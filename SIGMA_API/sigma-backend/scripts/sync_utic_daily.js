@@ -61,11 +61,19 @@ function parseArgs(argv) {
 function normalizeUpdDtime(val) {
     if (val === undefined || val === null || val === '') return null;
     if (typeof val === 'number' && !isNaN(val)) {
-        const utcMs = Math.round((val - 25569) * 86400 * 1000);
-        const d = new Date(utcMs);
-        if (!isNaN(d.getTime())) return d.toISOString();
+        return val;
     }
-    return String(val).trim() || null;
+    const str = String(val).trim();
+    if (!str) return null;
+    const asNum = Number(str);
+    if (!isNaN(asNum)) return asNum;
+    // 날짜 문자열("YYYY-MM-DD HH:mm:ss") -> Excel serial date (double precision 호환)
+    const isoLike = str.includes('T') ? str : str.replace(' ', 'T') + 'Z';
+    const d = new Date(isoLike);
+    if (!isNaN(d.getTime())) {
+        return Math.round(((d.getTime() / 86400000) + 25569) * 1e6) / 1e6;
+    }
+    return null;
 }
 
 function parseCoord(val, intDigits) {
@@ -151,7 +159,7 @@ async function syncRegionMaster(regionCode, dryRun) {
         records.push(rec);
 
         // 신규 교차로이거나 upd_dtime이 변경된 경우만 신호 번들 증분 대상에 추가
-        if (!prev || (updDtime && prev.upd_dtime !== updDtime)) {
+        if (!prev || (updDtime !== null && String(prev.upd_dtime) !== String(updDtime))) {
             changedItems.push(rec);
         }
     }
@@ -228,7 +236,7 @@ async function runDaily(opts) {
 
             const targets = changedItems.filter(item => {
                 const prevUpd = bundleMap.get(String(item.int_no));
-                return !prevUpd || (item.upd_dtime && prevUpd !== item.upd_dtime);
+                return prevUpd == null || (item.upd_dtime !== null && String(prevUpd) !== String(item.upd_dtime));
             });
 
             console.log(`[BUNDLE] ${regionCode}: 신호 번들 증분 수집 대상 ${targets.length}건 (잔여 호출 예산: ${opts.maxCalls - apiCalls}회)`);
@@ -280,7 +288,7 @@ async function runDaily(opts) {
                             regionCode,
                             intNo: item.int_no,
                             intNm: item.int_nm,
-                            updDtime: item.upd_dtime,
+                            updDtime: item.upd_dtime !== null ? String(item.upd_dtime) : null,
                             bundle: {
                                 source: 'utic',
                                 weeklyPlans: built.weeklyPlans,
