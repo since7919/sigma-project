@@ -1,10 +1,15 @@
 /**
  * services/utic_bundle.js
  * ──────────────────────────────────────────────────────────────
- * UTIC 교차로 신호계획(CRWD·CROP·SigMap) 통합 조회 서비스
- * 1순위: 24시간 서버 인메모리 캐시
- * 2순위: Supabase DB 기적재 데이터 (junctions, tod_plans, signal_maps)
- * 3순위: 외부 UTIC Open API 폴백 (DB 미적재 지역용, 24시간 캐싱)
+ * UTIC 교차로 신호계획(CRWD·CROP·SigMap) 통합 조회 서비스 (SIGMA_API 원천 계층)
+ * 데이터 분리 원칙:
+ *   - 쓰기 대상은 오직 SIGMA_API 전용 테이블(utic_signal_bundles)뿐.
+ *   - SIGMA_SIM 테이블(junctions, tod_plans, signal_maps)은 절대 수정하지 않음.
+ * 조회 우선순위:
+ *   1순위: 24시간 서버 인메모리 캐시
+ *   2순위: SIGMA_API 전용 원천 테이블 (utic_signal_bundles)
+ *   3순위: (테이블 미생성 시 임시 호환) SIGMA_SIM 테이블 읽기 전용 폴백
+ *   4순위: 외부 UTIC Open API 1회 수집 폴백 (성공 시 utic_signal_bundles에 저장)
  */
 
 const DAY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -262,6 +267,66 @@ async function fetchUticJsonPages({ service, endpoint, regionCode, intNm, servic
     return allItems;
 }
 
+async function fetchFromUticBundleTable(supabase, regionCode, intNo) {
+    if (!supabase || !intNo) return { exists: true, bundle: null };
+    const { data, error } = await supabase
+        .from('utic_signal_bundles')
+        .select('region_cd, int_no, int_nm, upd_dtime, source, weekly_plans, all_tod_plans, global_phase_plans, sig_map_data_list, updated_at')
+        .eq('region_cd', regionCode)
+        .eq('int_no', String(intNo))
+        .limit(1);
+
+    if (error) {
+        if (error.code === 'PGRST205') return { exists: false, bundle: null };
+        throw error;
+    }
+    if (!data || data.length === 0) return { exists: true, bundle: null };
+
+    const row = data[0];
+    return {
+        exists: true,
+        bundle: {
+            success: true,
+            source: 'utic_db',
+            junctionId: `${row.region_cd}-${row.int_no}`,
+            updDtime: row.upd_dtime || null,
+            serverTime: new Date().toISOString(),
+            weeklyPlans: row.weekly_plans || {},
+            allTodPlans: row.all_tod_plans || {},
+            globalPhasePlans: Array.isArray(row.global_phase_plans) ? row.global_phase_plans : [],
+            sigMapDataList: Array.isArray(row.sig_map_data_list) ? row.sig_map_data_list : []
+        }
+    };
+}
+
+async function saveToUticBundleTable(supabase, { regionCode, intNo, intNm, updDtime = null, bundle }) {
+    if (!supabase || !intNo || !bundle) return false;
+    const now = new Date().toISOString();
+    const { error } = await supabase
+        .from('utic_signal_bundles')
+        .upsert({
+            region_cd: String(regionCode),
+            int_no: String(intNo),
+            int_nm: intNm || null,
+            upd_dtime: updDtime || null,
+            source: bundle.source || 'utic',
+            weekly_plans: bundle.weeklyPlans || {},
+            all_tod_plans: bundle.allTodPlans || {},
+            global_phase_plans: Array.isArray(bundle.globalPhasePlans) ? bundle.globalPhasePlans : [],
+            sig_map_data_list: Array.isArray(bundle.sigMapDataList) ? bundle.sigMapDataList : [],
+            synced_at: now,
+            updated_at: now
+        }, { onConflict: 'region_cd,int_no' });
+
+    if (error) {
+        if (error.code !== 'PGRST205') {
+            console.warn(`[UTIC Bundle] upsert failed for ${regionCode}-${intNo}:`, error.message);
+        }
+        return false;
+    }
+    return true;
+}
+
 async function fetchFromSupabase(supabase, regionCode, intNo) {
     if (!supabase || !intNo) return null;
     const directId = `${regionCode}-${intNo}`;
@@ -362,17 +427,28 @@ async function getUticSignalBundle({
     }
 
     const fetchPromise = (async () => {
-        // 1. Supabase DB 우선 조회 (외부 UTIC API 호출 0회)
+        let bundleTableAvailable = true;
+
+        // 1. SIGMA_API 전용 원천 테이블(utic_signal_bundles) 최우선 조회
         if (!forceRefresh) {
+            try {
+                const { exists, bundle } = await fetchFromUticBundleTable(supabase, rCode, iNo);
+                bundleTableAvailable = exists;
+                if (bundle) return bundle;
+            } catch (err) {
+                console.warn(`[UTIC Bundle] utic_signal_bundles lookup failed for ${cacheKey}:`, err.message);
+            }
+
+            // 2. (전환기 읽기 전용 폴백) utic_signal_bundles 미생성 또는 미적재 시 기존 DB 읽기 전용 조회
             try {
                 const dbBundle = await fetchFromSupabase(supabase, rCode, iNo);
                 if (dbBundle) return dbBundle;
             } catch (err) {
-                console.warn(`[UTIC Bundle] DB lookup failed for ${cacheKey}:`, err.message);
+                console.warn(`[UTIC Bundle] legacy DB read-only fallback failed for ${cacheKey}:`, err.message);
             }
         }
 
-        // 2. DB 미적재 지역만 외부 UTIC Open API 1회 수집 폴백
+        // 3. DB 미적재 지역만 외부 UTIC Open API 1회 수집 폴백 (SIGMA_API 전용 테이블에만 저장)
         if (!iNm || !serviceKey) {
             return {
                 success: true,
@@ -419,7 +495,7 @@ async function getUticSignalBundle({
         ]);
 
         const built = buildBundleFromUticRaw(iNo, crwdItems, cropItems, sigMapItems);
-        return {
+        const resultBundle = {
             success: true,
             source: built.hasData ? 'utic' : 'empty',
             serverTime: new Date().toISOString(),
@@ -428,6 +504,17 @@ async function getUticSignalBundle({
             globalPhasePlans: built.globalPhasePlans,
             sigMapDataList: built.sigMapDataList
         };
+
+        if (built.hasData && bundleTableAvailable) {
+            saveToUticBundleTable(supabase, {
+                regionCode: rCode,
+                intNo: iNo,
+                intNm: iNm,
+                bundle: resultBundle
+            }).catch(() => {});
+        }
+
+        return resultBundle;
     })();
 
     setCacheEntry(cacheKey, fetchPromise);
@@ -444,5 +531,8 @@ module.exports = {
     getUticSignalBundle,
     clearSignalBundleCache,
     buildBundleFromDbRows,
+    buildBundleFromUticRaw,
+    fetchUticJsonPages,
+    saveToUticBundleTable,
     parseWeeklyPlanStr
 };

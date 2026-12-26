@@ -1,0 +1,84 @@
+name: UTIC Daily Incremental Sync (SIGMA_API Only)
+
+on:
+  schedule:
+    # 매일 새벽 03:30 KST (UTC 18:30) - 일일 증분 동기화
+    - cron: '30 18 * * *'
+    # 매주 일요일 새벽 04:00 KST (UTC 19:00 토요일) - 미개방 지역 개방 여부 탐침
+    - cron: '0 19 * * 6'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: '실행 모드 (daily 또는 probe)'
+        required: true
+        default: 'daily'
+        type: choice
+        options:
+          - daily
+          - probe
+      regions:
+        description: '대상 지역코드 (비워두면 기본값, 예: L02,L29,L30)'
+        required: false
+        default: ''
+        type: string
+      max_calls:
+        description: '일일 외부 UTIC API 최대 호출 수 상한'
+        required: false
+        default: '200'
+        type: string
+      dry_run:
+        description: 'DB 쓰기 없이 변경 건수만 확인'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: SIGMA_API/sigma-backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: SIGMA_API/sigma-backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci --omit=dev
+
+      - name: Run UTIC incremental sync (SIGMA_API tables only)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          UTIC_API_KEY: ${{ secrets.UTIC_API_KEY }}
+          UTIC_SERVICE_KEY: ${{ secrets.UTIC_SERVICE_KEY }}
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "0 19 * * 6" ]; then
+            MODE="probe"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            MODE="${{ inputs.mode }}"
+          else
+            MODE="daily"
+          fi
+
+          ARGS="--mode=$MODE --max-calls=${{ inputs.max_calls || '200' }}"
+          if [ -n "${{ inputs.regions }}" ]; then
+            ARGS="$ARGS --regions=${{ inputs.regions }}"
+          fi
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          fi
+
+          echo "Running: node scripts/sync_utic_daily.js $ARGS"
+          node scripts/sync_utic_daily.js $ARGS

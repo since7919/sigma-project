@@ -6,6 +6,17 @@ const axios = require('axios');
 const xlsx = require('xlsx');
 const { supabase, fetchUrl, fetchAllSupabase, sendErrorResponse, UTIC_API_KEY } = require('../services/shared');
 
+function normalizeUpdDtime(val) {
+  if (val === undefined || val === null || val === '') return null;
+  if (typeof val === 'number' && !isNaN(val)) {
+    // Excel serial date -> ISO string (UTC 기준)
+    const utcMs = Math.round((val - 25569) * 86400 * 1000);
+    const d = new Date(utcMs);
+    if (!isNaN(d.getTime())) return d.toISOString();
+  }
+  return String(val).trim() || null;
+}
+
 async function syncUticIntersections(regionCode) {
   const apiRegion = regionCode === 'L01' ? '110' : regionCode;
   // UTIC 교차로 기초정보 엑셀 파일 다운로드 URL
@@ -13,7 +24,7 @@ async function syncUticIntersections(regionCode) {
   
   let res;
   try {
-    res = await axios.get(excelUrl, { responseType: 'arraybuffer' });
+    res = await axios.get(excelUrl, { responseType: 'arraybuffer', timeout: 20000 });
   } catch (err) {
     console.log(`[Sync] ${regionCode} 데이터가 없습니다 (API Error).`);
     return [];
@@ -35,6 +46,21 @@ async function syncUticIntersections(regionCode) {
     return [];
   }
 
+  // 기존 custom_angles 보존
+  const existingAngles = new Map();
+  try {
+    const existingRows = await fetchAllSupabase(() =>
+      supabase.from('utic_intersections').select('int_no, custom_angles').eq('region_cd', regionCode)
+    );
+    (existingRows || []).forEach(r => {
+      if (r.custom_angles && Object.keys(r.custom_angles).length > 0) {
+        existingAngles.set(String(r.int_no), r.custom_angles);
+      }
+    });
+  } catch (e) {
+    console.warn(`[Sync] ${regionCode} custom_angles 보존 조회 실패:`, e.message);
+  }
+
   const seenIds = new Set();
   const records = [];
   const now = new Date().toISOString();
@@ -51,7 +77,8 @@ async function syncUticIntersections(regionCode) {
     const int_no = item.INT_NO || item.itstId;
     if (!int_no || seenIds.has(int_no)) return;
     seenIds.add(int_no);
-    
+
+    const intNoStr = String(int_no);
     records.push({
       region_cd: regionCode,
       int_no: parseInt(int_no, 10),
@@ -60,11 +87,13 @@ async function syncUticIntersections(regionCode) {
       y_coord: parseCoord(item.Y_COORD || item.la, 2),
       node_id: item.NODE_ID || null,
       origin_type: 'UTIC',
+      upd_dtime: normalizeUpdDtime(item.UPD_DTIME),
+      custom_angles: existingAngles.get(intNoStr) || {},
       updated_at: now
     });
   });
   
-  // 기존 지역 데이터 삭제 후 1000개씩 청크로 나누어 삽입
+  // 기존 지역 데이터 삭제 후 1000개씩 청크로 나누어 삽입 (custom_angles 및 upd_dtime 보존)
   await supabase.from('utic_intersections').delete().eq('region_cd', regionCode);
   
   const insertedRecords = [];
