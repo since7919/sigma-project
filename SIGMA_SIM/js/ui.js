@@ -68,6 +68,7 @@ function toggleControls() {
     const isMinimized = controls.classList.contains('minimized');
     
     if (isMinimized) {
+        btn.style.display = '';
         btn.innerHTML = '<span class="handle-icon">🚦</span><span class="handle-text-bottom">신호 시뮬레이터</span>';
         btn.title = "신호 시뮬레이터 펼치기";
         // [연계] 시뮬레이터를 닫으면 신호등 모드도 종료 (이미 켜져 있는 경우만)
@@ -75,8 +76,7 @@ function toggleControls() {
             toggleSignalMode();
         }
     } else {
-        btn.innerHTML = '<span class="handle-icon">▼</span><span class="handle-text-bottom">시뮬레이터 숨기기</span>';
-        btn.title = "시뮬레이터 숨기기";
+        btn.style.display = 'none';
         // [연계] 신호시뮬레이터를 열면 실행 시점의 현재 시간(now)으로 설정
         if (typeof STATE !== 'undefined') STATE.isManualTimeMode = false;
         if (typeof goToCurrentTime === 'function') goToCurrentTime();

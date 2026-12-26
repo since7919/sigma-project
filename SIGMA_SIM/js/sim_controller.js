@@ -138,8 +138,6 @@
                 </div>
             </div>
 
-            <!-- 4. 상태 표시 칩 (우측 정렬) -->
-            <div id="stat" class="sim-status-chip">READY</div>
         </div>
     </div>`;
     }
@@ -208,14 +206,14 @@
         const isMinimized = controls.classList.contains('minimized');
 
         if (isMinimized) {
+            btn.style.display = '';
             btn.innerHTML = '<span class="handle-icon">🚦</span><span class="handle-text-bottom">신호 시뮬레이터</span>';
             btn.title = "신호 시뮬레이터 펼치기";
             if (window.STATE && window.STATE.showSignalArrows) {
                 if (typeof window.toggleSignalMode === 'function') window.toggleSignalMode();
             }
         } else {
-            btn.innerHTML = '<span class="handle-icon">▼</span><span class="handle-text-bottom">시뮬레이터 숨기기</span>';
-            btn.title = "시뮬레이터 숨기기";
+            btn.style.display = 'none';
             // 신호시뮬레이터를 열면 실행 시점의 현재 시간(now)으로 설정
             if (typeof window.STATE !== 'undefined') window.STATE.isManualTimeMode = false;
             if (typeof window.goToCurrentTime === 'function') window.goToCurrentTime();
