@@ -238,8 +238,9 @@ class RoadNetworkManager {
                 const ctx = getSimContext(j, targetSec);
                 const sched = getLinkedSchedule(j, ctx.dayIdx) || (j.schedules ? j.schedules[ctx.dayIdx] : null);
                 const activeIdx = (sched && Array.isArray(sched)) ? findActiveSchedIdx(sched, targetSec) : 0;
-                
-                const p = (j.dayPlans && j.dayPlans[ctx.dayIdx]) ? j.dayPlans[ctx.dayIdx][activeIdx] : null;
+                const activeRow = (sched && Array.isArray(sched)) ? sched[activeIdx] : null;
+                const mappedIdx = (activeRow && activeRow.idx > 0) ? (activeRow.idx - 1) : activeIdx;
+                const p = (j.dayPlans && j.dayPlans[ctx.dayIdx]) ? (j.dayPlans[ctx.dayIdx][mappedIdx] || j.dayPlans[ctx.dayIdx][activeIdx]) : null;
                 if (p && p.splitA) {
                     // [반올림] 소수점 오차로 인한 동일주기 매칭 실패 방지
                     cycle = Math.round(p.splitA.reduce((a, b) => a + b, 0));

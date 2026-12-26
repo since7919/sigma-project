@@ -250,11 +250,15 @@ function updateSim() {
         // 1. TOD 스케줄 및 현재 플랜 먼저 계산 (시그널맵 Fallback 판단을 위해 필수)
         const sched = getLinkedSchedule(j, useDayIdx) || (j.schedules ? j.schedules[useDayIdx] : null);
         const activeIdx = (sched && Array.isArray(sched)) ? findActiveSchedIdx(sched, t) : 0;
-        const isSchedValid = (sched?.[activeIdx] && sched[activeIdx].h !== -1);
-        const currentPlanIdx = (editing && STATE.isManualPlanView) ? (parseInt(UI.planIdx?.value) || 0) : activeIdx;
+        const activeSchedRow = (sched && Array.isArray(sched)) ? sched[activeIdx] : null;
+        const isSchedValid = (activeSchedRow && activeSchedRow.h !== -1);
+        const mappedPlanIdx = (activeSchedRow && activeSchedRow.idx > 0) ? (activeSchedRow.idx - 1) : activeIdx;
+        const currentPlanIdx = (editing && STATE.isManualPlanView) ? (parseInt(UI.planIdx?.value) || 0) : mappedPlanIdx;
         
         // getEffectiveDayPlan은 주말/특수일 플랜이 비어있으면 1번 플랜으로 자동 우회함
-        const targetP = typeof getEffectiveDayPlan === "function" ? getEffectiveDayPlan(j, useDayIdx, currentPlanIdx) : ((j.dayPlans && j.dayPlans[useDayIdx]) ? j.dayPlans[useDayIdx][currentPlanIdx] : null);
+        const targetP = typeof getEffectiveDayPlan === "function"
+            ? (getEffectiveDayPlan(j, useDayIdx, currentPlanIdx) || getEffectiveDayPlan(j, useDayIdx, activeIdx))
+            : ((j.dayPlans && j.dayPlans[useDayIdx]) ? (j.dayPlans[useDayIdx][currentPlanIdx] || j.dayPlans[useDayIdx][activeIdx]) : null);
 
         // 2. 시그널맵 매핑 인덱스 계산 (일계획이 우회되었다면 시그널맵도 같이 우회되어야 함!)
         let activeSignalMapIdx = simCtx.mapIdx;

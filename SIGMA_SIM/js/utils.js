@@ -141,7 +141,9 @@ function getCurrentOperatingOffset(j, t, dayIdx) {
     if (!sched) return 0;
 
     const activeIdx = findActiveSchedIdx(sched, t);
-    const p = (j.dayPlans && j.dayPlans[simDayIdx]) ? j.dayPlans[simDayIdx][activeIdx] : null;
+    const activeRow = sched[activeIdx];
+    const mappedIdx = (activeRow && activeRow.idx > 0) ? (activeRow.idx - 1) : activeIdx;
+    const p = (j.dayPlans && j.dayPlans[simDayIdx]) ? (j.dayPlans[simDayIdx][mappedIdx] || j.dayPlans[simDayIdx][activeIdx]) : null;
     return p ? (p.offset || 0) : 0;
 }
 

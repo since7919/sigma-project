@@ -315,6 +315,31 @@ function testBackendMiddlewareAndRoutes() {
     }
 }
 
+function testMappedPlanIndexResolution() {
+    const ctx = loadScripts(['SIGMA_SIM/js/utils.js'], {
+        STATE: { junctions: {}, groups: {} },
+        document: { getElementById: () => null, addEventListener: () => {} }
+    });
+    const fakeJ = {
+        id: 'L02-TEST',
+        weeklyPlan: '1;1;1;1;1;1;1',
+        dayPlanMapIds: [0],
+        schedules: [[
+            { sIdx: 0, h: 6, m: 0, cycle: 140, idx: 1 },
+            { sIdx: 1, h: 9, m: 0, cycle: 150, idx: 5 },
+            { sIdx: 2, h: 11, m: 30, cycle: 160, idx: 9 },
+            { sIdx: 3, h: -1, m: 0, cycle: 0, idx: 4 }
+        ]],
+        dayPlans: [Array.from({ length: 16 }, (_, k) => (
+            k === 8 ? { cycle: 160, offset: 47, splitA: [40, 40, 40, 40, 0, 0, 0, 0], splitB: [40, 40, 40, 40, 0, 0, 0, 0] }
+                    : { cycle: 0, offset: 0, splitA: [0, 0, 0, 0, 0, 0, 0, 0], splitB: [0, 0, 0, 0, 0, 0, 0, 0] }
+        ))]
+    };
+    const off = ctx.getCurrentOperatingOffset(fakeJ, 13 * 3600, 0);
+    assert.strictEqual(off, 47, 'getCurrentOperatingOffset must resolve sched[activeIdx].idx - 1 (slot 8), not raw schedule row index 2');
+    console.log('[PASS] sched.idx -> dayPlans slot mapping (prevents all-red empty padding slot bug)');
+}
+
 testAllJsSyntax();
 testKhcmExamplesAndProcessView();
 testTsdAnalyzerAndOptimizer();
@@ -322,5 +347,6 @@ testCurvedLinksUndoAndPlatoonBfs();
 testSigmaUxDirtyGuard();
 testPhasePedSumAndDualSync();
 testTsdPopupAndBumpScript();
+testMappedPlanIndexResolution();
 testBackendMiddlewareAndRoutes();
 console.log('\nALL SIGMA REGRESSION TESTS PASSED.');
