@@ -92,7 +92,7 @@ export function useRealtimeSignal({ intersection, mainPhases }) {
     return intersection?.origin_type?.toLowerCase().includes('tdata') || false;
   }, [intersection]);
 
-  const currentMainPhase = mainPhases?.[intersection?.id] || (intersection?.region_cd === 'L02' ? 2 : 1);
+  const currentMainPhase = mainPhases?.[intersection?.id] || 1;
 
   // 1. 통합 신호 번들 1회 조회 (백엔드 24h 캐시 -> Supabase DB 우선 -> 미적재 지역만 UTIC 폴백)
   useEffect(() => {

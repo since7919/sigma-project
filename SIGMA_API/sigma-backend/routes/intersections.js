@@ -308,24 +308,26 @@ router.get('/api/intersections', async (req, res) => {
   }
 });
 
-// 1-3. 교차로 신호등 각도 사용자 맞춤 설정
+// 1-3. 교차로 신호등 각도 사용자 맞춤 설정 (지역코드별 격리 저장)
 router.post('/api/intersections/:int_no/angles', express.json(), async (req, res) => {
   const { int_no } = req.params;
-  const { custom_angles } = req.body;
+  const { custom_angles, region_cd } = req.body;
   if (!int_no || custom_angles === undefined) {
     return res.status(400).json({ error: 'int_no와 custom_angles 데이터가 필요합니다.' });
   }
 
   try {
-    const { error } = await supabase
+    let q = supabase
       .from('utic_intersections')
       .update({ custom_angles: custom_angles })
       .eq('int_no', Number(int_no));
+    if (region_cd) q = q.eq('region_cd', String(region_cd));
 
+    const { error } = await q;
+    if (error) throw error;
     
     res.json({ success: true, message: '각도 설정이 저장되었습니다.' });
   } catch (err) {
-    generationLocks[file] = false;
     sendErrorResponse(res, err, '각도 설정 저장 중 오류가 발생했습니다.');
   }
 });

@@ -6,7 +6,10 @@ export function useSignalPhases({ intersection, isSeoul, cropData, phaseA, phase
     const activeSigMapList = sigMapDataList && sigMapDataList.length > 0 ? sigMapDataList : (sigMapData ? [sigMapData] : []);
     const intersectionConf = isSeoul ? null : (() => {
       const detailData = window.L02_DETAIL_DATA || [];
-      return detailData.find(d => String(d.INT_NO) === String(intersection.int_no)) || null;
+      return detailData.find(d =>
+        String(d.INT_NO) === String(intersection.int_no) &&
+        (!d.REGION_CD || d.REGION_CD === intersection.region_cd)
+      ) || null;
     })();
     let phases = [];
 

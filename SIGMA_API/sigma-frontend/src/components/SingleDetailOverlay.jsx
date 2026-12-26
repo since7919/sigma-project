@@ -60,7 +60,7 @@ export default function SingleDetailOverlay({ intersection, onClose, isDual, for
   const API_BASE = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
     ? 'http://localhost:4000' : 'https://sigma-project-245n.onrender.com';
 
-  const currentMainPhase = mainPhases?.[intersection?.id] || (intersection?.region_cd === 'L02' ? 2 : 1);
+  const currentMainPhase = mainPhases?.[intersection?.id] || 1;
 
   const handleMainPhaseChange = async (e) => {
     const newPhase = e.target.value;
@@ -92,8 +92,11 @@ export default function SingleDetailOverlay({ intersection, onClose, isDual, for
   const detailConf = useMemo(() => {
     if (isSeoul) return null;
     const data = window.L02_DETAIL_DATA || [];
-    return data.find(d => String(d.INT_NO) === String(intersection.int_no)) || null;
-  }, [isSeoul, intersection.int_no]);
+    return data.find(d =>
+      String(d.INT_NO) === String(intersection.int_no) &&
+      (!d.REGION_CD || d.REGION_CD === intersection.region_cd)
+    ) || null;
+  }, [isSeoul, intersection.int_no, intersection.region_cd]);
 
   const phaseDiagramData = useMemo(() => {
     if (!detailConf) return [];
@@ -182,7 +185,12 @@ export default function SingleDetailOverlay({ intersection, onClose, isDual, for
   }, []);
 
   const detailData = window.L02_DETAIL_DATA || [];
-  const conf = !isSeoul ? detailData.find(d => String(d.INT_NO) === String(intersection.int_no)) : null;
+  const conf = !isSeoul
+    ? detailData.find(d =>
+        String(d.INT_NO) === String(intersection.int_no) &&
+        (!d.REGION_CD || d.REGION_CD === intersection.region_cd)
+      )
+    : null;
 
   const [localCustomAngles, setLocalCustomAngles] = useState(intersection.custom_angles || {});
 
@@ -332,7 +340,7 @@ export default function SingleDetailOverlay({ intersection, onClose, isDual, for
               {localTab === 'baseinfo' && (
                 <div style={{ padding: '20px', color: '#fff', fontSize: '13px', height: '100%', overflowY: 'auto' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
-                    <h3 style={{ color: '#00ecff', margin: 0 }}>L02 교차로 기반 정보 (JSON)</h3>
+                    <h3 style={{ color: '#00ecff', margin: 0 }}>{intersection.region_cd || 'UTIC'} 교차로 기반 정보 (JSON)</h3>
                   </div>
 
                   <div style={{ marginBottom: '20px', background: 'rgba(15, 23, 42, 0.6)', padding: '15px', borderRadius: '8px', border: '1px solid #334155' }}>
@@ -354,7 +362,7 @@ export default function SingleDetailOverlay({ intersection, onClose, isDual, for
                               const res = await fetch(`${API_BASE}/api/intersections/${intersection.int_no}/angles`, {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ custom_angles: localCustomAngles })
+                                body: JSON.stringify({ custom_angles: localCustomAngles, region_cd: intersection.region_cd })
                               });
                               if (res.ok) {
                                 alert('각도 설정이 저장되었습니다.');
