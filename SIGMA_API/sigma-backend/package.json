@@ -21,10 +21,10 @@
     "cors": "^2.8.6",
     "csv-parser": "^3.2.1",
     "dotenv": "^17.4.2",
+    "exceljs": "^4.4.0",
     "express": "^5.2.1",
     "iconv-lite": "^0.7.2",
     "proj4": "^2.21.0",
-    "wellknown": "^0.5.0",
-    "xlsx": "^0.18.5"
+    "wellknown": "^0.5.0"
   }
 }

@@ -20,8 +20,8 @@ const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
 const axios = require('axios');
-const xlsx = require('xlsx');
 const supabase = require('../db');
+const { parseXlsxBuffer, normalizeUpdDtime } = require('../services/xlsx_reader');
 const {
     buildBundleFromUticRaw,
     fetchUticJsonPages,
@@ -58,24 +58,6 @@ function parseArgs(argv) {
     return opts;
 }
 
-function normalizeUpdDtime(val) {
-    if (val === undefined || val === null || val === '') return null;
-    if (typeof val === 'number' && !isNaN(val)) {
-        return val;
-    }
-    const str = String(val).trim();
-    if (!str) return null;
-    const asNum = Number(str);
-    if (!isNaN(asNum)) return asNum;
-    // 날짜 문자열("YYYY-MM-DD HH:mm:ss") -> Excel serial date (double precision 호환)
-    const isoLike = str.includes('T') ? str : str.replace(' ', 'T') + 'Z';
-    const d = new Date(isoLike);
-    if (!isNaN(d.getTime())) {
-        return Math.round(((d.getTime() / 86400000) + 25569) * 1e6) / 1e6;
-    }
-    return null;
-}
-
 function parseCoord(val, intDigits) {
     if (!val) return 0;
     let s = String(val).trim();
@@ -110,9 +92,7 @@ async function downloadCrossInfo(regionCode) {
     const apiRegion = regionCode === 'L01' ? '110' : regionCode;
     const url = `http://tsihub.utic.go.kr/tsi/api/CrossRoadInfoService/download/crossInfo?serviceKey=${UTIC_API_KEY}&srchCTId=${apiRegion}`;
     const res = await axios.get(url, { responseType: 'arraybuffer', timeout: 25000 });
-    const wb = xlsx.read(res.data, { type: 'buffer' });
-    const rows = xlsx.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
-    return Array.isArray(rows) ? rows : [];
+    return await parseXlsxBuffer(res.data);
 }
 
 async function syncRegionMaster(regionCode, dryRun) {

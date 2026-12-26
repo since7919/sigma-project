@@ -3,26 +3,8 @@
  */
 const express = require('express');
 const axios = require('axios');
-const xlsx = require('xlsx');
 const { supabase, fetchUrl, fetchAllSupabase, sendErrorResponse, UTIC_API_KEY } = require('../services/shared');
-
-function normalizeUpdDtime(val) {
-  if (val === undefined || val === null || val === '') return null;
-  if (typeof val === 'number' && !isNaN(val)) {
-    return val;
-  }
-  const str = String(val).trim();
-  if (!str) return null;
-  const asNum = Number(str);
-  if (!isNaN(asNum)) return asNum;
-  // 날짜 문자열("YYYY-MM-DD HH:mm:ss") -> Excel serial date (double precision 호환)
-  const isoLike = str.includes('T') ? str : str.replace(' ', 'T') + 'Z';
-  const d = new Date(isoLike);
-  if (!isNaN(d.getTime())) {
-    return Math.round(((d.getTime() / 86400000) + 25569) * 1e6) / 1e6;
-  }
-  return null;
-}
+const { parseXlsxBuffer, normalizeUpdDtime } = require('../services/xlsx_reader');
 
 async function syncUticIntersections(regionCode) {
   const apiRegion = regionCode === 'L01' ? '110' : regionCode;
@@ -39,10 +21,7 @@ async function syncUticIntersections(regionCode) {
 
   let rawItems = [];
   try {
-    const workbook = xlsx.read(res.data, { type: 'buffer' });
-    const sheetName = workbook.SheetNames[0];
-    const sheet = workbook.Sheets[sheetName];
-    rawItems = xlsx.utils.sheet_to_json(sheet);
+    rawItems = await parseXlsxBuffer(res.data);
   } catch (err) {
     console.log(`[Sync] ${regionCode} 엑셀 파싱 에러 (데이터가 없을 수 있음).`);
     return [];
