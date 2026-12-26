@@ -8,7 +8,7 @@ const {
     BASE_DIR,
     supabase,
     CSV_CACHE,
-    ADMIN_WRITE_PASSWORD,
+    isValidAdminPassword,
     UTIC_API_KEY,
     UTIC_SERVICE_KEY,
     fetchUrl,
@@ -744,7 +744,7 @@ router.post('/api/sim/batch-sync-utic/reset', (req, res) => {
 router.post('/api/sim/batch-sync-utic', async (req, res) => {
   const { password, regionCode = 'L02', mode = 'safe' } = req.body;
 
-  if (password !== ADMIN_WRITE_PASSWORD && password !== '1234') {
+  if (!isValidAdminPassword(password)) {
     return res.status(401).json({ error: '관리자 비밀번호가 일치하지 않습니다.' });
   }
 

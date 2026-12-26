@@ -409,10 +409,9 @@ window.validatePasswordComplexity = validatePasswordComplexity;
 window.toggleMfaInput = toggleMfaInput;
 window.hashCredential = hashCredential;
 
-/** 관리자 권한 작업 비밀번호 검증 (사용자 커스텀 비밀번호, 기본 251227, 레거시 1234 허용) */
+/** 관리자 권한 작업 비밀번호 검증 (사용자 커스텀 비밀번호 또는 기본 해시만 허용) */
 async function verifyAdminAuth(pwd) {
     if (!pwd) return false;
-    if (pwd === "1234") return true;
     const stored = getStoredAuth();
     const h = await hashCredential(pwd);
     if (h === stored.passHash) return true;

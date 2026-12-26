@@ -24,8 +24,9 @@ const {
     isValidProxyUrl,
     fetchUrl,
     sendErrorResponse,
+    supabase,
     requireAdminPassword,
-    getAuditLogs
+    getAuditLogsAsync
 } = require('./services/shared');
 const { createSafetyzoneRouter } = require('./routes/safetyzone');
 const { createIntersectionsRouter } = require('./routes/intersections');
@@ -158,8 +159,9 @@ app.use(createProxyRouter({ UTIC_API_KEY, UTIC_SERVICE_KEY, SEOUL_API_KEY, isVal
 app.use(createRealtimeRouter({ startWorker: true }));
 app.use(createAiRouter());
 
-app.get('/api/sim/audit-logs', requireAdminPassword, (req, res) => {
-    res.json({ logs: getAuditLogs(req.query.limit || 100) });
+app.get('/api/sim/audit-logs', requireAdminPassword, async (req, res) => {
+    const result = await getAuditLogsAsync(req.query.limit || 100, supabase);
+    res.json(result);
 });
 
 app.listen(PORT, '0.0.0.0', () => {

@@ -10,7 +10,7 @@ const iconv = require('iconv-lite');
 const {
     BASE_DIR,
     supabase,
-    ADMIN_WRITE_PASSWORD,
+    isValidAdminPassword,
     generationLocks,
     fetchUrl,
     fetchAllSupabase,
@@ -154,7 +154,7 @@ router.get('/api/intersections/sync-seoul', async (req, res) => {
 // 1-1-S. 시그마 시뮬레이터(SIGMA_SIM) 대량 동기화 API (JSON -> DB)
 router.post('/api/intersections/sync-sim', express.json({ limit: '50mb' }), async (req, res) => {
   const { password, intersections } = req.body;
-  if (password !== ADMIN_WRITE_PASSWORD && password !== '1234') {
+  if (!isValidAdminPassword(password)) {
     return res.status(401).json({ error: '비밀번호가 일치하지 않습니다.' });
   }
   if (!Array.isArray(intersections)) {

@@ -37,8 +37,7 @@ router.post('/api/sim/upload-file', express.json({ limit: '50mb' }), async (req,
     return res.status(400).json({ error: 'file_name, file_content가 필요합니다.' });
   }
 
-  const validPassword = process.env.ADMIN_WRITE_PASSWORD || process.env.ADMIN_PASSWORD || '251227';
-  if (password !== validPassword && password !== '1234') {
+  if (!isValidAdminPassword(password)) {
     return res.status(401).json({ error: '관리자 비밀번호가 일치하지 않습니다.' });
   }
   
@@ -802,7 +801,7 @@ router.post('/api/sim/tables/:tableName/bulk', async (req, res) => {
   const { tableName } = req.params;
   const { password, records } = req.body;
   
-  if (password !== ADMIN_WRITE_PASSWORD && password !== '1234') {
+  if (!isValidAdminPassword(password)) {
     return res.status(401).json({ error: '비밀번호가 일치하지 않습니다.' });
   }
 

@@ -263,6 +263,7 @@ function testBackendMiddlewareAndRoutes() {
     assert.strictEqual(typeof auth.isValidAdminPassword, 'function');
     assert.strictEqual(auth.isValidAdminPassword(''), false);
     assert.strictEqual(auth.isValidAdminPassword('wrong-pw'), false);
+    assert.strictEqual(auth.isValidAdminPassword('1234'), false, 'Legacy password bypass 1234 must be rejected');
     assert.strictEqual(auth.isValidAdminPassword(auth.ADMIN_WRITE_PASSWORD), true);
 
     const audit = require(path.join(ROOT, 'SIGMA_API/sigma-backend/middleware/audit_log.js'));

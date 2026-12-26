@@ -8,7 +8,7 @@ const {
     BASE_DIR,
     supabase,
     CSV_CACHE,
-    ADMIN_WRITE_PASSWORD,
+    isValidAdminPassword,
     enqueueDBWrite,
     parseCsvRow,
     updateCSVContent,
@@ -172,7 +172,7 @@ router.get('/api/sim/revert-junction', async (req, res) => {
 router.post('/api/sim/update-junction', async (req, res) => {
   const { jid, interCsvLine, mapCsvLines, todCsvLines, statsCsvLines, password, memo, calendarEvents, reservations, expectedUpdatedAt, forceOverwrite } = req.body;
   if (!jid) return res.status(400).json({ error: 'jid가 필요합니다.' });
-  if (password !== ADMIN_WRITE_PASSWORD && password !== '1234') {
+  if (!isValidAdminPassword(password)) {
     return res.status(401).json({ error: '비밀번호가 일치하지 않습니다.' });
   }
 
@@ -485,7 +485,7 @@ router.post('/api/sim/update-junction', async (req, res) => {
 router.post('/api/sim/delete-junction', async (req, res) => {
   const { jid, password } = req.body;
   if (!jid) return res.status(400).json({ error: 'jid가 필요합니다.' });
-  if (password !== ADMIN_WRITE_PASSWORD && password !== '1234') {
+  if (!isValidAdminPassword(password)) {
     return res.status(401).json({ error: '비밀번호가 일치하지 않습니다.' });
   }
 

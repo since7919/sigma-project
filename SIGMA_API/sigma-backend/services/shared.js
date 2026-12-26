@@ -6,7 +6,7 @@ const path = require('path');
 const fs = require('fs');
 const supabase = require('../db');
 const { ADMIN_WRITE_PASSWORD, isValidAdminPassword, requireAdminPassword } = require('../middleware/auth');
-const { recordAudit, getAuditLogs, extractClientIp } = require('../middleware/audit_log');
+const { recordAudit, getAuditLogs, getAuditLogsAsync, extractClientIp } = require('../middleware/audit_log');
 
 const BASE_DIR = path.resolve(__dirname, '..');
 const CSV_CACHE = {};
@@ -443,6 +443,7 @@ module.exports = {
     requireAdminPassword,
     recordAudit,
     getAuditLogs,
+    getAuditLogsAsync,
     extractClientIp,
     isValidProxyUrl,
     sendErrorResponse,
