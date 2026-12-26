@@ -105,20 +105,22 @@ async function ensureDbVersion(force = false) {
   let debugInfo = null;
   let errorInfo = null;
   try {
-    const [jRes, sRes, metaRes] = await Promise.all([
+    const [jRes, sRes, mRes, metaRes] = await Promise.all([
       supabase.from('junctions').select('updated_at').order('updated_at', { ascending: false }).limit(1),
       supabase.from('intersection_stats').select('updated_at').order('updated_at', { ascending: false }).limit(1),
+      supabase.from('signal_maps').select('updated_at').order('updated_at', { ascending: false }).limit(1),
       supabase.from('sim_csv_storage').select('updated_at').eq('file_name', '_db_meta_version.json').maybeSingle()
     ]);
     const dates = [
       jRes.data?.[0]?.updated_at,
       sRes.data?.[0]?.updated_at,
+      mRes.data?.[0]?.updated_at,
       metaRes.data?.updated_at
     ].filter(d => d).map(d => new Date(d).getTime());
-    debugInfo = { j: jRes, s: sRes, meta: metaRes };
+    debugInfo = { j: jRes, s: sRes, m: mRes, meta: metaRes };
 
     if (dates.length > 0) {
-      global.SIGMA_DB_VERSION = Math.max(...dates) + "_v5";
+      global.SIGMA_DB_VERSION = Math.max(...dates) + "_v6";
     } else {
       global.SIGMA_DB_VERSION = null;
     }
