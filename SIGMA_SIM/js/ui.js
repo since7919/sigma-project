@@ -1226,7 +1226,7 @@ window.importActiveJunctionUTIC = async function() {
     const confirmMsg = `[${j.name} (${j.id} / ${regionName})] 교차로의 신호데이터를 가져오시겠습니까?\n\n`
         + `• 데이터 출처: 시그마 클라우드 DB (Supabase 시그마API 연동)\n`
         + `• 가져올 데이터: TOD 운영계획(1~10 일계획), 주간계획, 시그널맵(Ring A/B), 주현시\n`
-        + `• 일반 사용자 모드: 현재 편집창에 즉시 불러오며, 확인 후 상단의 [☁️ 클라우드 저장]을 눌러 서버에 영구 반영할 수 있습니다.`;
+        + `• 일반 사용자 모드: 현재 편집창에 즉시 불러오며, 확인 후 상단의 [💾 DB 저장]을 눌러 서버에 영구 반영할 수 있습니다.`;
 
     if (!(await window.SigmaUX.confirm(confirmMsg, { title: "UTIC 데이터 가져오기", okText: "가져오기" }))) {
         return;
@@ -1277,7 +1277,7 @@ window.importActiveJunctionUTIC = async function() {
         }
 
         const srcTxt = resData.source === 'supabase_sigma_api' ? '시그마 클라우드 DB' : '경찰청 UTIC';
-        window.SigmaUX.toast(`[${j.name} (${regionName})] ${srcTxt}에서 신호데이터(시그널맵 ${resData.signalMapsCount || 6}개 플랜, TOD 1~10 일계획, 주간계획${resData.mainPhase ? `, 주현시: ${resData.mainPhase}` : ''})를 성공적으로 불러왔습니다!\n\n편집 화면에서 검토 후 [☁️ 클라우드 저장]을 누르면 영구 보존됩니다.`, 'success');
+        window.SigmaUX.toast(`[${j.name} (${regionName})] ${srcTxt}에서 신호데이터(시그널맵 ${resData.signalMapsCount || 6}개 플랜, TOD 1~10 일계획, 주간계획${resData.mainPhase ? `, 주현시: ${resData.mainPhase}` : ''})를 성공적으로 불러왔습니다!\n\n편집 화면에서 검토 후 [💾 DB 저장]을 누르면 영구 보존됩니다.`, 'success');
     } catch (err) {
         window.SigmaUX.toast("신호데이터 가져오기 실패: " + err.message, 'error', 4200);
     } finally {

@@ -193,7 +193,7 @@
                     </select>
                 </div>
                 ${showCloudSave ? `<button class="btn-neon magenta" style="height:32px; padding:0 20px; font-weight:bold; cursor:pointer;" onclick="if(typeof updateActiveJunctionToDB==='function') updateActiveJunctionToDB();">
-                    ☁️ 클라우드 저장
+                    💾 DB 저장
                 </button>` : ''}
             </div>
         `;
@@ -861,7 +861,7 @@
                 <div class="card-title" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                     <span>🛣️ 접근로 도로조건 (기하구조 / 차로폭 / 진행방향 / 도류화시설)</span>
                     <div style="display:flex; align-items:center; gap:8px;">
-                        <button type="button" class="btn-neon magenta" style="height:24px; padding:0 12px; font-size:10.5px; font-weight:700; cursor:pointer;" onclick="if(typeof updateActiveJunctionToDB==='function') updateActiveJunctionToDB();">☁️ 클라우드 저장</button>
+                        <button type="button" class="btn-neon magenta" style="height:24px; padding:0 12px; font-size:10.5px; font-weight:700; cursor:pointer;" onclick="if(typeof updateActiveJunctionToDB==='function') updateActiveJunctionToDB();">💾 DB 저장</button>
                         ${renderExpandedToggleBadge(dirIds)}
                     </div>
                 </div>

@@ -291,7 +291,7 @@
                             <span style="font-size: 13px;">📝</span>
                             <span style="font-size: 12px; font-weight: bold; color: #f8fafc;">교차로 종합 메모</span>
                         </div>
-                        <span style="font-size: 10px; color: #64748b;">☁️ 클라우드 저장 시 통합 반영</span>
+                        <span style="font-size: 10px; color: #64748b;">💾 DB 저장 시 통합 반영</span>
                     </div>
                     
                     <div style="position: relative; display: flex; flex-direction: column;">

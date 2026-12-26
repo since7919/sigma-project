@@ -721,7 +721,7 @@ function syncActiveJunctionData() {
 
 window.saveInfoToDB = async function() {
     if (!STATE.activeJid) {
-        window.SigmaUX.toast("선택된 교차로가 없습니다.\n\n💡 교차로 추가 / 삭제 저장 안내:\n• [교차로 추가]: '➕ 추가' 후 지도 클릭으로 생성된 교차로를 선택하고 '✅ DB 저장'을 누르면 Supabase에 영구 등록됩니다.\n• [교차로 삭제]: 지도나 목록에서 교차로를 선택한 후 '🗑️ 삭제' 버튼을 누르면 관리자 인증을 통해 DB에서 즉시 영구 삭제됩니다.", 'warning', 4200);
+        window.SigmaUX.toast("선택된 교차로가 없습니다.\n\n💡 교차로 추가 / 삭제 저장 안내:\n• [교차로 추가]: '➕ 추가' 후 지도 클릭으로 생성된 교차로를 선택하고 '💾 DB 저장'을 누르면 Supabase에 영구 등록됩니다.\n• [교차로 삭제]: 지도나 목록에서 교차로를 선택한 후 '🗑️ 삭제' 버튼을 누르면 관리자 인증을 통해 DB에서 즉시 영구 삭제됩니다.", 'warning', 4200);
         return;
     }
     

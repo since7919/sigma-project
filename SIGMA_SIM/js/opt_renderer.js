@@ -714,7 +714,7 @@ function renderTemplatePanel() {
         <div class="sector-header-opt flex-row-between gap-10 mb-5 pb-5 border-b-1 mt-10" style="color:#38bdf8; border-bottom-color:#444;">
             <span class="fs-12 fw-800">🛣️ 접근로별 차로 설정 (도로조건 동일 인터페이스 · 실시간 연동)</span>
             <div style="display:flex; align-items:center; gap:8px;">
-                <button type="button" class="btn-neon magenta" style="height:24px; padding:0 12px; font-size:10.5px; font-weight:700; cursor:pointer;" onclick="updateActiveJunctionToDB();">☁️ 클라우드 저장</button>
+                <button type="button" class="btn-neon magenta" style="height:24px; padding:0 12px; font-size:10.5px; font-weight:700; cursor:pointer;" onclick="updateActiveJunctionToDB();">💾 DB 저장</button>
                 <button type="button" onclick="toggleStatsExpand()" style="height:24px; background:rgba(56,189,248,0.12); color:#38bdf8; border:1px solid rgba(56,189,248,0.35); border-radius:4px; padding:2px 8px; font-size:10.5px; cursor:pointer; font-weight:600;">
                     ${showAllDirs ? '➖ 4지 기본 보기' : '➕ 8지 확장 (대각)'}
                 </button>

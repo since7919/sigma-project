@@ -567,7 +567,7 @@ function executeCopySignalMap(fromIdx, toIdx) {
     renderSummaryTable();
     refreshVisibleArrows();
 
-    window.SigmaUX.toast("현재 교차로의 모든 변경사항이 엔진(STATE)에 적용되었습니다.\n전체 DB에 영구 반영하려면 'DB 업데이트' 또는 'DB 통합 저장'을 클릭하세요.", 'success');
+    window.SigmaUX.toast("현재 교차로의 모든 변경사항이 엔진(STATE)에 적용되었습니다.\n전체 DB에 영구 반영하려면 '💾 DB 저장'을 클릭하세요.", 'success');
 }
 
 /* ══════════════════════════════════════════
