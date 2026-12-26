@@ -1,8 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
 
-const API_BASE = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-  ? 'http://localhost:4000' : 'https://sigma-project-245n.onrender.com';
+import { API_BASE } from '../config/constants';
 
 const requestCache = new Map();
 const REQUEST_CACHE_TTL_MS = 30 * 60 * 1000; // 30분 TTL

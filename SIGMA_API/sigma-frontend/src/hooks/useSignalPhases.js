@@ -1,7 +1,9 @@
 import { useMemo } from 'react';
 import { parsePhaseCode, isCarActive, isPedActive, toHex } from '../utils/signalUtils';
+import { useL02DetailReady } from '../utils/loadL02Detail';
 
 export function useSignalPhases({ intersection, isSeoul, cropData, phaseA, phaseB, remainA, remainB, uticUpdateTick, sigMapData, sigMapDataList, customAngles = {} }) {
+  const l02Ready = useL02DetailReady(isSeoul ? null : intersection?.region_cd);
   return useMemo(() => {
     const activeSigMapList = sigMapDataList && sigMapDataList.length > 0 ? sigMapDataList : (sigMapData ? [sigMapData] : []);
     const intersectionConf = isSeoul ? null : (() => {
@@ -440,5 +442,5 @@ export function useSignalPhases({ intersection, isSeoul, cropData, phaseA, phase
       }),
       all: phases
     };
-  }, [intersection, isSeoul, cropData, phaseA, phaseB, remainA, remainB, uticUpdateTick, sigMapData, sigMapDataList, customAngles]);
+  }, [intersection, isSeoul, cropData, phaseA, phaseB, remainA, remainB, uticUpdateTick, sigMapData, sigMapDataList, customAngles, l02Ready]);
 }

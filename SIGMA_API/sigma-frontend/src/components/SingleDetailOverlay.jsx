@@ -6,7 +6,8 @@ import { parsePhaseCode, toHex, getCellClass, isCarActive, isPedActive, clampAng
 import { useSignalPhases } from '../hooks/useSignalPhases';
 import { useRealtimeSignal } from '../hooks/useRealtimeSignal';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
+import { API_BASE } from '../config/constants';
+import { useL02DetailReady } from '../utils/loadL02Detail';
 
 function MapResizer({ mapZoomMode }) {
   const map = useMap();
@@ -57,9 +58,6 @@ export default function SingleDetailOverlay({ intersection, onClose, isDual, for
 
   const mapZoomMode = forceZoom !== undefined ? forceZoom : localZoomMode;
 
-  const API_BASE = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-    ? 'http://localhost:4000' : 'https://sigma-project-245n.onrender.com';
-
   const currentMainPhase = mainPhases?.[intersection?.id] || 1;
 
   const handleMainPhaseChange = async (e) => {
@@ -89,6 +87,8 @@ export default function SingleDetailOverlay({ intersection, onClose, isDual, for
     return intersection.origin_type?.toLowerCase().includes('tdata') || false;
   }, [intersection]);
 
+  const l02Ready = useL02DetailReady(isSeoul ? null : intersection?.region_cd);
+
   const detailConf = useMemo(() => {
     if (isSeoul) return null;
     const data = window.L02_DETAIL_DATA || [];
@@ -96,7 +96,7 @@ export default function SingleDetailOverlay({ intersection, onClose, isDual, for
       String(d.INT_NO) === String(intersection.int_no) &&
       (!d.REGION_CD || d.REGION_CD === intersection.region_cd)
     ) || null;
-  }, [isSeoul, intersection.int_no, intersection.region_cd]);
+  }, [isSeoul, intersection.int_no, intersection.region_cd, l02Ready]);
 
   const phaseDiagramData = useMemo(() => {
     if (!detailConf) return [];

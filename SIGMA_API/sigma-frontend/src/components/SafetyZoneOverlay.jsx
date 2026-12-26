@@ -3,7 +3,7 @@ import { useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import axios from 'axios';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
+import { API_BASE } from '../config/constants';
 
 export default function SafetyZoneOverlay({ isVisible, intersections, uticOpenRegions, activeTab }) {
   const map = useMap();

@@ -16,7 +16,18 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Run syntax & regression tests
         run: node tests/run_tests.js
+
+      - name: Check additional SIGMA_API backend scripts syntax
+        run: |
+          node --check SIGMA_API/sigma-backend/services/utic_bundle.js
+          node --check SIGMA_API/sigma-backend/scripts/sync_utic_daily.js
+
+      - name: Build SIGMA_API frontend
+        working-directory: SIGMA_API/sigma-frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build

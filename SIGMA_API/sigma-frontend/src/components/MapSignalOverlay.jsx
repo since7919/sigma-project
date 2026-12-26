@@ -6,7 +6,7 @@ import { calculateArrowSignals, calculateCompassSignals } from '../utils/signalU
 import { useSignalPhases } from '../hooks/useSignalPhases';
 import { useRealtimeSignal } from '../hooks/useRealtimeSignal';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
+import { API_BASE } from '../config/constants';
 
 export default function MapSignalOverlay({ intersection, uticUpdateTick, onMapSignalToggle, displayMode, mainPhases }) {
   const {
