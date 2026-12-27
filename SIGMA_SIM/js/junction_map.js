@@ -620,6 +620,17 @@ function createArrows(jid) {
     if (!j.arrowConfigs) j.arrowConfigs = {};
     const defPosAngles = [90, 270, 180, 0, 270, 90, 0, 180, 45, 225, 135, 315, 225, 45, 315, 135];
 
+    // ── SIGMA_API 방식 단일 교차로 영역 컨테이너 (간격 + 화살표 크기 통합 스케일) ──
+    // 기존 arrowConfigs({ dLat, dLng, rot })를 100% 호환 유지한 채
+    // 렌더링 시점에만 교차로 중심 기준 로컬 픽셀 좌표(dx, dy)로 변환하여 1개 마커에 통합 배치합니다.
+    const cosLat = Math.cos((j.lat || 37.5) * Math.PI / 180);
+    const PX_PER_DEG_LAT = 280000; // 기준 반경: 차량(0.00014°)≈39px, 보행(0.00022°)≈62px
+    const MAX_RADIUS_PX = 96;      // 과도한 원거리 오프셋 시각 클램프
+    const innerParts = [];
+    const cacheMeta = [];
+
+    if (!j.elemCache) j.elemCache = {};
+
     allMovs.forEach(m => {
         const isPed = (m >= 101 && m <= 116) || pedSet.has(m);
         const arrowData = isPed ? { type: 'WALK', ang: 0 } : getVisualArrow(m);
@@ -659,58 +670,68 @@ function createArrows(jid) {
             j.arrowConfigs[m] = configs;
         }
 
-        j.arrows[m] = [];
-
         configs.forEach((config, idx) => {
-            const pos = [j.lat + config.dLat, j.lng + config.dLng];
+            let dx = config.dLng * PX_PER_DEG_LAT * cosLat;
+            let dy = -config.dLat * PX_PER_DEG_LAT;
+            const dist = Math.hypot(dx, dy);
+            if (dist > MAX_RADIUS_PX) {
+                const k = MAX_RADIUS_PX / dist;
+                dx *= k;
+                dy *= k;
+            }
+            dx = Math.round(dx * 10) / 10;
+            dy = Math.round(dy * 10) / 10;
+
             const currentRot = config.rot !== undefined ? config.rot : arrowData.ang;
             const walkCls = isPed ? 'walk-mode' : '';
-
-            const icon = L.divIcon({
-                className: 'signal-arrow-container',
-                html: `
-                    <div id="icon-${jid}-${m}-${idx}" class="signal-arrow R ${walkCls}" style="transform: translate(-50%, -50%) rotate(${currentRot}deg) scale(var(--arrow-scale)); cursor:pointer; font-size:${isPed ? '11px' : '24px'}; overflow:visible;">
-                            ${isPed ? 'WALK' : arrowData.type}
-                            <div id="timer-${jid}-${m}-${idx}" class="signal-timer" style="display:none; transform: translateX(-50%) rotate(${-currentRot}deg);"></div>
-                    </div>
-                `,
-                iconSize: [0, 0],
-                iconAnchor: [0, 0]
-            });
-
-            const arrowMarker = L.marker(pos, {
-                icon: icon,
-                draggable: false,
-                zIndexOffset: 500,
-                interactive: true
-            }).addTo(map);
-
-            if (!j.elemCache) j.elemCache = {};
             const cacheKey = `${m}-${idx}`;
+
+            innerParts.push(
+                `<div id="icon-${jid}-${m}-${idx}" class="signal-arrow R ${walkCls}" style="position:absolute; left:${dx}px; top:${dy}px; transform: translate(-50%, -50%) rotate(${currentRot}deg); cursor:pointer; font-size:${isPed ? '11px' : '24px'}; overflow:visible;">${isPed ? 'WALK' : arrowData.type}<div id="timer-${jid}-${m}-${idx}" class="signal-timer" style="display:none; transform: translateX(-50%) rotate(${-currentRot}deg);"></div></div>`
+            );
+
             j.elemCache[cacheKey] = {
                 arrow: null,
                 timer: null,
                 lastState: null,
                 lastTimer: null
             };
-
-            arrowMarker.on('add', () => {
-                const el = document.getElementById(`icon-${jid}-${m}-${idx}`);
-                const tm = document.getElementById(`timer-${jid}-${m}-${idx}`);
-                if (j.elemCache[cacheKey]) {
-                    j.elemCache[cacheKey].arrow = el;
-                    j.elemCache[cacheKey].timer = tm;
-                }
-            });
-
-            arrowMarker.on('click', (e) => {
-                L.DomEvent.stopPropagation(e);
-                selectJunction(jid);
-            });
-
-            j.arrows[m].push(arrowMarker);
+            cacheMeta.push({ m, idx, cacheKey });
         });
     });
+
+    if (innerParts.length === 0) return;
+
+    const areaIcon = L.divIcon({
+        className: 'junction-signal-area-marker',
+        html: `<div class="junction-signal-area" id="sig-area-${jid}">${innerParts.join('')}</div>`,
+        iconSize: [0, 0],
+        iconAnchor: [0, 0]
+    });
+
+    const areaMarker = L.marker([j.lat, j.lng], {
+        icon: areaIcon,
+        draggable: false,
+        zIndexOffset: 500,
+        interactive: true
+    }).addTo(map);
+
+    areaMarker.on('add', () => {
+        for (let i = 0; i < cacheMeta.length; i++) {
+            const { m, idx, cacheKey } = cacheMeta[i];
+            if (j.elemCache[cacheKey]) {
+                j.elemCache[cacheKey].arrow = document.getElementById(`icon-${jid}-${m}-${idx}`);
+                j.elemCache[cacheKey].timer = document.getElementById(`timer-${jid}-${m}-${idx}`);
+            }
+        }
+    });
+
+    areaMarker.on('click', (e) => {
+        L.DomEvent.stopPropagation(e);
+        selectJunction(jid);
+    });
+
+    j.arrows._area = areaMarker;
 }
 
 function duplicateArrow(jid, m, idx) {

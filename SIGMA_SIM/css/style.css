@@ -772,6 +772,24 @@ td {
     display: none; /* JS will show it if needed */
 }
 
+/* 단일 교차로 신호 영역 컨테이너 (SIGMA_API 방식: 화살표 간격+크기 통합 스케일) */
+.junction-signal-area-marker {
+    background: transparent !important;
+    border: none !important;
+}
+.junction-signal-area {
+    position: relative;
+    width: 1px;
+    height: 1px;
+    transform: translate(-50%, -50%) scale(var(--arrow-scale, 1));
+    transform-origin: center center;
+    pointer-events: none;
+    overflow: visible;
+}
+.junction-signal-area .signal-arrow {
+    pointer-events: auto;
+}
+
 .signal-arrow {
     font-weight: 800;
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
