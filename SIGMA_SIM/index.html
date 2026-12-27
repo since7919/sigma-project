@@ -19,14 +19,14 @@
     <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
     <script>mermaid.initialize({startOnLoad: false, theme: "dark"});</script>
     <script src="https://cdn.jsdelivr.net/npm/d3-quadtree@3"></script>
-    <link rel="stylesheet" href="css/style.css?v=1798412248087">
+    <link rel="stylesheet" href="css/style.css?v=1798412403445">
     <link rel="stylesheet" href="css/tables.css">
-    <link rel="stylesheet" href="css/panels.css?v=1798412248087">
-    <link rel="stylesheet" href="css/theme.css?v=1798412248087">
-    <link rel="stylesheet" href="css/layout.css?v=1798412248087">
+    <link rel="stylesheet" href="css/panels.css?v=1798412403445">
+    <link rel="stylesheet" href="css/theme.css?v=1798412403445">
+    <link rel="stylesheet" href="css/layout.css?v=1798412403445">
     <!-- External Styles (Consolidated) -->
-    <script src="js/dashboard_map.js?v=1798412248087"></script>
-    <link rel="stylesheet" href="css/modals.css?v=1798412248087">
+    <script src="js/dashboard_map.js?v=1798412403445"></script>
+    <link rel="stylesheet" href="css/modals.css?v=1798412403445">
 
     <style>
         .phase-action-btn {
@@ -398,7 +398,7 @@
             transform: translateY(0) scale(0.97);
         }
     </style>
-    <link rel="stylesheet" href="css/design_system.css?v=1798412248087">
+    <link rel="stylesheet" href="css/design_system.css?v=1798412403445">
 </head>
 
 <body class="left-sidebar-open">
@@ -2335,43 +2335,37 @@
         <div id="tab-civil" class="tab-content">
             <div class="sigma-panel">
                 <div class="card-title">
-                    <span>📢 민원 통계 분석 (Yearbook)</span>
+                    <span>📘 운영 연보 분석</span>
                 </div>
                 <div class="foldable-content">
-                    <p style="font-size:12px; color:#aaa; margin-bottom:15px;">
-                        연보 데이터를 로드하여 교차로별 민원 현황을 분석합니다.<br>
-                        (필수 컬럼: '교차로명')
+                    <p class="civil-desc">
+                        연보 데이터를 불러와 교차로별 민원·운영 현황을 분석합니다. (필수 컬럼: '교차로명')
                     </p>
-                    <div style="display:flex; flex-direction:column; gap:10px;">
-                        <div style="display:grid; grid-template-columns: 1fr 1.5fr; gap:6px;">
-                            <button class="btn-main" onclick="reloadCivilUI()"
-                                style="background:rgba(155, 89, 182, 0.15); border-color:rgba(155, 89, 182, 0.3); color:#9b59b6; font-size:10.5px; padding: 8px 2px;">
-                                🔄 데이터 새로고침 (Reload)
-                            </button>
-                            <button class="btn-main" onclick="showCivilFullTable()"
-                                style="background:rgba(255, 255, 255, 0.05); border-color:rgba(255, 255, 255, 0.1); color:#eee; font-size:11px;">
-                                📋 전체 데이터 테이블 보기
-                            </button>
-                        </div>
+                    <div class="civil-action-grid">
+                        <button class="phase-action-btn phase-btn-cyan" onclick="reloadCivilUI()">
+                            🔄 데이터 새로고침
+                        </button>
+                        <button class="phase-action-btn phase-btn-blue" onclick="showCivilFullTable()">
+                            📋 전체 데이터 테이블
+                        </button>
                     </div>
 
-                    <div id="civil-summary" class="mt-15 p-18 chart-box-bg mb-20"
-                        style="display:none; border: 1px solid rgba(255,255,255,0.05);">
+                    <div id="civil-summary" class="civil-summary-box" style="display:none;">
                         <div id="civil-summary-stats"></div>
-                        <div id="civil-chart-container" class="mt-20 flex-center" style="height:240px;">
+                        <div id="civil-chart-container" class="flex-center" style="height:220px; margin-top:10px;">
                             <canvas id="civilPieChartCanvas"></canvas>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <div class="sigma-panel mt-15">
+            <div class="sigma-panel">
                 <div class="card-title">
-                    <span id="civil-target-name">📍 선택된 교차로 민원</span>
+                    <span id="civil-target-name">📍 선택된 교차로 연보</span>
                 </div>
                 <div class="foldable-content">
-                    <div id="civil-list" class="scroll-y p-0 fs-11" style="max-height:600px; min-height:100px;">
-                        <div class="text-dim-dark text-center mt-20">지도에서 교차로를 선택하세요.</div>
+                    <div id="civil-list" class="scroll-y civil-list-box">
+                        <div class="text-center" style="color:#94a3b8; padding:18px 0;">지도에서 교차로를 선택하세요.</div>
                     </div>
                 </div>
             </div>
@@ -2477,59 +2471,59 @@
          모듈화된 JS 파일 (의존성 순서대로 로드)
          ═══════════════════════════════════════════════════ -->
     <!-- Dashboard & Visualization -->
-    <script src="js/security.js?v=1798412248087"></script>
-    <script src="js/sigma_ux.js?v=1798412248087"></script>
+    <script src="js/security.js?v=1798412403445"></script>
+    <script src="js/sigma_ux.js?v=1798412403445"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/fuse.js/dist/fuse.min.js"></script>
-    <script src="js/dashboard.js?v=1798412248087"></script>
-    <script src="js/auth.js?v=1798412248087"></script>
-    <script src="js/ui_components.js?v=1798412248087"></script>
-    <script src="js/config.js?v=1798412248087"></script>
-    <script src="js/utils.js?v=1798412248087"></script>
-    <script src="js/ui.js?v=1798412248087"></script>
-    <script src="js/sim_controller.js?v=1798412248087"></script>
-    <script src="js/safetyzone.js?v=1798412248087"></script>
-    <script src="js/table_popup.js?v=1798412248087"></script>
-    <script src="js/map.js?v=1798412248087"></script>
-    <script src="js/junction_map.js?v=1798412248087"></script>
-    <script src="js/junction.js?v=1798412248087"></script>
-    <script src="js/data_parser.js?v=1798412248087"></script>
-    <script src="js/data.js?v=1798412248087"></script>
-    <script src="js/phase.js?v=1798412248087"></script>
-    <script src="js/sigmap_tab.js?v=1798412248087"></script>
-    <script src="js/group_parser.js?v=1798412248087"></script>
-    <script src="js/group_map.js?v=1798412248087"></script>
-    <script src="js/group.js?v=1798412248087"></script>
-    <script src="js/tsd_analyzer.js?v=1798412248087"></script>
-    <script src="js/tsd.js?v=1798412248087"></script>
-<script src="js/tsd_events.js?v=1798412248087"></script>
-<script src="js/tsd_renderer.js?v=1798412248087"></script>
-    <script src="js/map_platoon.js?v=1798412248087"></script>
-    <script src="js/simulation.js?v=1798412248087"></script> <!-- 이 부분이 핵심입니다 -->
-    <script src="js/stats.js?v=1798412248087"></script>
-    <script src="js/insight_modal.js?v=1798412248087"></script>
-    <script src="js/ai_report.js?v=1798412248087"></script>
-<script src="js/ai_report_builders.js?v=1798412248087"></script>
-    <script src="js/api_layers.js?v=1798412248087"></script>
-    <script src="js/intersection_search.js?v=1798412248087"></script>
-    <script src="js/lane_draw_grid.js?v=1798412248087"></script>
-    <script src="js/junction_optimizer.js?v=1798412248087"></script>
-<script src="js/opt_renderer.js?v=1798412248087"></script>
-<script src="js/opt_sync.js?v=1798412248087"></script>
-    <script src="js/civil.js?v=1798412248087"></script>
-    <script src="js/home.js?v=1798412248087"></script>
-    <script src="js/rng_road_network.js?v=1798412248087"></script>
-<script src="js/rng_geometry.js?v=1798412248087"></script>
-<script src="js/rng_editor.js?v=1798412248087"></script>
-    <script src="js/network_print.js?v=1798412248087"></script>
-<script src="js/network_print_render.js?v=1798412248087"></script>
-    <script src="js/table_logic.js?v=1798412248087"></script>
-    <script src="js/phase_diagram_interactive.js?v=1798412248087"></script>
-    <script src="js/init.js?v=1798412248087"></script>
-    <script src="js/idb_manager.js?v=1798412248087"></script>
-    <script src="js/auto_load.js?v=1798412248087"></script>
-    <script src="js/minigame.js?v=1798412248087"></script>
-    <script src="js/chatbot_advanced.js?v=1798412248087"></script>
+    <script src="js/dashboard.js?v=1798412403445"></script>
+    <script src="js/auth.js?v=1798412403445"></script>
+    <script src="js/ui_components.js?v=1798412403445"></script>
+    <script src="js/config.js?v=1798412403445"></script>
+    <script src="js/utils.js?v=1798412403445"></script>
+    <script src="js/ui.js?v=1798412403445"></script>
+    <script src="js/sim_controller.js?v=1798412403445"></script>
+    <script src="js/safetyzone.js?v=1798412403445"></script>
+    <script src="js/table_popup.js?v=1798412403445"></script>
+    <script src="js/map.js?v=1798412403445"></script>
+    <script src="js/junction_map.js?v=1798412403445"></script>
+    <script src="js/junction.js?v=1798412403445"></script>
+    <script src="js/data_parser.js?v=1798412403445"></script>
+    <script src="js/data.js?v=1798412403445"></script>
+    <script src="js/phase.js?v=1798412403445"></script>
+    <script src="js/sigmap_tab.js?v=1798412403445"></script>
+    <script src="js/group_parser.js?v=1798412403445"></script>
+    <script src="js/group_map.js?v=1798412403445"></script>
+    <script src="js/group.js?v=1798412403445"></script>
+    <script src="js/tsd_analyzer.js?v=1798412403445"></script>
+    <script src="js/tsd.js?v=1798412403445"></script>
+<script src="js/tsd_events.js?v=1798412403445"></script>
+<script src="js/tsd_renderer.js?v=1798412403445"></script>
+    <script src="js/map_platoon.js?v=1798412403445"></script>
+    <script src="js/simulation.js?v=1798412403445"></script> <!-- 이 부분이 핵심입니다 -->
+    <script src="js/stats.js?v=1798412403445"></script>
+    <script src="js/insight_modal.js?v=1798412403445"></script>
+    <script src="js/ai_report.js?v=1798412403445"></script>
+<script src="js/ai_report_builders.js?v=1798412403445"></script>
+    <script src="js/api_layers.js?v=1798412403445"></script>
+    <script src="js/intersection_search.js?v=1798412403445"></script>
+    <script src="js/lane_draw_grid.js?v=1798412403445"></script>
+    <script src="js/junction_optimizer.js?v=1798412403445"></script>
+<script src="js/opt_renderer.js?v=1798412403445"></script>
+<script src="js/opt_sync.js?v=1798412403445"></script>
+    <script src="js/civil.js?v=1798412403445"></script>
+    <script src="js/home.js?v=1798412403445"></script>
+    <script src="js/rng_road_network.js?v=1798412403445"></script>
+<script src="js/rng_geometry.js?v=1798412403445"></script>
+<script src="js/rng_editor.js?v=1798412403445"></script>
+    <script src="js/network_print.js?v=1798412403445"></script>
+<script src="js/network_print_render.js?v=1798412403445"></script>
+    <script src="js/table_logic.js?v=1798412403445"></script>
+    <script src="js/phase_diagram_interactive.js?v=1798412403445"></script>
+    <script src="js/init.js?v=1798412403445"></script>
+    <script src="js/idb_manager.js?v=1798412403445"></script>
+    <script src="js/auto_load.js?v=1798412403445"></script>
+    <script src="js/minigame.js?v=1798412403445"></script>
+    <script src="js/chatbot_advanced.js?v=1798412403445"></script>
 
 
     <!-- DB 업데이트 모달 (팝업) -->
@@ -2731,16 +2725,16 @@
         </div>
     </div>
 
-    <script src="js/overlay_ui.js?v=1798412248087"></script>
-    <script src="js/db_report.js?v=1798412248087"></script>
-    <script src="js/junction_notes.js?v=1798412248087"></script>
-    <script src="js/khcm_presets.js?v=1798412248087"></script>
-    <script src="js/khcm_v9_core.js?v=1798412248087"></script>
-    <script src="js/khcm_engine.js?v=1798412248087"></script>
-    <script src="js/khcm_process_view.js?v=1798412248087"></script>
-    <script src="js/khcm_analysis.js?v=1798412248087"></script>
-    <script src="js/khcm_ui_tables.js?v=1798412248087"></script>
-    <script src="js/khcm_ui_mount.js?v=1798412248087"></script>
+    <script src="js/overlay_ui.js?v=1798412403445"></script>
+    <script src="js/db_report.js?v=1798412403445"></script>
+    <script src="js/junction_notes.js?v=1798412403445"></script>
+    <script src="js/khcm_presets.js?v=1798412403445"></script>
+    <script src="js/khcm_v9_core.js?v=1798412403445"></script>
+    <script src="js/khcm_engine.js?v=1798412403445"></script>
+    <script src="js/khcm_process_view.js?v=1798412403445"></script>
+    <script src="js/khcm_analysis.js?v=1798412403445"></script>
+    <script src="js/khcm_ui_tables.js?v=1798412403445"></script>
+    <script src="js/khcm_ui_mount.js?v=1798412403445"></script>
 
     <!-- Global File Inputs placed at body root for reliable triggering -->
     <div style="position: absolute; width: 0; height: 0; overflow: hidden; opacity: 0; pointer-events: none;">
