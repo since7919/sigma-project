@@ -323,7 +323,7 @@ const AppStateMachine = {
             btnResetArrows.style.pointerEvents = 'none';
         }
         if (btnNetworkEdit) {
-            btnNetworkEdit.className = 'phase-action-btn phase-btn-gray';
+            btnNetworkEdit.className = 'phase-action-btn phase-btn-purple';
             btnNetworkEdit.style.background = '';
             btnNetworkEdit.style.color = '';
             btnNetworkEdit.style.borderColor = '';
@@ -346,10 +346,7 @@ const AppStateMachine = {
                 break;
             case CONFIG.APP_MODE.NETWORK_EDIT:
                 if (btnNetworkEdit) {
-                    btnNetworkEdit.style.background = '#00f3ff';
-                    btnNetworkEdit.style.color = '#000';
-                    btnNetworkEdit.style.borderColor = '#00f3ff';
-                    btnNetworkEdit.style.boxShadow = '0 0 10px #00f3ff';
+                    btnNetworkEdit.className = 'phase-action-btn phase-btn-green';
                     btnNetworkEdit.textContent = '⏹️ 편집 종료';
                 }
                 break;
