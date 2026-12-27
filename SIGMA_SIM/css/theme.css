@@ -197,6 +197,84 @@ body {
     box-shadow: 0 0 15px rgba(255, 0, 255, 0.3);
 }
 
+/* Top Toolbar Icon-Only Buttons (저사양 PC 최적화: blur/animation 없음) */
+.btn-icon-top {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 7px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    color: #e2e8f0;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.btn-icon-top svg {
+    width: 21px;
+    height: 21px;
+    display: block;
+}
+.btn-icon-top:hover {
+    background: rgba(56, 189, 248, 0.18);
+    border-color: #38bdf8;
+    color: #ffffff;
+}
+.btn-icon-top.active {
+    background: #0284c7;
+    border-color: #7dd3fc;
+    color: #ffffff;
+}
+.btn-icon-top[data-tip]:hover::after {
+    content: attr(data-tip);
+    position: absolute;
+    top: calc(100% + 7px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: #0f172a;
+    color: #f8fafc;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 1200;
+}
+.sig-pop-btn {
+    height: 26px;
+    padding: 0 8px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #cbd5e1;
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    cursor: pointer;
+}
+.sig-pop-btn:hover { background: #334155; color: #fff; }
+.sig-pop-btn.is-active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+.sig-toggle-btn {
+    width: 100%;
+    height: 28px;
+    font-size: 11.5px;
+    font-weight: 800;
+    border-radius: 5px;
+    border: 1px solid #334155;
+    background: #1e293b;
+    color: #e2e8f0;
+    cursor: pointer;
+}
+.sig-toggle-btn.is-on {
+    background: #059669;
+    border-color: #34d399;
+    color: #fff;
+}
+
 /* Unified Card/Section System */
 .card-neon {
     background: rgba(15, 23, 42, 0.5);

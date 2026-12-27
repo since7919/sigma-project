@@ -877,8 +877,8 @@ function toggleAllTooltips() {
  * ══════════════════════════════════════════ */
 function toggleSignalMode() {
     STATE.showSignalArrows = !STATE.showSignalArrows;
-    UI.btnSignalMode.innerHTML = `🚦 신호등`;
-    UI.btnSignalMode.classList.toggle('active', STATE.showSignalArrows);
+    if (UI.btnSignalMode) UI.btnSignalMode.classList.toggle('active', STATE.showSignalArrows);
+    if (typeof window.syncSignalPopoverUI === 'function') window.syncSignalPopoverUI();
     refreshVisibleArrows();
 
     // [New] 신호등 On 시 교차로 크기 1.5 확대, Off 시 0.5 축소
@@ -1660,6 +1660,64 @@ window.updateGroupLineWeight = function(val) {
                 }
             } catch (e) {}
             window.syncInfoDropdownUI();
+        });
+    }
+})();
+
+/* ── 신호등 버튼 소/중/대 크기 팝오버 컨트롤러 ── */
+(function initSignalSizePopover() {
+    window.syncSignalPopoverUI = function () {
+        const isOn = !!(typeof STATE !== 'undefined' && STATE.showSignalArrows);
+        const tBtn = document.getElementById('btn-signal-popover-toggle');
+        if (tBtn) {
+            tBtn.classList.toggle('is-on', isOn);
+            tBtn.textContent = isOn ? '신호등 끄기' : '신호등 켜기';
+        }
+        const curScale = (typeof STATE !== 'undefined' && STATE.arrowScale) ? Number(STATE.arrowScale) : 1.5;
+        document.querySelectorAll('.sig-pop-btn').forEach(b => {
+            const v = Number(b.getAttribute('data-sig-size'));
+            b.classList.toggle('is-active', Math.abs(v - curScale) < 0.25);
+        });
+    };
+
+    window.toggleSignalPopover = function (ev) {
+        if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+        const pop = document.getElementById('signal-size-popover');
+        if (!pop) { if (typeof toggleSignalMode === 'function') toggleSignalMode(); return; }
+        const nextShow = pop.style.display === 'none' || !pop.style.display;
+        // 신호등이 꺼져 있는 상태에서 처음 누르면 켜면서 크기 선택 팝오버도 함께 표시
+        if (nextShow && typeof STATE !== 'undefined' && !STATE.showSignalArrows && typeof toggleSignalMode === 'function') {
+            toggleSignalMode();
+        }
+        pop.style.display = nextShow ? 'flex' : 'none';
+        if (nextShow) window.syncSignalPopoverUI();
+    };
+
+    window.handleSignalPopoverToggle = function () {
+        if (typeof toggleSignalMode === 'function') toggleSignalMode();
+        window.syncSignalPopoverUI();
+    };
+
+    window.selectSignalArrowSize = function (scale) {
+        const val = Number(scale) || 1.5;
+        if (typeof setSimArrowScale === 'function') {
+            setSimArrowScale(val);
+        } else if (typeof syncScaleArrow === 'function') {
+            syncScaleArrow(val);
+        } else {
+            document.documentElement.style.setProperty('--arrow-scale', val);
+            if (typeof STATE !== 'undefined') STATE.arrowScale = val;
+        }
+        window.syncSignalPopoverUI();
+    };
+
+    if (typeof document !== 'undefined') {
+        document.addEventListener('click', (ev) => {
+            const wrap = document.getElementById('signal-dropdown-wrapper');
+            const pop = document.getElementById('signal-size-popover');
+            if (pop && pop.style.display !== 'none' && wrap && !wrap.contains(ev.target)) {
+                pop.style.display = 'none';
+            }
         });
     }
 })();
