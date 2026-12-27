@@ -524,3 +524,100 @@
         font-size: 11px;
     }
 }
+
+/* ── 11. 그룹/시공도 (#tab-group) 경량 최적화 & 11인치 태블릿 대응 ── */
+#tab-group {
+    padding: 8px 10px !important;
+}
+
+#tab-group .sigma-panel {
+    padding: 10px !important;
+    margin-bottom: 8px !important;
+    margin-top: 0 !important;
+}
+
+#tab-group .card-title {
+    margin-bottom: 8px !important;
+    padding-bottom: 6px !important;
+}
+
+#tab-group .group-control-bar {
+    flex-wrap: wrap !important;
+    gap: 5px !important;
+    padding: 6px 7px !important;
+    margin-bottom: 6px !important;
+    background: #0f172a !important;
+    border: 1px solid var(--ds-border) !important;
+    border-radius: var(--ds-radius-sm) !important;
+}
+
+#tab-group #group-list-panel {
+    background: var(--ds-bg-card) !important;
+}
+
+#tab-group #group-list-panel > div:first-child {
+    background: #0f172a !important;
+    border-bottom: 1px solid var(--ds-border) !important;
+    font-family: var(--ds-font) !important;
+    font-size: 12px !important;
+    padding: 6px 10px !important;
+    color: var(--ds-accent-hover) !important;
+}
+
+#tab-group #group-list-container {
+    background: var(--ds-bg-base) !important;
+}
+
+#tab-group .group-member-header {
+    font-family: var(--ds-font) !important;
+    font-size: 12px !important;
+    padding: 5px 8px !important;
+    background: #0f172a !important;
+    border-bottom: 1px solid var(--ds-border) !important;
+}
+
+#tab-group .op-row-between {
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    padding-bottom: 5px !important;
+    border-bottom: 1px solid var(--ds-border) !important;
+}
+
+#tab-group .op-row-between h5 {
+    font-family: var(--ds-font) !important;
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    color: var(--ds-text-primary) !important;
+}
+
+#tab-group #group-weekly-plan-container {
+    margin-bottom: 8px !important;
+}
+
+#tab-group .tsd-console-panel > .panel-header {
+    background: #0f172a !important;
+    border: none !important;
+    border-bottom: 1px solid var(--ds-border) !important;
+    border-radius: 0 !important;
+    padding: 8px 10px !important;
+}
+
+#tab-group .tsd-console-panel h3 {
+    font-family: var(--ds-font) !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    color: var(--ds-text-primary) !important;
+}
+
+@media (max-width: 1280px) {
+    #tab-group .gtod-seg-btn {
+        font-size: 11px !important;
+        padding: 3px 6px !important;
+    }
+    #tab-group .gtod-copy-toolbar {
+        gap: 4px !important;
+    }
+    #tab-group .tsd-console-panel .tsd-modern-select {
+        font-size: 11px !important;
+    }
+}
