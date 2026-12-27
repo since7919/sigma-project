@@ -621,3 +621,141 @@
         font-size: 11px !important;
     }
 }
+
+/* ── 12. 데이터 센터 (#tab-db) 경량 최적화 & 11인치 태블릿 대응 ── */
+#tab-db {
+    padding: 8px 10px !important;
+}
+
+#tab-db .db-center-shell {
+    min-height: 100%;
+    border-radius: var(--ds-radius);
+    background: var(--ds-bg-card);
+    border: 1px solid var(--ds-border);
+    box-shadow: none;
+    padding-bottom: 8px;
+    overflow: hidden;
+}
+
+#tab-db .db-center-header {
+    padding: 10px 12px;
+    background: #0f172a;
+    border-bottom: 1px solid var(--ds-border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+#tab-db .db-center-title {
+    margin: 0;
+    font-family: var(--ds-font);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ds-text-primary);
+    white-space: nowrap;
+}
+
+#tab-db .db-center-desc {
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: var(--ds-text-muted);
+    line-height: 1.3;
+}
+
+#tab-db .db-header-actions {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+#tab-db .db-center-body {
+    flex: 1;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+#tab-db .db-explorer-bg {
+    max-height: calc(100vh - 200px) !important;
+    border: 1px solid var(--ds-border) !important;
+    border-radius: var(--ds-radius-sm) !important;
+    background: var(--ds-bg-base) !important;
+}
+
+#tab-db .db-row-slim {
+    padding: 6px 8px !important;
+    gap: 6px !important;
+    border-bottom: 1px solid #1e293b !important;
+    font-family: var(--ds-font) !important;
+    font-size: 12px !important;
+}
+
+#tab-db .phase-xlsx-compact {
+    margin-bottom: 0 !important;
+    padding: 7px 10px !important;
+    background: rgba(16, 185, 129, 0.06) !important;
+    border: 1px solid rgba(16, 185, 129, 0.3) !important;
+    border-radius: var(--ds-radius) !important;
+}
+
+#tab-db .phase-xlsx-row {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    flex-wrap: wrap !important;
+}
+
+#tab-db .phase-xlsx-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+#tab-db .phase-xlsx-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #6ee7b7;
+    white-space: nowrap;
+}
+
+#tab-db .phase-xlsx-opts {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--ds-text-secondary);
+}
+
+#tab-db .phase-xlsx-opts label {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+#tab-db .sigma-panel {
+    margin-bottom: 0 !important;
+    padding: 10px !important;
+}
+
+@media (max-width: 1280px) {
+    #tab-db .db-center-title {
+        font-size: 13px;
+    }
+    #tab-db .db-row-slim {
+        font-size: 11px !important;
+        padding: 5px 6px !important;
+    }
+    #tab-db .phase-xlsx-title,
+    #tab-db .phase-xlsx-opts {
+        font-size: 11px;
+    }
+}

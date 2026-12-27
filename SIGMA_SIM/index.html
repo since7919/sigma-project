@@ -19,14 +19,14 @@
     <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
     <script>mermaid.initialize({startOnLoad: false, theme: "dark"});</script>
     <script src="https://cdn.jsdelivr.net/npm/d3-quadtree@3"></script>
-    <link rel="stylesheet" href="css/style.css?v=1798412097729">
+    <link rel="stylesheet" href="css/style.css?v=1798412248087">
     <link rel="stylesheet" href="css/tables.css">
-    <link rel="stylesheet" href="css/panels.css?v=1798412097729">
-    <link rel="stylesheet" href="css/theme.css?v=1798412097729">
-    <link rel="stylesheet" href="css/layout.css?v=1798412097729">
+    <link rel="stylesheet" href="css/panels.css?v=1798412248087">
+    <link rel="stylesheet" href="css/theme.css?v=1798412248087">
+    <link rel="stylesheet" href="css/layout.css?v=1798412248087">
     <!-- External Styles (Consolidated) -->
-    <script src="js/dashboard_map.js?v=1798412097729"></script>
-    <link rel="stylesheet" href="css/modals.css?v=1798412097729">
+    <script src="js/dashboard_map.js?v=1798412248087"></script>
+    <link rel="stylesheet" href="css/modals.css?v=1798412248087">
 
     <style>
         .phase-action-btn {
@@ -398,7 +398,7 @@
             transform: translateY(0) scale(0.97);
         }
     </style>
-    <link rel="stylesheet" href="css/design_system.css?v=1798412097729">
+    <link rel="stylesheet" href="css/design_system.css?v=1798412248087">
 </head>
 
 <body class="left-sidebar-open">
@@ -669,7 +669,7 @@
         </button>
 
         <div class="tabs">
-            <div class="tab" onclick="openTab(event, 'tab-db')">📂 DB Center</div>
+            <div class="tab" onclick="openTab(event, 'tab-db')">데이터 센터</div>
             <div class="tab" onclick="openTab(event, 'tab-info')">Node/Link</div>
             <div class="tab" onclick="openTab(event, 'tab-phase')">현시 / 시간</div>
             <div class="tab" onclick="openTab(event, 'tab-group')">그룹/시공도</div>
@@ -1272,21 +1272,19 @@
 
         <!-- [New Tab] DB Center (Integrated Database Operations) -->
         <div id="tab-db" class="tab-content">
-            <div class="op-col"
-                style="min-height: 100%; border-radius: 12px; background: rgba(20, 20, 25, 0.7); border: 1px solid rgba(255, 255, 255, 0.05); box-shadow: 0 10px 40px rgba(0,0,0,0.4); padding-bottom: 10px;">
+            <div class="op-col db-center-shell">
 
                 <!-- [Top Header] Integrated Control Center -->
-                <div
-                    style="padding: 20px 25px; background: rgba(52, 152, 219, 0.05); border-bottom: 2px solid rgba(255,255,255,0.08); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;">
-                    <div style="flex: 1; min-width: 200px;">
-                        <h2 style="margin:0; font-size:18px; font-weight:900; color:var(--accent); white-space: nowrap;">📂 통합 데이터베이스</h2>
-                        <div style="margin-top:6px; font-size:12px; color:#999; word-break: keep-all; line-height: 1.4;">SIGMA 통합 DB 규격을 중앙에서 통합 관리하고 로컬에 캐싱합니다.</div>
+                <div class="db-center-header">
+                    <div style="flex: 1; min-width: 160px;">
+                        <h2 class="db-center-title">📂 통합 데이터베이스</h2>
+                        <div class="db-center-desc">중앙 DB 규격 통합 관리 및 로컬 캐싱</div>
                     </div>
-                    <div style="display:flex; gap:10px; flex-wrap: wrap;">
-                        <button onclick="window.open('help.html', '_blank')" class="phase-action-btn phase-btn-blue" style="height:36px; padding:0 15px; font-size:12.5px; font-weight:900;">❓ 매뉴얼 (도움말)</button>
-                        <button id="btn-clear-cache" class="phase-action-btn phase-btn-red" style="height:36px; padding:0 15px; font-size:12.5px; font-weight:900;" onclick="if(confirm('모든 캐시를 삭제하고 완전히 초기화하시겠습니까? (로컬 저장되지 않은 작업이 삭제되며, 클라우드 데이터를 다시 다운로드합니다)')) { caches.keys().then(names => Promise.all(names.map(name => caches.delete(name)))).then(() => window.location.reload(true)); }">🧹 강력 초기화</button>
+                    <div class="db-header-actions">
+                        <button onclick="window.open('help.html', '_blank')" class="phase-action-btn phase-btn-gray phase-tb-btn">❓ 매뉴얼</button>
+                        <button id="btn-clear-cache" class="phase-action-btn phase-btn-red phase-tb-btn" onclick="if(confirm('모든 캐시를 삭제하고 완전히 초기화하시겠습니까? (로컬 저장되지 않은 작업이 삭제되며, 클라우드 데이터를 다시 다운로드합니다)')) { caches.keys().then(names => Promise.all(names.map(name => caches.delete(name)))).then(() => window.location.reload(true)); }">🧹 초기화</button>
                         <div class="sigma-tooltip-wrap">
-                            <button onclick="openDBUpdateModal()" class="phase-action-btn phase-btn-purple" style="height:36px; padding: 0 15px; font-size:12.5px; font-weight:900;">☁️ 클라우드 DB 동기화</button>
+                            <button onclick="openDBUpdateModal()" class="phase-action-btn phase-btn-cyan phase-tb-btn">☁️ DB 동기화</button>
                             <div class="sigma-tooltip-bubble pos-bottom align-right">
                                 <div class="sigma-tooltip-title">☁️ 클라우드 DB 동기화 (로컬 작업 ➔ 중앙 DB)</div>
                                 <div class="sigma-tooltip-desc">
@@ -1294,11 +1292,11 @@
                                 </div>
                             </div>
                         </div>
-                        <button onclick="exportNormalizedDBFiles()" class="phase-action-btn phase-btn-gray" style="height:36px; padding:0 15px; font-size:12.5px;">💾 로컬 PC 파일 백업</button>
+                        <button onclick="exportNormalizedDBFiles()" class="phase-action-btn phase-btn-blue phase-tb-btn">💾 PC 백업</button>
                     </div>
                 </div>
 
-                <div style="flex: 1; padding: 20px; display: flex; flex-direction: column; gap: 20px;">
+                <div class="db-center-body">
 
                     <div class="db-explorer-bg" style="max-height: calc(100vh - 220px);">
                         <div id="db-explorer-list" class="pb-10">
@@ -1445,21 +1443,18 @@
                     </div>
 
                     <!-- [SISO 입출력 파일 (XLSX) 로더] -->
-                    <div class="box-green" style="margin-bottom: 20px;">
-                        <div class="xlsx-loader-header" style="flex-direction:column; align-items:stretch; gap:10px;">
-                            <div class="flex-row" style="justify-content:space-between; width:100%;">
-                                <div class="flex-row gap-12">
-                                    <div class="xlsx-icon-box">📗</div>
-                                    <div class="fs-15 fw-900" style="color:#2ecc71;">SISO 입출력 파일(XLSX) 로더</div>
+                    <div class="box-green phase-xlsx-compact">
+                        <div class="xlsx-loader-header phase-xlsx-row">
+                            <div class="phase-xlsx-left">
+                                <span style="font-size:16px;">📗</span>
+                                <span class="phase-xlsx-title">SISO 입출력 (XLSX)</span>
+                                <div class="phase-xlsx-opts">
+                                    <label><input type="checkbox" id="chk-opt-master" checked> 마스터</label>
+                                    <label><input type="checkbox" id="chk-opt-map" checked> 시그널맵</label>
+                                    <label><input type="checkbox" id="chk-opt-tod" checked> 시간/주간계획</label>
                                 </div>
-                                <button onclick="document.getElementById('xlsx-file-input').click()" class="phase-action-btn phase-btn-green" style="height:36px; padding:0 18px; font-size:13px;">📁 파일 선택</button>
                             </div>
-                            <div class="flex-row gap-12" style="font-size:12px; color:#ccc; padding: 6px 12px; background: rgba(0,0,0,0.3); border-radius: 6px;">
-                                <span style="color:#2ecc71; font-weight:bold; margin-right:5px;">업데이트 옵션:</span>
-                                <label style="cursor:pointer;"><input type="checkbox" id="chk-opt-master" checked> 마스터 정보</label>
-                                <label style="cursor:pointer;"><input type="checkbox" id="chk-opt-map" checked> 시그널맵(Phase)</label>
-                                <label style="cursor:pointer;"><input type="checkbox" id="chk-opt-tod" checked> 시간/주간계획(TOD)</label>
-                            </div>
+                            <button onclick="document.getElementById('xlsx-file-input').click()" class="phase-action-btn phase-btn-green phase-tb-btn">📁 파일 선택</button>
                         </div>
                         <div id="xlsx-progress-container" class="p-10"
                             style="display:none; background:rgba(0,0,0,0.2); border-radius:10px;">
@@ -2482,59 +2477,59 @@
          모듈화된 JS 파일 (의존성 순서대로 로드)
          ═══════════════════════════════════════════════════ -->
     <!-- Dashboard & Visualization -->
-    <script src="js/security.js?v=1798412097729"></script>
-    <script src="js/sigma_ux.js?v=1798412097729"></script>
+    <script src="js/security.js?v=1798412248087"></script>
+    <script src="js/sigma_ux.js?v=1798412248087"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/fuse.js/dist/fuse.min.js"></script>
-    <script src="js/dashboard.js?v=1798412097729"></script>
-    <script src="js/auth.js?v=1798412097729"></script>
-    <script src="js/ui_components.js?v=1798412097729"></script>
-    <script src="js/config.js?v=1798412097729"></script>
-    <script src="js/utils.js?v=1798412097729"></script>
-    <script src="js/ui.js?v=1798412097729"></script>
-    <script src="js/sim_controller.js?v=1798412097729"></script>
-    <script src="js/safetyzone.js?v=1798412097729"></script>
-    <script src="js/table_popup.js?v=1798412097729"></script>
-    <script src="js/map.js?v=1798412097729"></script>
-    <script src="js/junction_map.js?v=1798412097729"></script>
-    <script src="js/junction.js?v=1798412097729"></script>
-    <script src="js/data_parser.js?v=1798412097729"></script>
-    <script src="js/data.js?v=1798412097729"></script>
-    <script src="js/phase.js?v=1798412097729"></script>
-    <script src="js/sigmap_tab.js?v=1798412097729"></script>
-    <script src="js/group_parser.js?v=1798412097729"></script>
-    <script src="js/group_map.js?v=1798412097729"></script>
-    <script src="js/group.js?v=1798412097729"></script>
-    <script src="js/tsd_analyzer.js?v=1798412097729"></script>
-    <script src="js/tsd.js?v=1798412097729"></script>
-<script src="js/tsd_events.js?v=1798412097729"></script>
-<script src="js/tsd_renderer.js?v=1798412097729"></script>
-    <script src="js/map_platoon.js?v=1798412097729"></script>
-    <script src="js/simulation.js?v=1798412097729"></script> <!-- 이 부분이 핵심입니다 -->
-    <script src="js/stats.js?v=1798412097729"></script>
-    <script src="js/insight_modal.js?v=1798412097729"></script>
-    <script src="js/ai_report.js?v=1798412097729"></script>
-<script src="js/ai_report_builders.js?v=1798412097729"></script>
-    <script src="js/api_layers.js?v=1798412097729"></script>
-    <script src="js/intersection_search.js?v=1798412097729"></script>
-    <script src="js/lane_draw_grid.js?v=1798412097729"></script>
-    <script src="js/junction_optimizer.js?v=1798412097729"></script>
-<script src="js/opt_renderer.js?v=1798412097729"></script>
-<script src="js/opt_sync.js?v=1798412097729"></script>
-    <script src="js/civil.js?v=1798412097729"></script>
-    <script src="js/home.js?v=1798412097729"></script>
-    <script src="js/rng_road_network.js?v=1798412097729"></script>
-<script src="js/rng_geometry.js?v=1798412097729"></script>
-<script src="js/rng_editor.js?v=1798412097729"></script>
-    <script src="js/network_print.js?v=1798412097729"></script>
-<script src="js/network_print_render.js?v=1798412097729"></script>
-    <script src="js/table_logic.js?v=1798412097729"></script>
-    <script src="js/phase_diagram_interactive.js?v=1798412097729"></script>
-    <script src="js/init.js?v=1798412097729"></script>
-    <script src="js/idb_manager.js?v=1798412097729"></script>
-    <script src="js/auto_load.js?v=1798412097729"></script>
-    <script src="js/minigame.js?v=1798412097729"></script>
-    <script src="js/chatbot_advanced.js?v=1798412097729"></script>
+    <script src="js/dashboard.js?v=1798412248087"></script>
+    <script src="js/auth.js?v=1798412248087"></script>
+    <script src="js/ui_components.js?v=1798412248087"></script>
+    <script src="js/config.js?v=1798412248087"></script>
+    <script src="js/utils.js?v=1798412248087"></script>
+    <script src="js/ui.js?v=1798412248087"></script>
+    <script src="js/sim_controller.js?v=1798412248087"></script>
+    <script src="js/safetyzone.js?v=1798412248087"></script>
+    <script src="js/table_popup.js?v=1798412248087"></script>
+    <script src="js/map.js?v=1798412248087"></script>
+    <script src="js/junction_map.js?v=1798412248087"></script>
+    <script src="js/junction.js?v=1798412248087"></script>
+    <script src="js/data_parser.js?v=1798412248087"></script>
+    <script src="js/data.js?v=1798412248087"></script>
+    <script src="js/phase.js?v=1798412248087"></script>
+    <script src="js/sigmap_tab.js?v=1798412248087"></script>
+    <script src="js/group_parser.js?v=1798412248087"></script>
+    <script src="js/group_map.js?v=1798412248087"></script>
+    <script src="js/group.js?v=1798412248087"></script>
+    <script src="js/tsd_analyzer.js?v=1798412248087"></script>
+    <script src="js/tsd.js?v=1798412248087"></script>
+<script src="js/tsd_events.js?v=1798412248087"></script>
+<script src="js/tsd_renderer.js?v=1798412248087"></script>
+    <script src="js/map_platoon.js?v=1798412248087"></script>
+    <script src="js/simulation.js?v=1798412248087"></script> <!-- 이 부분이 핵심입니다 -->
+    <script src="js/stats.js?v=1798412248087"></script>
+    <script src="js/insight_modal.js?v=1798412248087"></script>
+    <script src="js/ai_report.js?v=1798412248087"></script>
+<script src="js/ai_report_builders.js?v=1798412248087"></script>
+    <script src="js/api_layers.js?v=1798412248087"></script>
+    <script src="js/intersection_search.js?v=1798412248087"></script>
+    <script src="js/lane_draw_grid.js?v=1798412248087"></script>
+    <script src="js/junction_optimizer.js?v=1798412248087"></script>
+<script src="js/opt_renderer.js?v=1798412248087"></script>
+<script src="js/opt_sync.js?v=1798412248087"></script>
+    <script src="js/civil.js?v=1798412248087"></script>
+    <script src="js/home.js?v=1798412248087"></script>
+    <script src="js/rng_road_network.js?v=1798412248087"></script>
+<script src="js/rng_geometry.js?v=1798412248087"></script>
+<script src="js/rng_editor.js?v=1798412248087"></script>
+    <script src="js/network_print.js?v=1798412248087"></script>
+<script src="js/network_print_render.js?v=1798412248087"></script>
+    <script src="js/table_logic.js?v=1798412248087"></script>
+    <script src="js/phase_diagram_interactive.js?v=1798412248087"></script>
+    <script src="js/init.js?v=1798412248087"></script>
+    <script src="js/idb_manager.js?v=1798412248087"></script>
+    <script src="js/auto_load.js?v=1798412248087"></script>
+    <script src="js/minigame.js?v=1798412248087"></script>
+    <script src="js/chatbot_advanced.js?v=1798412248087"></script>
 
 
     <!-- DB 업데이트 모달 (팝업) -->
@@ -2736,16 +2731,16 @@
         </div>
     </div>
 
-    <script src="js/overlay_ui.js?v=1798412097729"></script>
-    <script src="js/db_report.js?v=1798412097729"></script>
-    <script src="js/junction_notes.js?v=1798412097729"></script>
-    <script src="js/khcm_presets.js?v=1798412097729"></script>
-    <script src="js/khcm_v9_core.js?v=1798412097729"></script>
-    <script src="js/khcm_engine.js?v=1798412097729"></script>
-    <script src="js/khcm_process_view.js?v=1798412097729"></script>
-    <script src="js/khcm_analysis.js?v=1798412097729"></script>
-    <script src="js/khcm_ui_tables.js?v=1798412097729"></script>
-    <script src="js/khcm_ui_mount.js?v=1798412097729"></script>
+    <script src="js/overlay_ui.js?v=1798412248087"></script>
+    <script src="js/db_report.js?v=1798412248087"></script>
+    <script src="js/junction_notes.js?v=1798412248087"></script>
+    <script src="js/khcm_presets.js?v=1798412248087"></script>
+    <script src="js/khcm_v9_core.js?v=1798412248087"></script>
+    <script src="js/khcm_engine.js?v=1798412248087"></script>
+    <script src="js/khcm_process_view.js?v=1798412248087"></script>
+    <script src="js/khcm_analysis.js?v=1798412248087"></script>
+    <script src="js/khcm_ui_tables.js?v=1798412248087"></script>
+    <script src="js/khcm_ui_mount.js?v=1798412248087"></script>
 
     <!-- Global File Inputs placed at body root for reliable triggering -->
     <div style="position: absolute; width: 0; height: 0; overflow: hidden; opacity: 0; pointer-events: none;">
