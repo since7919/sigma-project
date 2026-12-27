@@ -335,3 +335,192 @@
 .sidebar::-webkit-scrollbar-thumb:hover {
     background: #475569;
 }
+
+/* ── 10. 현시 / 시간 (#tab-phase) 경량 최적화 & 11인치 태블릿 대응 ── */
+.sidebar .card-title > h3 {
+    margin: 0 !important;
+    font-family: var(--ds-font) !important;
+    font-size: var(--ds-fs-title) !important;
+    font-weight: 700 !important;
+    color: var(--ds-text-primary) !important;
+    letter-spacing: -0.01em !important;
+}
+
+#tab-phase {
+    padding: 8px 10px !important;
+}
+
+#tab-phase .sigma-panel {
+    padding: 10px !important;
+    margin-bottom: 8px !important;
+}
+
+#tab-phase .card-title {
+    margin-bottom: 8px !important;
+    padding-bottom: 6px !important;
+}
+
+/* 상단 고정 편집 바 */
+.phase-sticky-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+    background: #0f172a;
+    padding: 7px 10px;
+    border-radius: var(--ds-radius);
+    border: 1px solid var(--ds-border-strong);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+}
+
+.phase-toolbar-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
+.phase-active-dot {
+    width: 8px;
+    height: 8px;
+    flex-shrink: 0;
+    background: var(--ds-accent);
+    border-radius: 50%;
+}
+
+#phase-editor-title {
+    margin: 0 !important;
+    font-family: var(--ds-font) !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    color: var(--ds-text-primary) !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.phase-toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+}
+
+.phase-tb-btn {
+    min-height: 28px !important;
+    height: 28px !important;
+    padding: 0 9px !important;
+    font-size: 11.5px !important;
+    white-space: nowrap !important;
+}
+
+/* SISO XLSX 로더 슬림화 */
+#tab-phase .phase-xlsx-compact {
+    margin-bottom: 8px !important;
+    padding: 7px 10px !important;
+    background: rgba(16, 185, 129, 0.06) !important;
+    border: 1px solid rgba(16, 185, 129, 0.3) !important;
+    border-radius: var(--ds-radius) !important;
+}
+
+#tab-phase .phase-xlsx-row {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    flex-wrap: wrap !important;
+}
+
+#tab-phase .phase-xlsx-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+#tab-phase .phase-xlsx-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #6ee7b7;
+    white-space: nowrap;
+}
+
+#tab-phase .phase-xlsx-opts {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--ds-text-secondary);
+}
+
+#tab-phase .phase-xlsx-opts label {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+/* 템플릿 & Dual(각각입력) 빈 여백 최소화 */
+#tab-phase .template-panel {
+    margin: 6px 0 !important;
+    padding: 6px 8px !important;
+    background: #0f172a !important;
+    border: 1px solid var(--ds-border) !important;
+    border-radius: var(--ds-radius-sm) !important;
+}
+
+#tab-phase .template-header {
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    color: var(--ds-text-secondary) !important;
+    margin-bottom: 5px !important;
+}
+
+#tab-phase .template-grid {
+    gap: 4px !important;
+}
+
+#tab-phase .btn-template {
+    height: 30px !important;
+    padding: 3px !important;
+}
+
+#tab-phase .tod-integrated-bar-v2 {
+    margin: 4px 0 6px 0 !important;
+    padding: 4px 8px !important;
+    min-height: 0 !important;
+    background: rgba(6, 182, 212, 0.05) !important;
+    border: 1px solid var(--ds-border) !important;
+    border-radius: var(--ds-radius-sm) !important;
+}
+
+/* 반응형 현시표 안내문 시인성 개선 (※ 표 셀 내부 구조 미간섭) */
+#tab-phase #interactive-phase-container {
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+/* 11인치 태블릿 (~1280px 이하) 가독성 보정 */
+@media (max-width: 1280px) {
+    .sidebar .tab {
+        font-size: 11.5px !important;
+        padding: 9px 7px !important;
+    }
+    #phase-editor-title {
+        font-size: 12.5px !important;
+    }
+    .phase-tb-btn {
+        font-size: 11px !important;
+        padding: 0 7px !important;
+    }
+    #tab-phase .phase-xlsx-title,
+    #tab-phase .phase-xlsx-opts {
+        font-size: 11px;
+    }
+}
