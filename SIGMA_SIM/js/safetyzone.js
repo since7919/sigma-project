@@ -3,15 +3,18 @@
  * ─────────────────────────────────────────────────────────
  * 최적화 전략 (Render & Supabase 무료 티어 100% 최적화):
  * 1. 지역별 온디맨드(On-Demand) 분할 로딩 (전국 10MB 대신 해당 지역만 다운로드)
- * 2. 3계층 다중 캐싱: [1] 브라우저 RAM 레이어 -> [2] sessionStorage -> [3] 백엔드 RAM 캐시
- * 3. Leaflet Canvas 렌더러(L.canvas): 수천 개 SVG DOM 제거 및 60FPS 하드웨어 가속
+ * 2. 3계층 다중 캐싱: [1] 브라우저 RAM 레이어 -> [2] IndexedDB(7일 영구) -> [3] 백엔드 RAM 캐시
+ * 3. Leaflet Canvas 렌더러(L.canvas) + 팝업/툴팁 지연(Lazy) 바인딩으로 초기 지연 제거
  * 4. 토글 재표출 0초: 레이어 인스턴스 재사용 (Remove/Add 레이어만 수행)
  */
 
 let safetyZoneLayer = null;
+let safetyZoneSharedPopup = null;
 let isSafetyZoneVisible = false;
 let currentRenderedRegion = null;
 const clientSafetyZoneCache = {};
+const SAFETY_IDB_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const SAFETY_IDB_KEY_PREFIX = 'safetyzone_v2_';
 
 // 지역 코드 -> 시군구 코드 접두사 매핑 (SIGMA API 24개 관할 지자체)
 const SAFETY_PREFIX_MAP = {
@@ -68,16 +71,16 @@ async function fetchAndDrawSafetyZones(regionCode = 'L01') {
     try {
         let items = clientSafetyZoneCache[regionCode];
 
-        // 1. 브라우저 세션 스토리지 캐시 확인 (새로고침 후 재방문 대응)
-        if (!items) {
+        // 1. 브라우저 IndexedDB 영구 캐시 확인 (5MB sessionStorage 한도 우회, 7일 유효)
+        if (!items && window.SigmaIDB && typeof window.SigmaIDB.getMeta === 'function') {
             try {
-                const sessionRaw = sessionStorage.getItem('sigma_safety_' + regionCode);
-                if (sessionRaw) {
-                    items = JSON.parse(sessionRaw);
+                const cached = await window.SigmaIDB.getMeta(SAFETY_IDB_KEY_PREFIX + regionCode);
+                if (cached && Array.isArray(cached.items) && (Date.now() - (cached.ts || 0) < SAFETY_IDB_TTL_MS)) {
+                    items = cached.items;
                     clientSafetyZoneCache[regionCode] = items;
                 }
             } catch (e) {
-                console.warn("[SafetyZone] SessionStorage read error:", e);
+                console.warn("[SafetyZone] IndexedDB read error:", e);
             }
         }
 
@@ -89,12 +92,13 @@ async function fetchAndDrawSafetyZones(regionCode = 'L01') {
             const data = await response.json();
             items = data.items || (Array.isArray(data) ? data : [data]);
 
-            // 브라우저 캐시에 저장
+            // 브라우저 RAM + IndexedDB 캐시에 저장 (비동기 백그라운드 저장으로 렌더링 차단 방지)
             clientSafetyZoneCache[regionCode] = items;
-            try {
-                sessionStorage.setItem('sigma_safety_' + regionCode, JSON.stringify(items));
-            } catch (e) {
-                // QuotaExceededError 등 발생 시 메모리 캐시로 대체
+            if (window.SigmaIDB && typeof window.SigmaIDB.setMeta === 'function') {
+                window.SigmaIDB.setMeta(SAFETY_IDB_KEY_PREFIX + regionCode, {
+                    ts: Date.now(),
+                    items: items
+                }).catch(e => console.warn("[SafetyZone] IndexedDB write error:", e));
             }
         }
 
@@ -178,16 +182,34 @@ async function fetchAndDrawSafetyZones(regionCode = 'L01') {
                     fillOpacity: 0.85,
                     interactive: true
                 });
-            },
-            onEachFeature: function(feature, layer) {
-                const p = feature.properties;
-                layer.bindPopup('<div style="padding:6px; text-align:center;"><b>' + escapeHtml(p.name) + '</b><br><span style="font-size:11px; color:#64748b;">' + escapeHtml(p.type) + '</span></div>');
-                layer.bindTooltip(p.name, {
+            }
+        });
+
+        // 5. 팝업/툴팁 지연(Lazy) 바인딩: 수천 건 초기 생성 오버헤드 제거
+        safetyZoneLayer.on('click', function(e) {
+            const target = e.layer;
+            const p = (target && target.feature && target.feature.properties) || {};
+            if (!safetyZoneSharedPopup) {
+                safetyZoneSharedPopup = L.popup();
+            }
+            safetyZoneSharedPopup
+                .setLatLng(e.latlng)
+                .setContent('<div style="padding:6px; text-align:center;"><b>' + escapeHtml(p.name || '보호구역') + '</b><br><span style="font-size:11px; color:#64748b;">' + escapeHtml(p.type || '보호구역') + '</span></div>')
+                .openOn(window.map);
+        });
+
+        safetyZoneLayer.on('mouseover', function(e) {
+            const target = e.layer;
+            if (!target || typeof target.getTooltip !== 'function') return;
+            if (!target.getTooltip()) {
+                const p = (target.feature && target.feature.properties) || {};
+                target.bindTooltip(escapeHtml(p.name || '보호구역'), {
                     permanent: false,
                     direction: 'top',
                     className: 'safetyzone-tooltip'
                 });
             }
+            target.openTooltip(e.latlng);
         });
 
         currentRenderedRegion = regionCode;

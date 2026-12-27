@@ -113,6 +113,44 @@ const SGG_MAP = {
   'L29': '27', 'L30': '30'
 };
 
+function roundCoords(coords) {
+  if (!Array.isArray(coords)) return coords;
+  if (typeof coords[0] === 'number') {
+    return coords.map(n => (typeof n === 'number' ? Math.round(n * 1e5) / 1e5 : n));
+  }
+  return coords.map(roundCoords);
+}
+
+function compactGeojson(raw) {
+  if (!raw) return null;
+  let obj = raw;
+  if (typeof raw === 'string') {
+    try { obj = JSON.parse(raw); } catch (_) { return null; }
+  }
+  if (!obj || typeof obj !== 'object') return null;
+  if (obj.type === 'FeatureCollection' && Array.isArray(obj.features)) {
+    return {
+      type: 'FeatureCollection',
+      features: obj.features.map(f => ({
+        type: 'Feature',
+        geometry: f && f.geometry ? { type: f.geometry.type, coordinates: roundCoords(f.geometry.coordinates) } : null,
+        properties: f && f.properties ? f.properties : {}
+      }))
+    };
+  }
+  if (obj.type === 'Feature') {
+    return {
+      type: 'Feature',
+      geometry: obj.geometry ? { type: obj.geometry.type, coordinates: roundCoords(obj.geometry.coordinates) } : null,
+      properties: obj.properties || {}
+    };
+  }
+  if (obj.type && obj.coordinates) {
+    return { type: obj.type, coordinates: roundCoords(obj.coordinates) };
+  }
+  return obj;
+}
+
 async function getCachedSafetyZones(regionCode = 'L01') {
   const cacheKey = regionCode;
   const now = Date.now();
@@ -150,7 +188,7 @@ async function getCachedSafetyZones(regionCode = 'L01') {
     trgtFcltNm: row.name,
     sggCd: row.sggcd,
     fcltTypeCd: row.type,
-    geojson: row.geojson
+    geojson: compactGeojson(row.geojson)
   }));
 
   safetyZoneCache[cacheKey] = items;
@@ -164,7 +202,7 @@ function createSafetyzoneRouter() {
 
 let safetyZoneSummaryCache = { data: null, timestamp: 0, version: 3 };
 router.get('/api/safetyzone/summary', async (req, res) => {
-  if (safetyZoneSummaryCache.data && safetyZoneSummaryCache.version === 2 && Date.now() - safetyZoneSummaryCache.timestamp < 3600000) {
+  if (safetyZoneSummaryCache.data && safetyZoneSummaryCache.version === 3 && Date.now() - safetyZoneSummaryCache.timestamp < 3600000) {
     return res.json({ success: true, data: safetyZoneSummaryCache.data });
   }
 
@@ -190,7 +228,7 @@ router.get('/api/safetyzone/summary', async (req, res) => {
       }
     });
     await Promise.all(promises);
-    safetyZoneSummaryCache = { data: result, timestamp: Date.now() };
+    safetyZoneSummaryCache = { data: result, timestamp: Date.now(), version: 3 };
     res.json({ success: true, data: result });
   } catch (err) {
     console.error('Error fetching safety zone summary:', err);
@@ -203,7 +241,7 @@ router.get('/api/safetyzone', async (req, res) => {
   try {
     const regionCode = req.query.regionCode || 'L01';
     const { items, source } = await getCachedSafetyZones(regionCode);
-    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
     res.json({ success: true, count: items.length, items: items, source });
   } catch (err) {
     console.error('Error fetching safety zones:', err);
@@ -216,7 +254,7 @@ router.get('/api/sim/safetyzone', async (req, res) => {
   try {
     const regionCode = req.query.regionCode || req.query.region || 'L01';
     const { items, source } = await getCachedSafetyZones(regionCode);
-    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
     res.json({ success: true, count: items.length, items: items, source });
   } catch (err) {
     console.error("보호구역 DB 프록시 오류:", err);
