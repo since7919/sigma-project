@@ -1,0 +1,337 @@
+/**
+ * design_system.css - SIGMA SIM 통합 디자인 시스템 레이어
+ * ─────────────────────────────────────────────────────────
+ * 원칙:
+ * 1. 우측 사이드바(.sidebar) 및 공통 크롬의 폰트·크기·색상·카드·버튼을 단일 토큰으로 통일
+ * 2. 표(table, thead, tbody, tr, th, td 및 표 내부 컨트롤)는 로직 연동 안정성을 위해 일체 수정 제외
+ * 3. 저사양 PC(공공기관 인터넷 PC) 호환: backdrop-filter / 과도한 box-shadow / 무한 애니메이션 미사용
+ */
+
+:root {
+    --ds-font: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
+
+    /* Surface tokens */
+    --ds-bg-base: #0b1120;
+    --ds-bg-card: #111827;
+    --ds-bg-elev: #1e293b;
+    --ds-bg-input: #0f172a;
+
+    /* Border tokens */
+    --ds-border: #243044;
+    --ds-border-strong: #334155;
+
+    /* Text tokens */
+    --ds-text-primary: #f1f5f9;
+    --ds-text-secondary: #cbd5e1;
+    --ds-text-muted: #94a3b8;
+
+    /* Accent & Semantic tokens */
+    --ds-accent: #06b6d4;
+    --ds-accent-hover: #22d3ee;
+    --ds-accent-soft: rgba(6, 182, 212, 0.14);
+    --ds-blue: #2563eb;
+    --ds-green: #059669;
+    --ds-amber: #d97706;
+    --ds-red: #dc2626;
+    --ds-purple: #7c3aed;
+
+    /* Geometry & Type scale */
+    --ds-radius: 6px;
+    --ds-radius-sm: 4px;
+    --ds-fs-title: 13px;
+    --ds-fs-body: 12px;
+    --ds-fs-meta: 11px;
+}
+
+/* ── 1. 공통 타이포그래피 ── */
+.sidebar,
+.left-sidebar {
+    font-family: var(--ds-font) !important;
+    background: var(--ds-bg-base) !important;
+    color: var(--ds-text-secondary) !important;
+}
+
+.sidebar {
+    border-left: 1px solid var(--ds-border) !important;
+}
+
+.left-sidebar {
+    border-right: 1px solid var(--ds-border) !important;
+}
+
+/* ── 2. 우측 상단 탭 바 통일 ── */
+.sidebar .tabs {
+    display: flex !important;
+    align-items: stretch !important;
+    background: #0d1526 !important;
+    border-bottom: 1px solid var(--ds-border) !important;
+    padding: 0 4px !important;
+    gap: 2px !important;
+    min-height: 40px !important;
+}
+
+.sidebar .tab {
+    font-family: var(--ds-font) !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    letter-spacing: -0.01em !important;
+    color: var(--ds-text-muted) !important;
+    padding: 10px 10px !important;
+    border-radius: 0 !important;
+    border: none !important;
+    border-bottom: 2px solid transparent !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    transition: color 0.12s ease, border-color 0.12s ease !important;
+    white-space: nowrap !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+.sidebar .tab:hover {
+    color: var(--ds-text-primary) !important;
+    background: rgba(255, 255, 255, 0.03) !important;
+}
+
+.sidebar .tab.active {
+    color: var(--ds-accent-hover) !important;
+    font-weight: 700 !important;
+    background: rgba(6, 182, 212, 0.06) !important;
+    border-bottom-color: var(--ds-accent) !important;
+}
+
+/* ── 3. 탭 콘텐츠 컨테이너 ── */
+.sidebar .tab-content {
+    padding: 12px !important;
+    background: var(--ds-bg-base) !important;
+    color: var(--ds-text-secondary) !important;
+}
+
+/* ── 4. 섹션 카드 통일 (.sigma-panel) ── */
+.sidebar .sigma-panel {
+    background: var(--ds-bg-card) !important;
+    border: 1px solid var(--ds-border) !important;
+    border-radius: var(--ds-radius) !important;
+    padding: 12px !important;
+    margin-bottom: 12px !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+}
+
+.sidebar .sigma-panel:hover {
+    border-color: var(--ds-border-strong) !important;
+    box-shadow: none !important;
+}
+
+/* ── 5. 카드 / 섹션 헤더 통일 ── */
+.sidebar .card-title {
+    font-family: var(--ds-font) !important;
+    font-size: var(--ds-fs-title) !important;
+    font-weight: 700 !important;
+    color: var(--ds-text-primary) !important;
+    letter-spacing: -0.01em !important;
+    padding: 0 0 8px 9px !important;
+    margin: 0 0 10px 0 !important;
+    border-top: none !important;
+    border-right: none !important;
+    border-bottom: 1px solid var(--ds-border) !important;
+    border-left: 3px solid var(--ds-accent) !important;
+    background: transparent !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+}
+
+.sidebar .card-title > span {
+    font-family: var(--ds-font) !important;
+    font-size: var(--ds-fs-title) !important;
+    font-weight: 700 !important;
+    color: var(--ds-text-primary) !important;
+    letter-spacing: -0.01em !important;
+}
+
+.sidebar .panel-header {
+    background: #0f172a !important;
+    border: 1px solid var(--ds-border) !important;
+    border-radius: var(--ds-radius) !important;
+    color: var(--ds-text-primary) !important;
+    font-family: var(--ds-font) !important;
+}
+
+/* ── 6. 버튼 시스템 통일 (표 내부 제외) ── */
+.sidebar .phase-action-btn,
+.sidebar .btn-neon {
+    font-family: var(--ds-font) !important;
+    font-size: var(--ds-fs-body) !important;
+    font-weight: 600 !important;
+    min-height: 30px !important;
+    padding: 0 11px !important;
+    border-radius: var(--ds-radius-sm) !important;
+    border: 1px solid var(--ds-border-strong) !important;
+    background: var(--ds-bg-elev) !important;
+    color: var(--ds-text-primary) !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    letter-spacing: -0.01em !important;
+    transition: background 0.12s ease, border-color 0.12s ease !important;
+}
+
+.sidebar .phase-action-btn:hover,
+.sidebar .btn-neon:hover {
+    background: #273549 !important;
+    border-color: #475569 !important;
+    box-shadow: none !important;
+}
+
+/* 의미 색상 버튼 매핑 */
+.sidebar .phase-btn-cyan,
+.sidebar .btn-neon:not(.magenta):not(.green):not(.red) {
+    background: rgba(6, 182, 212, 0.14) !important;
+    border-color: rgba(6, 182, 212, 0.48) !important;
+    color: #67e8f9 !important;
+}
+.sidebar .phase-btn-cyan:hover,
+.sidebar .btn-neon:not(.magenta):not(.green):not(.red):hover {
+    background: rgba(6, 182, 212, 0.24) !important;
+    border-color: var(--ds-accent) !important;
+    color: #ecfeff !important;
+}
+
+.sidebar .phase-btn-green,
+.sidebar .btn-neon.green {
+    background: rgba(16, 185, 129, 0.14) !important;
+    border-color: rgba(16, 185, 129, 0.48) !important;
+    color: #6ee7b7 !important;
+}
+.sidebar .phase-btn-green:hover,
+.sidebar .btn-neon.green:hover {
+    background: rgba(16, 185, 129, 0.24) !important;
+    border-color: #10b981 !important;
+    color: #ecfdf5 !important;
+}
+
+.sidebar .phase-btn-blue {
+    background: rgba(59, 130, 246, 0.14) !important;
+    border-color: rgba(59, 130, 246, 0.48) !important;
+    color: #93c5fd !important;
+}
+.sidebar .phase-btn-blue:hover {
+    background: rgba(59, 130, 246, 0.24) !important;
+    border-color: #3b82f6 !important;
+    color: #eff6ff !important;
+}
+
+.sidebar .phase-btn-purple,
+.sidebar .btn-neon.magenta {
+    background: rgba(139, 92, 246, 0.14) !important;
+    border-color: rgba(139, 92, 246, 0.48) !important;
+    color: #c4b5fd !important;
+}
+.sidebar .phase-btn-purple:hover,
+.sidebar .btn-neon.magenta:hover {
+    background: rgba(139, 92, 246, 0.24) !important;
+    border-color: #8b5cf6 !important;
+    color: #f5f3ff !important;
+}
+
+.sidebar .phase-btn-red,
+.sidebar .btn-neon.red {
+    background: rgba(239, 68, 68, 0.14) !important;
+    border-color: rgba(239, 68, 68, 0.48) !important;
+    color: #fca5a5 !important;
+}
+.sidebar .phase-btn-red:hover,
+.sidebar .btn-neon.red:hover {
+    background: rgba(239, 68, 68, 0.24) !important;
+    border-color: #ef4444 !important;
+    color: #fef2f2 !important;
+}
+
+.sidebar .phase-btn-gray {
+    background: var(--ds-bg-elev) !important;
+    border-color: var(--ds-border-strong) !important;
+    color: var(--ds-text-secondary) !important;
+}
+.sidebar .phase-btn-gray:hover {
+    background: #273549 !important;
+    color: var(--ds-text-primary) !important;
+}
+
+/* ── 7. 폼 컨트롤 통일 (※ 표 내부 input/select 절대 미간섭) ── */
+.sidebar textarea,
+.sidebar .panel-header select,
+.sidebar .panel-header input[type="text"],
+.sidebar .panel-header input[type="number"],
+.left-sidebar .search-box input {
+    font-family: var(--ds-font) !important;
+    font-size: var(--ds-fs-body) !important;
+    background: var(--ds-bg-input) !important;
+    color: var(--ds-text-primary) !important;
+    border: 1px solid var(--ds-border-strong) !important;
+    border-radius: var(--ds-radius-sm) !important;
+    box-shadow: none !important;
+}
+
+.sidebar textarea:focus,
+.sidebar .panel-header select:focus,
+.sidebar .panel-header input[type="text"]:focus,
+.sidebar .panel-header input[type="number"]:focus,
+.left-sidebar .search-box input:focus {
+    outline: none !important;
+    border-color: var(--ds-accent) !important;
+}
+
+/* ── 8. 통계 탭 카드 & 필터 바 경량 통일 (표 제외) ── */
+.sidebar .stat-card,
+.sidebar .stats-card {
+    background: var(--ds-bg-card) !important;
+    border: 1px solid var(--ds-border) !important;
+    border-radius: var(--ds-radius) !important;
+    box-shadow: none !important;
+}
+
+.sidebar .stat-card:hover,
+.sidebar .stats-card:hover {
+    border-color: var(--ds-border-strong) !important;
+}
+
+.sidebar .stat-title,
+.sidebar .stats-card-title {
+    font-family: var(--ds-font) !important;
+    font-size: var(--ds-fs-meta) !important;
+    font-weight: 600 !important;
+    color: var(--ds-text-muted) !important;
+}
+
+.sidebar .stat-value,
+.sidebar .stats-card-value {
+    font-family: var(--ds-font) !important;
+    font-variant-numeric: tabular-nums !important;
+    letter-spacing: -0.02em !important;
+}
+
+/* ── 9. 우측 사이드바 슬림 스크롤바 통일 ── */
+.sidebar ::-webkit-scrollbar,
+.sidebar::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+.sidebar ::-webkit-scrollbar-track,
+.sidebar::-webkit-scrollbar-track {
+    background: var(--ds-bg-base);
+}
+
+.sidebar ::-webkit-scrollbar-thumb,
+.sidebar::-webkit-scrollbar-thumb {
+    background: #334155;
+    border-radius: 4px;
+    border: 1px solid var(--ds-bg-base);
+}
+
+.sidebar ::-webkit-scrollbar-thumb:hover,
+.sidebar::-webkit-scrollbar-thumb:hover {
+    background: #475569;
+}
