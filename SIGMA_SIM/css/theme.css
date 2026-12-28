@@ -322,7 +322,8 @@ body {
     text-overflow: ellipsis;
 }
 
-/* 적신호 숨기기 (0ms CSS 토글, 저사양 PC 최적화) */
+/* 적신호 숨기기 (0ms CSS 토글, 저사양 PC 최적화 — simulation.js 실제 클래스는 .R) */
+body.hide-red-signals .signal-arrow.R,
 body.hide-red-signals .signal-arrow.red,
 body.hide-red-signals .map-signal-arrow.red {
     display: none !important;
