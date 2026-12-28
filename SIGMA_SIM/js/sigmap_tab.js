@@ -487,7 +487,8 @@ function parseStepsToSignalMap(sm, ringA, ringB) {
         // Use standard movement configuration if current is empty
         const baseMovs = (isRingB ? sm.movB : sm.movA) || [];
         const hasValidMov = baseMovs.some(x => x > 0);
-        const refMovs = hasValidMov ? [...baseMovs] : (isRingB ? [5, 6, 7, 8, 0, 0, 0, 0] : [1, 2, 3, 4, 0, 0, 0, 0]);
+        // 한국 우측통행 표준: A링(5~8, 13~16), B링(1~4, 9~12)
+        const refMovs = hasValidMov ? [...baseMovs] : (isRingB ? [1, 2, 3, 4, 9, 10, 11, 12] : [5, 6, 7, 8, 13, 14, 15, 16]);
 
         let currentStep = 0;
         for (let pIdx = 0; pIdx < 8; pIdx++) {

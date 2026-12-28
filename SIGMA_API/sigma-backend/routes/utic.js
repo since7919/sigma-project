@@ -82,7 +82,8 @@ function parseStepsToSignalMap(stepsA, stepsB) {
     const phaseData = Array.from({ length: 8 }, () => ({ vId: 0, pId: 0, g: 0, f: 0, yellow: 0, delay: 0 }));
     if (!steps || steps.length === 0) return phaseData;
 
-    const refMovs = isRingB ? [5, 6, 7, 8, 0, 0, 0, 0] : [1, 2, 3, 4, 0, 0, 0, 0];
+    // 한국 우측통행 표준: A링(5~8, 13~16), B링(1~4, 9~12)
+    const refMovs = isRingB ? [1, 2, 3, 4, 9, 10, 11, 12] : [5, 6, 7, 8, 13, 14, 15, 16];
     let currentStep = 0;
     for (let pIdx = 0; pIdx < 8; pIdx++) {
       if (currentStep >= steps.length) break;
