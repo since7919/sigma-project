@@ -7,7 +7,7 @@
 
 // 초기 인증 해시 (SHA-256: 단방향 암호화로 소스코드 및 스토리지 내 평문 노출 방지)
 const DEFAULT_USER_HASH = "26590f6bbd9faaa5505d785667fcf8a806ad84f6e55fdf809c5ef49a41955ce4";
-const DEFAULT_PASS_HASH = "09451bbed55f3e16d9855f2959ab00da5dba2b9c9be98829c8fedfb551a6bcc1";
+const DEFAULT_PASS_HASH = "cb2403d93605718c88c4a4312d8ce85b5d7f3545576df443d185f882258b79bc";
 const AUTH_STORAGE_KEY = "sigma_admin_auth_config_v2";
 
 let _sessionIdleTimer = null;
