@@ -497,7 +497,9 @@ class RoadNetworkManager {
                 return;
             }
 
-            const color = this._getGroupColor(u.group);
+            const _isValidGrp = (g) => g !== undefined && g !== null && g !== '' && g !== 'default' && g !== 0 && g !== '0';
+            const colorKey = _isValidGrp(u.group) ? u.group : (_isValidGrp(v.group) ? v.group : (u._compGroup || v._compGroup || u.group));
+            const color = this._getGroupColor(colorKey);
             const isHighlightGroup = (this.highlightGroupId && u.group === this.highlightGroupId);
             const latlngs = this.getEdgeLatLngs(pair[0], pair[1]);
 
@@ -653,6 +655,35 @@ class RoadNetworkManager {
     }
 
 
+    /**
+     * 연결 컴포넌트(서로 떨어진 연동망)별 자동 색상 키 부여 (group 미지정 시 fallback)
+     */
+    _assignComponentColors() {
+        const visited = new Uint8Array(this.nodes.length);
+        let compIdx = 1;
+        for (let i = 0; i < this.nodes.length; i++) {
+            const start = this.nodes[i];
+            if (!start || !start.adj || start.adj.size === 0 || visited[i]) continue;
+            const queue = [i];
+            visited[i] = 1;
+            const compKey = `NET_${compIdx++}`;
+            while (queue.length > 0) {
+                const cur = queue.shift();
+                const node = this.nodes[cur];
+                if (!node) continue;
+                node._compGroup = compKey;
+                if (node.adj) {
+                    node.adj.forEach(nb => {
+                        if (!visited[nb]) {
+                            visited[nb] = 1;
+                            queue.push(nb);
+                        }
+                    });
+                }
+            }
+        }
+    }
+
     _getGroupColor(gid) {
         if (gid === undefined || gid === null || gid === '' || gid === 'default' || gid === 0 || gid === '0') return '#00d4ff';
         const str = String(gid);
@@ -731,6 +762,14 @@ class RoadNetworkManager {
 
             if (u && v) {
                 this._addEdgeRaw(u, v);
+                // GeoJSON 속성의 group/주기 그룹(C100 등) 복원 (유효한 값일 때만)
+                const propGroup = f.properties && f.properties.group;
+                const isValidPropGroup = propGroup !== undefined && propGroup !== null && propGroup !== '' && propGroup !== 'default' && propGroup !== 0 && propGroup !== '0';
+                if (isValidPropGroup) {
+                    const gStr = String(propGroup);
+                    if (!u.group || u.group === 'default' || u.group === '0') u.group = gStr;
+                    if (!v.group || v.group === 'default' || v.group === '0') v.group = gStr;
+                }
                 // GeoJSON LineString 중간 경유점 복원 (coordinates: [[lng, lat], ...])
                 const coords = f.geometry && f.geometry.type === 'LineString' && Array.isArray(f.geometry.coordinates)
                     ? f.geometry.coordinates
@@ -747,6 +786,9 @@ class RoadNetworkManager {
                 failCount++;
             }
         });
+
+        // 그룹/주기 정보가 없는 기존 저장 데이터도 서로 다른 연동망별로 자동 색상 구분
+        this._assignComponentColors();
 
         console.log(`[RoadNetwork] Import results: Success=${successCount}, Fail=${failCount}`);
         
