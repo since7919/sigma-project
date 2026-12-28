@@ -1508,6 +1508,44 @@ window.updateStepSliderUI = function(container, step) {
     });
 };
 
+/* ── 시각화 스타일 설정 원클릭 세그먼트 & 프리셋 색상 컨트롤러 ── */
+window.setVizStyleStep = function(paramType, step, btn) {
+    const group = btn && btn.parentElement;
+    if (group) {
+        group.querySelectorAll('.viz-seg-btn').forEach(b => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+    }
+    const labels = ['작게', '보통', '크게'];
+    const weightLabels = ['얇게', '보통', '굵게'];
+    if (paramType === 'node') {
+        const vals = [0.5, 1.0, 1.5];
+        const el = document.getElementById('val-node-size-bottom');
+        if (el) el.innerText = labels[step];
+        if (typeof syncScaleNode === 'function') syncScaleNode(vals[step]);
+    } else if (paramType === 'arrow') {
+        const vals = [1.0, 1.5, 2.0];
+        const el = document.getElementById('val-arrow-size-bottom');
+        if (el) el.innerText = labels[step];
+        if (typeof syncScaleArrow === 'function') syncScaleArrow(vals[step]);
+    } else if (paramType === 'weight') {
+        const vals = [3, 8, 16];
+        const el = document.getElementById('txt-network-weight');
+        if (el) el.innerText = weightLabels[step];
+        if (typeof updateGroupLineWeight === 'function') updateGroupLineWeight(vals[step]);
+    } else if (paramType === 'name') {
+        const vals = [9, 11, 14];
+        const el = document.getElementById('val-name-size-bottom');
+        if (el) el.innerText = labels[step];
+        if (typeof syncScaleName === 'function') syncScaleName(vals[step]);
+    }
+};
+
+window.pickVizTextColor = function(hex) {
+    const inp = document.getElementById('color-name-bottom');
+    if (inp) inp.value = hex;
+    if (typeof syncColorName === 'function') syncColorName(hex);
+};
+
 
 window.updateGroupLineWeight = function(val) {
     if (typeof STATE !== 'undefined') {

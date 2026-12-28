@@ -19,14 +19,14 @@
     <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
     <script>mermaid.initialize({startOnLoad: false, theme: "dark"});</script>
     <script src="https://cdn.jsdelivr.net/npm/d3-quadtree@3"></script>
-    <link rel="stylesheet" href="css/style.css?v=1798494554664">
+    <link rel="stylesheet" href="css/style.css?v=1798496353590">
     <link rel="stylesheet" href="css/tables.css">
-    <link rel="stylesheet" href="css/panels.css?v=1798494554664">
-    <link rel="stylesheet" href="css/theme.css?v=1798494554664">
-    <link rel="stylesheet" href="css/layout.css?v=1798494554664">
+    <link rel="stylesheet" href="css/panels.css?v=1798496353590">
+    <link rel="stylesheet" href="css/theme.css?v=1798496353590">
+    <link rel="stylesheet" href="css/layout.css?v=1798496353590">
     <!-- External Styles (Consolidated) -->
-    <script src="js/dashboard_map.js?v=1798494554664"></script>
-    <link rel="stylesheet" href="css/modals.css?v=1798494554664">
+    <script src="js/dashboard_map.js?v=1798496353590"></script>
+    <link rel="stylesheet" href="css/modals.css?v=1798496353590">
 
     <style>
         .phase-action-btn {
@@ -398,7 +398,7 @@
             transform: translateY(0) scale(0.97);
         }
     </style>
-    <link rel="stylesheet" href="css/design_system.css?v=1798494554664">
+    <link rel="stylesheet" href="css/design_system.css?v=1798496353590">
 </head>
 
 <body class="left-sidebar-open">
@@ -743,9 +743,8 @@
                 <div class="foldable-content" style="padding-top: 8px;">
                     <div style="display: flex; flex-direction: column; gap: 10px;">
                         <div style="display: flex; flex-direction: column; gap: 6px;">
-                            <div style="font-size: 11.5px; font-weight: 700; color: #94a3b8; padding-left: 2px;">그룹 분석</div>
                             <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;">
-                                <button class="phase-action-btn phase-btn-blue" onclick="analyzeRoadNetwork()">전체 망 분석</button>
+                                <button class="phase-action-btn phase-btn-blue" onclick="analyzeRoadNetwork()">전체 그룹 분석</button>
                                 <button class="phase-action-btn phase-btn-blue" onclick="analyzeSelectedGroupNetwork()">선택 그룹 분석</button>
                             </div>
                             <div style="font-size: 11px; color: #64748b; padding-left: 2px;">ARN 최적화망 자동 생성 (GeoJSON)</div>
@@ -753,31 +752,27 @@
 
                         <div style="height: 1px; background: #243044; margin: 1px 0;"></div>
 
-                        <div style="display: flex; flex-direction: column; gap: 6px;">
-                            <div style="font-size: 11.5px; font-weight: 700; color: #94a3b8; padding-left: 2px;">주기 분석</div>
-                            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                                <span style="font-size: 12px; color: #cbd5e1; white-space: nowrap;">동일주기:</span>
-                                <select id="cycle-analyze-day" class="phase-select" style="background:#0f172a; border:1px solid #334155; color:#f1f5f9; padding:4px 6px; border-radius:4px; font-size:12px;" title="분석 기준 요일">
-                                    <option value="1" selected>월</option>
-                                    <option value="2">화</option>
-                                    <option value="3">수</option>
-                                    <option value="4">목</option>
-                                    <option value="5">금</option>
-                                    <option value="6">토</option>
-                                    <option value="0">일</option>
-                                </select>
-                                <select id="cycle-analyze-hour" class="phase-select" style="background:#0f172a; border:1px solid #334155; color:#f1f5f9; padding:4px 6px; border-radius:4px; font-size:12px;" title="분석 기준 시간">
-                                    <option value="0">00시</option><option value="1">01시</option><option value="2">02시</option>
-                                    <option value="3">03시</option><option value="4">04시</option><option value="5">05시</option>
-                                    <option value="6">06시</option><option value="7">07시</option><option value="8">08시</option>
-                                    <option value="9">09시</option><option value="10">10시</option><option value="11">11시</option>
-                                    <option value="12">12시</option><option value="13">13시</option><option value="14">14시</option>
-                                    <option value="15">15시</option><option value="16">16시</option><option value="17">17시</option>
-                                    <option value="18">18시</option><option value="19">19시</option><option value="20">20시</option>
-                                    <option value="21">21시</option><option value="22">22시</option><option value="23">23시</option>
-                                </select>
-                                <button class="phase-action-btn phase-btn-blue" style="flex: 1;" onclick="analyzeCycleNetwork()">실행</button>
-                            </div>
+                        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                            <select id="cycle-analyze-day" class="phase-select" style="background:#0f172a; border:1px solid #334155; color:#f1f5f9; padding:4px 6px; border-radius:4px; font-size:12px;" title="분석 기준 요일">
+                                <option value="1" selected>월</option>
+                                <option value="2">화</option>
+                                <option value="3">수</option>
+                                <option value="4">목</option>
+                                <option value="5">금</option>
+                                <option value="6">토</option>
+                                <option value="0">일</option>
+                            </select>
+                            <select id="cycle-analyze-hour" class="phase-select" style="background:#0f172a; border:1px solid #334155; color:#f1f5f9; padding:4px 6px; border-radius:4px; font-size:12px;" title="분석 기준 시간">
+                                <option value="0">00시</option><option value="1">01시</option><option value="2">02시</option>
+                                <option value="3">03시</option><option value="4">04시</option><option value="5">05시</option>
+                                <option value="6">06시</option><option value="7">07시</option><option value="8">08시</option>
+                                <option value="9">09시</option><option value="10">10시</option><option value="11">11시</option>
+                                <option value="12">12시</option><option value="13">13시</option><option value="14">14시</option>
+                                <option value="15">15시</option><option value="16">16시</option><option value="17">17시</option>
+                                <option value="18">18시</option><option value="19">19시</option><option value="20">20시</option>
+                                <option value="21">21시</option><option value="22">22시</option><option value="23">23시</option>
+                            </select>
+                            <button class="phase-action-btn phase-btn-blue" style="flex: 1;" onclick="analyzeCycleNetwork()">동일 주기 분석</button>
                         </div>
 
                         <div style="height: 1px; background: #243044; margin: 1px 0;"></div>
@@ -798,78 +793,56 @@
             </div>
 
             <!-- 4. [시각화 스타일 설정] -->
-            <div class="sigma-panel" style="margin-top: 15px;">
+            <div class="sigma-panel" style="margin-top: 12px;">
                 <div class="card-title">
                     <span>🎨 시각화 스타일 설정</span>
                 </div>
-                <div class="foldable-content">
-                    <!-- Row 1: 교차로 크기, 신호등 크기, 연동구간 두께 -->
-                    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; padding: 10px 8px;">
-                        <div style="display: flex; flex-direction: column; gap: 4px;">
-                            <label style="font-size: 11px;">교차로 크기 <span id="val-node-size-bottom" style="color: #38bdf8; font-weight: 600;">보통</span></label>
-                            
-<div class="step-slider-container">
-    <div class="step-slider" onclick="handleStepSlider(event, this, 'node')">
-        <div class="step-slider-track"></div>
-        <div class="step-slider-fill" style="width: 50%;"></div>
-        <div class="step-slider-dot" style="left: 0; background: #38bdf8;" data-idx="0"></div>
-        <div class="step-slider-dot active" style="left: calc(50% - 6px); background: #38bdf8;" data-idx="1"></div>
-        <div class="step-slider-dot" style="left: calc(100% - 12px); background: #475569;" data-idx="2"></div>
-    </div>
-</div>
-
+                <div class="foldable-content viz-style-grid">
+                    <div class="viz-style-row">
+                        <span class="viz-style-label">교차로 크기</span>
+                        <div class="viz-seg-group" data-viz-param="node">
+                            <button type="button" class="viz-seg-btn" onclick="window.setVizStyleStep('node', 0, this)">소</button>
+                            <button type="button" class="viz-seg-btn is-active" onclick="window.setVizStyleStep('node', 1, this)">중</button>
+                            <button type="button" class="viz-seg-btn" onclick="window.setVizStyleStep('node', 2, this)">대</button>
                         </div>
-                        <div style="display: flex; flex-direction: column; gap: 4px;">
-                            <label style="font-size: 11px;">신호등 크기 <span id="val-arrow-size-bottom" style="color: #38bdf8; font-weight: 600;">보통</span></label>
-                            
-<div class="step-slider-container">
-    <div class="step-slider" onclick="handleStepSlider(event, this, 'arrow')">
-        <div class="step-slider-track"></div>
-        <div class="step-slider-fill" style="width: 50%;"></div>
-        <div class="step-slider-dot" style="left: 0; background: #38bdf8;" data-idx="0"></div>
-        <div class="step-slider-dot active" style="left: calc(50% - 6px); background: #38bdf8;" data-idx="1"></div>
-        <div class="step-slider-dot" style="left: calc(100% - 12px); background: #475569;" data-idx="2"></div>
-    </div>
-</div>
-
-                        </div>
-                        <div style="display: flex; flex-direction: column; gap: 4px;">
-                            <label style="font-size: 11px;">연동구간 두께 <span id="txt-network-weight" style="color: #38bdf8; font-weight: 600;">보통</span></label>
-                            
-<div class="step-slider-container">
-    <div class="step-slider" onclick="handleStepSlider(event, this, 'weight')">
-        <div class="step-slider-track"></div>
-        <div class="step-slider-fill" style="width: 50%;"></div>
-        <div class="step-slider-dot" style="left: 0; background: #38bdf8;" data-idx="0"></div>
-        <div class="step-slider-dot active" style="left: calc(50% - 6px); background: #38bdf8;" data-idx="1"></div>
-        <div class="step-slider-dot" style="left: calc(100% - 12px); background: #475569;" data-idx="2"></div>
-    </div>
-</div>
-
-                        </div>
+                        <span id="val-node-size-bottom" class="viz-style-val">보통</span>
                     </div>
-
-                    <!-- Row 2: 글자 크기, 글자색 -->
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 8px 10px 8px;">
-                        <div style="display: flex; flex-direction: column; gap: 4px;">
-                            <label style="font-size: 11px;">글자 크기 <span id="val-name-size-bottom" style="color: #38bdf8; font-weight: 600;">보통</span></label>
-                            
-<div class="step-slider-container">
-    <div class="step-slider" onclick="handleStepSlider(event, this, 'name')">
-        <div class="step-slider-track"></div>
-        <div class="step-slider-fill" style="width: 50%;"></div>
-        <div class="step-slider-dot" style="left: 0; background: #38bdf8;" data-idx="0"></div>
-        <div class="step-slider-dot active" style="left: calc(50% - 6px); background: #38bdf8;" data-idx="1"></div>
-        <div class="step-slider-dot" style="left: calc(100% - 12px); background: #475569;" data-idx="2"></div>
-    </div>
-</div>
-
+                    <div class="viz-style-row">
+                        <span class="viz-style-label">신호등 크기</span>
+                        <div class="viz-seg-group" data-viz-param="arrow">
+                            <button type="button" class="viz-seg-btn" onclick="window.setVizStyleStep('arrow', 0, this)">소</button>
+                            <button type="button" class="viz-seg-btn is-active" onclick="window.setVizStyleStep('arrow', 1, this)">중</button>
+                            <button type="button" class="viz-seg-btn" onclick="window.setVizStyleStep('arrow', 2, this)">대</button>
                         </div>
-                        <div style="display: flex; flex-direction: column; gap: 4px;">
-                            <label style="font-size: 11px;">글자색</label>
-                            <input type="color" id="color-name-bottom" value="#ffffff"
-                                oninput="syncColorName(this.value)"
-                                style="width:100%; height:20px; border:none; background:none; cursor:pointer; padding:0;">
+                        <span id="val-arrow-size-bottom" class="viz-style-val">보통</span>
+                    </div>
+                    <div class="viz-style-row">
+                        <span class="viz-style-label">연동선 두께</span>
+                        <div class="viz-seg-group" data-viz-param="weight">
+                            <button type="button" class="viz-seg-btn" onclick="window.setVizStyleStep('weight', 0, this)">얇</button>
+                            <button type="button" class="viz-seg-btn is-active" onclick="window.setVizStyleStep('weight', 1, this)">중</button>
+                            <button type="button" class="viz-seg-btn" onclick="window.setVizStyleStep('weight', 2, this)">굵</button>
+                        </div>
+                        <span id="txt-network-weight" class="viz-style-val">보통</span>
+                    </div>
+                    <div class="viz-style-row">
+                        <span class="viz-style-label">교차로명 크기</span>
+                        <div class="viz-seg-group" data-viz-param="name">
+                            <button type="button" class="viz-seg-btn" onclick="window.setVizStyleStep('name', 0, this)">소</button>
+                            <button type="button" class="viz-seg-btn is-active" onclick="window.setVizStyleStep('name', 1, this)">중</button>
+                            <button type="button" class="viz-seg-btn" onclick="window.setVizStyleStep('name', 2, this)">대</button>
+                        </div>
+                        <span id="val-name-size-bottom" class="viz-style-val">보통</span>
+                    </div>
+                    <div class="viz-style-row">
+                        <span class="viz-style-label">교차로명 색상</span>
+                        <div class="viz-color-row">
+                            <button type="button" class="viz-color-dot" style="background:#ffffff;" title="흰색" onclick="window.pickVizTextColor('#ffffff')"></button>
+                            <button type="button" class="viz-color-dot" style="background:#38bdf8;" title="하늘색" onclick="window.pickVizTextColor('#38bdf8')"></button>
+                            <button type="button" class="viz-color-dot" style="background:#facc15;" title="노랑" onclick="window.pickVizTextColor('#facc15')"></button>
+                            <button type="button" class="viz-color-dot" style="background:#4ade80;" title="연두" onclick="window.pickVizTextColor('#4ade80')"></button>
+                            <button type="button" class="viz-color-dot" style="background:#f472b6;" title="분홍" onclick="window.pickVizTextColor('#f472b6')"></button>
+                            <input type="color" id="color-name-bottom" value="#ffffff" oninput="syncColorName(this.value)" title="직접 선택" class="viz-color-picker">
                         </div>
                     </div>
                 </div>
@@ -2501,59 +2474,59 @@
          모듈화된 JS 파일 (의존성 순서대로 로드)
          ═══════════════════════════════════════════════════ -->
     <!-- Dashboard & Visualization -->
-    <script src="js/security.js?v=1798494554664"></script>
-    <script src="js/sigma_ux.js?v=1798494554664"></script>
+    <script src="js/security.js?v=1798496353590"></script>
+    <script src="js/sigma_ux.js?v=1798496353590"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/fuse.js/dist/fuse.min.js"></script>
-    <script src="js/dashboard.js?v=1798494554664"></script>
-    <script src="js/auth.js?v=1798494554664"></script>
-    <script src="js/ui_components.js?v=1798494554664"></script>
-    <script src="js/config.js?v=1798494554664"></script>
-    <script src="js/utils.js?v=1798494554664"></script>
-    <script src="js/ui.js?v=1798494554664"></script>
-    <script src="js/sim_controller.js?v=1798494554664"></script>
-    <script src="js/safetyzone.js?v=1798494554664"></script>
-    <script src="js/table_popup.js?v=1798494554664"></script>
-    <script src="js/map.js?v=1798494554664"></script>
-    <script src="js/junction_map.js?v=1798494554664"></script>
-    <script src="js/junction.js?v=1798494554664"></script>
-    <script src="js/data_parser.js?v=1798494554664"></script>
-    <script src="js/data.js?v=1798494554664"></script>
-    <script src="js/phase.js?v=1798494554664"></script>
-    <script src="js/sigmap_tab.js?v=1798494554664"></script>
-    <script src="js/group_parser.js?v=1798494554664"></script>
-    <script src="js/group_map.js?v=1798494554664"></script>
-    <script src="js/group.js?v=1798494554664"></script>
-    <script src="js/tsd_analyzer.js?v=1798494554664"></script>
-    <script src="js/tsd.js?v=1798494554664"></script>
-<script src="js/tsd_events.js?v=1798494554664"></script>
-<script src="js/tsd_renderer.js?v=1798494554664"></script>
-    <script src="js/map_platoon.js?v=1798494554664"></script>
-    <script src="js/simulation.js?v=1798494554664"></script> <!-- 이 부분이 핵심입니다 -->
-    <script src="js/stats.js?v=1798494554664"></script>
-    <script src="js/insight_modal.js?v=1798494554664"></script>
-    <script src="js/ai_report.js?v=1798494554664"></script>
-<script src="js/ai_report_builders.js?v=1798494554664"></script>
-    <script src="js/api_layers.js?v=1798494554664"></script>
-    <script src="js/intersection_search.js?v=1798494554664"></script>
-    <script src="js/lane_draw_grid.js?v=1798494554664"></script>
-    <script src="js/junction_optimizer.js?v=1798494554664"></script>
-<script src="js/opt_renderer.js?v=1798494554664"></script>
-<script src="js/opt_sync.js?v=1798494554664"></script>
-    <script src="js/civil.js?v=1798494554664"></script>
-    <script src="js/home.js?v=1798494554664"></script>
-    <script src="js/rng_road_network.js?v=1798494554664"></script>
-<script src="js/rng_geometry.js?v=1798494554664"></script>
-<script src="js/rng_editor.js?v=1798494554664"></script>
-    <script src="js/network_print.js?v=1798494554664"></script>
-<script src="js/network_print_render.js?v=1798494554664"></script>
-    <script src="js/table_logic.js?v=1798494554664"></script>
-    <script src="js/phase_diagram_interactive.js?v=1798494554664"></script>
-    <script src="js/init.js?v=1798494554664"></script>
-    <script src="js/idb_manager.js?v=1798494554664"></script>
-    <script src="js/auto_load.js?v=1798494554664"></script>
-    <script src="js/minigame.js?v=1798494554664"></script>
-    <script src="js/chatbot_advanced.js?v=1798494554664"></script>
+    <script src="js/dashboard.js?v=1798496353590"></script>
+    <script src="js/auth.js?v=1798496353590"></script>
+    <script src="js/ui_components.js?v=1798496353590"></script>
+    <script src="js/config.js?v=1798496353590"></script>
+    <script src="js/utils.js?v=1798496353590"></script>
+    <script src="js/ui.js?v=1798496353590"></script>
+    <script src="js/sim_controller.js?v=1798496353590"></script>
+    <script src="js/safetyzone.js?v=1798496353590"></script>
+    <script src="js/table_popup.js?v=1798496353590"></script>
+    <script src="js/map.js?v=1798496353590"></script>
+    <script src="js/junction_map.js?v=1798496353590"></script>
+    <script src="js/junction.js?v=1798496353590"></script>
+    <script src="js/data_parser.js?v=1798496353590"></script>
+    <script src="js/data.js?v=1798496353590"></script>
+    <script src="js/phase.js?v=1798496353590"></script>
+    <script src="js/sigmap_tab.js?v=1798496353590"></script>
+    <script src="js/group_parser.js?v=1798496353590"></script>
+    <script src="js/group_map.js?v=1798496353590"></script>
+    <script src="js/group.js?v=1798496353590"></script>
+    <script src="js/tsd_analyzer.js?v=1798496353590"></script>
+    <script src="js/tsd.js?v=1798496353590"></script>
+<script src="js/tsd_events.js?v=1798496353590"></script>
+<script src="js/tsd_renderer.js?v=1798496353590"></script>
+    <script src="js/map_platoon.js?v=1798496353590"></script>
+    <script src="js/simulation.js?v=1798496353590"></script> <!-- 이 부분이 핵심입니다 -->
+    <script src="js/stats.js?v=1798496353590"></script>
+    <script src="js/insight_modal.js?v=1798496353590"></script>
+    <script src="js/ai_report.js?v=1798496353590"></script>
+<script src="js/ai_report_builders.js?v=1798496353590"></script>
+    <script src="js/api_layers.js?v=1798496353590"></script>
+    <script src="js/intersection_search.js?v=1798496353590"></script>
+    <script src="js/lane_draw_grid.js?v=1798496353590"></script>
+    <script src="js/junction_optimizer.js?v=1798496353590"></script>
+<script src="js/opt_renderer.js?v=1798496353590"></script>
+<script src="js/opt_sync.js?v=1798496353590"></script>
+    <script src="js/civil.js?v=1798496353590"></script>
+    <script src="js/home.js?v=1798496353590"></script>
+    <script src="js/rng_road_network.js?v=1798496353590"></script>
+<script src="js/rng_geometry.js?v=1798496353590"></script>
+<script src="js/rng_editor.js?v=1798496353590"></script>
+    <script src="js/network_print.js?v=1798496353590"></script>
+<script src="js/network_print_render.js?v=1798496353590"></script>
+    <script src="js/table_logic.js?v=1798496353590"></script>
+    <script src="js/phase_diagram_interactive.js?v=1798496353590"></script>
+    <script src="js/init.js?v=1798496353590"></script>
+    <script src="js/idb_manager.js?v=1798496353590"></script>
+    <script src="js/auto_load.js?v=1798496353590"></script>
+    <script src="js/minigame.js?v=1798496353590"></script>
+    <script src="js/chatbot_advanced.js?v=1798496353590"></script>
 
 
     <!-- DB 업데이트 모달 (팝업) -->
@@ -2755,16 +2728,16 @@
         </div>
     </div>
 
-    <script src="js/overlay_ui.js?v=1798494554664"></script>
-    <script src="js/db_report.js?v=1798494554664"></script>
-    <script src="js/junction_notes.js?v=1798494554664"></script>
-    <script src="js/khcm_presets.js?v=1798494554664"></script>
-    <script src="js/khcm_v9_core.js?v=1798494554664"></script>
-    <script src="js/khcm_engine.js?v=1798494554664"></script>
-    <script src="js/khcm_process_view.js?v=1798494554664"></script>
-    <script src="js/khcm_analysis.js?v=1798494554664"></script>
-    <script src="js/khcm_ui_tables.js?v=1798494554664"></script>
-    <script src="js/khcm_ui_mount.js?v=1798494554664"></script>
+    <script src="js/overlay_ui.js?v=1798496353590"></script>
+    <script src="js/db_report.js?v=1798496353590"></script>
+    <script src="js/junction_notes.js?v=1798496353590"></script>
+    <script src="js/khcm_presets.js?v=1798496353590"></script>
+    <script src="js/khcm_v9_core.js?v=1798496353590"></script>
+    <script src="js/khcm_engine.js?v=1798496353590"></script>
+    <script src="js/khcm_process_view.js?v=1798496353590"></script>
+    <script src="js/khcm_analysis.js?v=1798496353590"></script>
+    <script src="js/khcm_ui_tables.js?v=1798496353590"></script>
+    <script src="js/khcm_ui_mount.js?v=1798496353590"></script>
 
     <!-- Global File Inputs placed at body root for reliable triggering -->
     <div style="position: absolute; width: 0; height: 0; overflow: hidden; opacity: 0; pointer-events: none;">

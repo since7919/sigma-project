@@ -816,3 +816,97 @@
         padding: 0 8px !important;
     }
 }
+
+/* ── 14. 시각화 스타일 설정 (원클릭 세그먼트 & 프리셋 컬러칩) ── */
+.viz-style-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 4px 2px 2px 2px;
+}
+
+.viz-style-row {
+    display: grid;
+    grid-template-columns: 86px 1fr 34px;
+    align-items: center;
+    gap: 8px;
+}
+
+.viz-style-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ds-text-secondary);
+    white-space: nowrap;
+}
+
+.viz-style-val {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ds-accent-hover);
+    text-align: right;
+    white-space: nowrap;
+}
+
+.viz-seg-group {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    background: #0f172a;
+    border: 1px solid var(--ds-border);
+    border-radius: var(--ds-radius-sm);
+    padding: 2px;
+}
+
+.viz-seg-btn {
+    height: 24px;
+    border: none;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--ds-text-muted);
+    font-family: var(--ds-font);
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.viz-seg-btn:hover {
+    color: var(--ds-text-primary);
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.viz-seg-btn.is-active {
+    background: #0284c7;
+    color: #ffffff;
+}
+
+.viz-color-row {
+    grid-column: span 2;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.viz-color-dot {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 2px solid #334155;
+    cursor: pointer;
+    padding: 0;
+    flex-shrink: 0;
+}
+
+.viz-color-dot:hover {
+    border-color: var(--ds-accent-hover);
+}
+
+.viz-color-picker {
+    width: 34px;
+    height: 24px;
+    border: 1px solid var(--ds-border-strong);
+    border-radius: 4px;
+    background: #0f172a;
+    padding: 1px;
+    cursor: pointer;
+    margin-left: auto;
+}
