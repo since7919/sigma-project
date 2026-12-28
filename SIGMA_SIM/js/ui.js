@@ -1613,6 +1613,8 @@ window.updateGroupLineWeight = function(val) {
         ensureInfoChipStyles();
         const el = document.getElementById('info-dropdown');
         if (!el) return;
+        const sigPop = document.getElementById('signal-size-popover');
+        if (sigPop) sigPop.style.display = 'none';
         const nextShow = el.style.display === 'none' || !el.style.display;
         el.style.display = nextShow ? 'flex' : 'none';
         if (nextShow) window.syncInfoDropdownUI();
@@ -1661,14 +1663,26 @@ window.updateGroupLineWeight = function(val) {
     }
 })();
 
-/* ── 신호등 버튼 소/중/대 크기 팝오버 컨트롤러 ── */
+/* ── 신호등 버튼 소/중/대 크기 & 적신호 표시 팝오버 컨트롤러 ── */
 (function initSignalSizePopover() {
+    const RED_STORAGE_KEY = 'sigma_show_red_signal';
+
+    function isRedVisible() {
+        return !document.body.classList.contains('hide-red-signals');
+    }
+
     window.syncSignalPopoverUI = function () {
         const isOn = !!(typeof STATE !== 'undefined' && STATE.showSignalArrows);
         const tBtn = document.getElementById('btn-signal-popover-toggle');
         if (tBtn) {
             tBtn.classList.toggle('is-on', isOn);
             tBtn.textContent = isOn ? '신호등 끄기' : '신호등 켜기';
+        }
+        const redBtn = document.getElementById('btn-signal-red-toggle');
+        if (redBtn) {
+            const redOn = isRedVisible();
+            redBtn.classList.toggle('is-active', redOn);
+            redBtn.textContent = redOn ? '적신호 표시' : '적신호 숨김';
         }
         const curScale = (typeof STATE !== 'undefined' && STATE.arrowScale) ? Number(STATE.arrowScale) : 1.5;
         document.querySelectorAll('.sig-pop-btn').forEach(b => {
@@ -1677,12 +1691,20 @@ window.updateGroupLineWeight = function(val) {
         });
     };
 
+    window.toggleRedSignals = function () {
+        const nextShow = !isRedVisible();
+        document.body.classList.toggle('hide-red-signals', !nextShow);
+        try { localStorage.setItem(RED_STORAGE_KEY, nextShow ? '1' : '0'); } catch (_) {}
+        window.syncSignalPopoverUI();
+    };
+
     window.toggleSignalPopover = function (ev) {
         if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
         const pop = document.getElementById('signal-size-popover');
         if (!pop) { if (typeof toggleSignalMode === 'function') toggleSignalMode(); return; }
+        const infoPop = document.getElementById('info-dropdown');
+        if (infoPop) infoPop.style.display = 'none';
         const nextShow = pop.style.display === 'none' || !pop.style.display;
-        // 신호등이 꺼져 있는 상태에서 처음 누르면 켜면서 크기 선택 팝오버도 함께 표시
         if (nextShow && typeof STATE !== 'undefined' && !STATE.showSignalArrows && typeof toggleSignalMode === 'function') {
             toggleSignalMode();
         }
@@ -1709,6 +1731,14 @@ window.updateGroupLineWeight = function(val) {
     };
 
     if (typeof document !== 'undefined') {
+        document.addEventListener('DOMContentLoaded', () => {
+            try {
+                if (localStorage.getItem(RED_STORAGE_KEY) === '0') {
+                    document.body.classList.add('hide-red-signals');
+                }
+            } catch (_) {}
+            window.syncSignalPopoverUI();
+        });
         document.addEventListener('click', (ev) => {
             const wrap = document.getElementById('signal-dropdown-wrapper');
             const pop = document.getElementById('signal-size-popover');

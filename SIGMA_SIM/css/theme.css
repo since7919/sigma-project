@@ -197,14 +197,14 @@ body {
     box-shadow: 0 0 15px rgba(255, 0, 255, 0.3);
 }
 
-/* Top Toolbar Icon-Only Buttons (저사양 PC 최적화: blur/animation 없음) */
+/* Top Toolbar Icon-Only Buttons (저사양/인터넷망 PC 최적화: blur/animation 없음) */
 .btn-icon-top {
     position: relative;
-    width: 36px;
-    height: 36px;
+    width: 34px;
+    height: 34px;
     padding: 0;
-    border-radius: 7px;
-    background: rgba(15, 23, 42, 0.72);
+    border-radius: 6px;
+    background: rgba(15, 23, 42, 0.78);
     border: 1px solid rgba(56, 189, 248, 0.25);
     color: #e2e8f0;
     cursor: pointer;
@@ -214,9 +214,15 @@ body {
     flex-shrink: 0;
 }
 .btn-icon-top svg {
-    width: 21px;
-    height: 21px;
+    width: 19px;
+    height: 19px;
     display: block;
+}
+.btn-icon-top .btn-icon-text {
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: -0.5px;
+    line-height: 1;
 }
 .btn-icon-top:hover {
     background: rgba(56, 189, 248, 0.18);
@@ -245,34 +251,104 @@ body {
     pointer-events: none;
     z-index: 1200;
 }
-.sig-pop-btn {
-    height: 26px;
-    padding: 0 8px;
+
+/* Unified Toolbar Popover (신호등 & 정보 표시 100% 통일) */
+.toolbar-popover {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 10px;
+    z-index: 1100;
+    flex-direction: column;
+    gap: 8px;
+}
+.pop-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 4px;
+    border-bottom: 1px solid #1e293b;
+}
+.pop-title {
     font-size: 11.5px;
+    font-weight: 700;
+    color: #e2e8f0;
+}
+.pop-divider {
+    height: 1px;
+    background: #1e293b;
+}
+.pop-row-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 4px;
+}
+.pop-preset-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+}
+.pop-chip {
+    height: 26px;
+    padding: 0 6px;
+    font-size: 11px;
     font-weight: 700;
     color: #cbd5e1;
     background: #1e293b;
     border: 1px solid #334155;
     border-radius: 4px;
     cursor: pointer;
+    white-space: nowrap;
 }
-.sig-pop-btn:hover { background: #334155; color: #fff; }
-.sig-pop-btn.is-active { background: #0284c7; border-color: #38bdf8; color: #fff; }
-.sig-toggle-btn {
-    width: 100%;
-    height: 28px;
-    font-size: 11.5px;
-    font-weight: 800;
-    border-radius: 5px;
-    border: 1px solid #334155;
-    background: #1e293b;
-    color: #e2e8f0;
-    cursor: pointer;
-}
-.sig-toggle-btn.is-on {
-    background: #059669;
-    border-color: #34d399;
+.pop-chip:hover { background: #334155; color: #fff; }
+.pop-chip.is-active,
+.pop-chip.is-on {
+    background: #0284c7;
+    border-color: #38bdf8;
     color: #fff;
+}
+.pop-preview {
+    font-size: 11px;
+    color: #cbd5e1;
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 4px 7px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* 적신호 숨기기 (0ms CSS 토글, 저사양 PC 최적화) */
+body.hide-red-signals .signal-arrow.red,
+body.hide-red-signals .map-signal-arrow.red {
+    display: none !important;
+}
+
+/* 인터넷망 PC / 저해상도(세로 820px 이하) 화면 최적화 */
+@media (max-height: 820px) {
+    .top-menu {
+        padding: 4px 8px !important;
+        gap: 4px !important;
+    }
+    .btn-icon-top {
+        width: 31px;
+        height: 31px;
+    }
+    .btn-icon-top svg {
+        width: 17px;
+        height: 17px;
+    }
+    .controls {
+        padding: 8px 14px !important;
+        bottom: 10px !important;
+    }
+    .controls #clock {
+        font-size: 36px !important;
+    }
 }
 
 /* Unified Card/Section System */

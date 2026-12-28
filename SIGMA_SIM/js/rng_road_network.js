@@ -998,16 +998,21 @@ async function analyzeCycleNetwork() {
     const targetHour = hourSelect ? parseInt(hourSelect.value) : 12;
     const targetSec = targetHour * 3600;
 
-    // 요일 기준은 현재 활성화된 요일 또는 기본값 0(월요일)로 설정
+    // 요일 기준: 동일주기 전용 요일 드롭다운 우선 -> 없으면 시뮬레이터 활성 요일 -> 기본 월요일(1)
+    const cycleDayEl = document.getElementById('cycle-analyze-day');
     const daySelect = document.querySelector('.btn-day.active');
-    const dIdx = daySelect ? parseInt(daySelect.getAttribute('data-day') || 0) : 0;
+    const dIdx = cycleDayEl
+        ? parseInt(cycleDayEl.value, 10)
+        : (daySelect ? parseInt(daySelect.getAttribute('data-day') || '1', 10) : 1);
+    const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
+    const dayLabel = dayNames[dIdx] || '월';
     
     if (mgr.edges.length > 0) {
-        const proceed = await window.SigmaUX.confirm(`현재 로드되어 있는 [${mgr.edges.length}개]의 연동구간 데이터를 전부 삭제하고 ${targetHour}시 기준 동일주기 분석을 진행하시겠습니까?\n(불러온 파일 데이터가 모두 유실됩니다)`, { title: "동일주기 분석", okText: "삭제 후 분석", danger: true });
+        const proceed = await window.SigmaUX.confirm(`현재 로드되어 있는 [${mgr.edges.length}개]의 연동구간 데이터를 전부 삭제하고 ${dayLabel}요일 ${targetHour}시 기준 동일주기 분석을 진행하시겠습니까?\n(불러온 파일 데이터가 모두 유실됩니다)`, { title: "동일주기 분석", okText: "삭제 후 분석", danger: true });
         if (!proceed) return;
     }
 
-    console.log(`[RoadNetwork] Executing Cycle Network Analysis for Hour: ${targetHour}`);
+    console.log(`[RoadNetwork] Executing Cycle Network Analysis for Day: ${dayLabel}(${dIdx}), Hour: ${targetHour}`);
     
     // RoadManager에 cycle 기준으로 생성하는 메서드 호출
     mgr.generateByCycle(junctions, dIdx, targetSec);
