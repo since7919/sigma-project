@@ -911,55 +911,199 @@
     margin-left: auto;
 }
 
-/* ── 15. 시공도 콘솔 폰트 위계 통일 & 차량군-교통량 결합 그룹 ── */
-.tsd-platoon-group {
+/* ── 15. 시공도 콘솔 콤팩트 정렬 그리드 & 플랫 위계 통일 ── */
+#tab-group .tsd-console-panel > .panel-header {
+    padding: 7px 8px !important;
+    gap: 5px !important;
+}
+
+.tsd-param-grid {
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr 1.15fr 0.95fr 1.1fr;
+    gap: 4px;
+    width: 100%;
+}
+
+.tsd-grid-ctrl {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 26px !important;
+    box-sizing: border-box !important;
+    padding: 0 5px !important;
+    border-radius: 4px !important;
+    background: #0b1120 !important;
+    border: 1px solid #2a364a !important;
+    color: var(--ds-text-primary) !important;
+}
+
+.tsd-speed-badge.tsd-grid-ctrl {
     display: inline-flex;
     align-items: center;
-    gap: 0;
+    justify-content: space-between;
+    gap: 2px;
+}
+
+.tsd-speed-badge.tsd-grid-ctrl input {
+    width: 34px !important;
+    text-align: center;
+    border: none !important;
+    background: transparent !important;
+    color: #38bdf8 !important;
+    padding: 0 !important;
+}
+
+.tsd-action-grid {
+    display: grid;
+    grid-template-columns: 1.25fr 1.15fr 0.8fr;
+    gap: 4px;
+    width: 100%;
+}
+
+.tsd-platoon-group {
+    display: grid;
+    grid-template-columns: 1fr 56px;
+    align-items: stretch;
     background: #0b1120;
-    border: 1px solid rgba(56, 189, 248, 0.35);
-    border-radius: 5px;
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    border-radius: 4px;
     overflow: hidden;
+    height: 28px;
 }
 
 .tsd-platoon-group #btn-tsd-platoon {
     border: none !important;
     border-radius: 0 !important;
-    height: 26px !important;
+    height: 100% !important;
+    width: 100% !important;
+    justify-content: center;
 }
 
 .tsd-traffic-inline {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 3px;
-    height: 26px;
-    padding: 0 4px 0 7px;
+    justify-content: center;
     border-left: 1px solid #243044;
     background: #0f172a;
-}
-
-.tsd-inline-lbl {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--ds-text-muted);
-    white-space: nowrap;
+    padding: 0 2px;
 }
 
 .tsd-inline-sel {
-    min-width: 54px !important;
-    width: 54px !important;
-    height: 22px !important;
-    font-size: 11.5px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 24px !important;
+    font-size: 11px !important;
     font-weight: 700 !important;
-    padding: 0 12px 0 3px !important;
+    padding: 0 10px 0 3px !important;
     border: none !important;
     background: transparent !important;
     color: var(--ds-text-primary) !important;
+    text-align: center;
 }
 
-/* 시공도 패널 타이포그래피 위계 (제목 13.5px / 버튼·선택 11.5px / 보조 11px / 수치 12px) */
+.tsd-flat-btn {
+    height: 28px !important;
+    width: 100% !important;
+    padding: 0 6px !important;
+    border-radius: 4px !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    background-image: none !important;
+    justify-content: center;
+    white-space: nowrap;
+}
+
+.tsd-flat-cyan {
+    background: rgba(6, 182, 212, 0.14) !important;
+    border: 1px solid rgba(6, 182, 212, 0.48) !important;
+    color: #67e8f9 !important;
+}
+.tsd-flat-purple {
+    background: rgba(139, 92, 246, 0.14) !important;
+    border: 1px solid rgba(139, 92, 246, 0.48) !important;
+    color: #c4b5fd !important;
+}
+.tsd-flat-green {
+    background: rgba(16, 185, 129, 0.14) !important;
+    border: 1px solid rgba(16, 185, 129, 0.48) !important;
+    color: #6ee7b7 !important;
+}
+
+/* 플랫 단일행 메트릭 바 (이중 테두리 제거) */
+.tsd-metrics-flat {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px;
+    margin-bottom: 5px;
+    background: #0f172a;
+    border: 1px solid var(--ds-border);
+    border-radius: 4px;
+    white-space: nowrap;
+    overflow-x: auto;
+}
+
+.tsd-mf-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    color: var(--ds-text-muted);
+}
+
+.tsd-mf-item b,
+.tsd-mf-item .val {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--ds-text-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.tsd-mf-primary .val {
+    color: #38bdf8;
+}
+
+.tsd-mf-pct {
+    font-size: 10.5px;
+    color: #64748b;
+}
+
+.tsd-mf-sep {
+    width: 1px;
+    height: 12px;
+    background: #243044;
+    flex-shrink: 0;
+}
+
+/* 시공도 인라인 오프셋 HUD 단일행 고정 */
+#tsd-offset-hud {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    flex-wrap: nowrap !important;
+    gap: 6px !important;
+    padding: 4px 7px !important;
+    background: #0f172a !important;
+    border: 1px solid var(--ds-border) !important;
+    border-bottom: none !important;
+    border-radius: 4px 4px 0 0 !important;
+    overflow-x: auto !important;
+    white-space: nowrap !important;
+}
+
+#tsd-offset-hud button,
+#tsd-offset-hud select {
+    height: 22px !important;
+    font-family: var(--ds-font) !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+}
+
+/* 시공도 패널 타이포그래피 위계 (제목 13px / 버튼·선택 11.5px / 보조 11px / 수치 12px) */
 #tab-group .tsd-console-panel h3 {
-    font-size: 13.5px !important;
+    font-size: 13px !important;
     font-weight: 800 !important;
 }
 
@@ -971,19 +1115,8 @@
     font-weight: 700 !important;
 }
 
-#tab-group .tsd-console-panel .tsd-speed-badge span,
-#tab-group .tsd-metrics-strip .lbl,
-#tab-group .tsd-metrics-strip .tsd-metric-pill span,
-#tab-group .tsd-metric-mode-badge {
+#tab-group .tsd-console-panel .tsd-speed-badge span {
     font-family: var(--ds-font) !important;
     font-size: 11px !important;
     font-weight: 600 !important;
-}
-
-#tab-group .tsd-metrics-strip .val,
-#tab-group .tsd-metrics-strip .tsd-metric-pill b {
-    font-family: var(--ds-font) !important;
-    font-size: 12px !important;
-    font-weight: 800 !important;
-    font-variant-numeric: tabular-nums !important;
 }

@@ -369,27 +369,26 @@ Object.assign(TSDEngine.prototype, {
         hud.id = hudId;
         hud.style.cssText = 'display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; padding:5px 10px; background:#0f172a; border-bottom:1px solid #243044; font-family:Noto Sans KR,sans-serif; font-size:11.5px; color:#cbd5e1;';
         hud.innerHTML = `
-            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
-                <span id="tsd-hud-name" style="font-weight:700; color:#38bdf8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:160px;">교차로를 선택하세요</span>
-                <label style="display:inline-flex; align-items:center; gap:4px; white-space:nowrap;">
-                    <span style="color:#94a3b8;">오프셋</span>
-                    <input id="tsd-hud-offset-input" type="number" step="1" style="width:58px; height:24px; background:#0b1120; border:1px solid #334155; border-radius:4px; color:#fbbf24; font-weight:700; text-align:center; font-size:12px;" title="연동값 직접 입력 (초)">
-                    <span style="color:#64748b;">s</span>
+            <div style="display:flex; align-items:center; gap:5px; min-width:0;">
+                <span id="tsd-hud-name" style="font-weight:700; color:#38bdf8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:110px;">교차로 선택</span>
+                <label style="display:inline-flex; align-items:center; gap:3px; white-space:nowrap;">
+                    <input id="tsd-hud-offset-input" type="number" step="1" style="width:46px; height:22px; background:#0b1120; border:1px solid #334155; border-radius:3px; color:#fbbf24; font-weight:700; text-align:center; font-size:11.5px;" title="연동값 직접 입력 (초)">
+                    <span style="color:#64748b; font-size:11px;">s</span>
                 </label>
-                <span id="tsd-hud-delta" style="font-size:10.5px; font-weight:700; padding:1px 5px; border-radius:3px; display:none;"></span>
+                <span id="tsd-hud-delta" style="font-size:10.5px; font-weight:700; padding:1px 4px; border-radius:3px; display:none;"></span>
             </div>
-            <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
-                <button type="button" id="tsd-hud-btn-anchor" style="height:24px; padding:0 7px; font-size:11px; font-weight:700; background:#1e293b; border:1px solid #334155; border-radius:4px; color:#e2e8f0; cursor:pointer;" title="선택 교차로를 0초 기준으로 전체 오프셋 정규화">⚓ 0초</button>
-                <button type="button" id="tsd-hud-btn-lock" style="height:24px; padding:0 7px; font-size:11px; font-weight:700; background:#1e293b; border:1px solid #334155; border-radius:4px; color:#e2e8f0; cursor:pointer;" title="기준 교차로 수정 잠금">🔒 잠금</button>
-                <button type="button" id="tsd-hud-btn-snap" style="height:24px; padding:0 7px; font-size:11px; font-weight:700; background:#1e293b; border:1px solid #334155; border-radius:4px; color:#e2e8f0; cursor:pointer;" title="인접 교차로 주행시간 기준 자동 흡착 (±4초)">🧲 스냅</button>
-                <button type="button" id="tsd-hud-btn-ghost" style="height:24px; padding:0 7px; font-size:11px; font-weight:700; background:#0284c7; border:1px solid #38bdf8; border-radius:4px; color:#fff; cursor:pointer;" title="변경 전/후 비교 고스트 표시">👻 비교</button>
-                <button type="button" id="tsd-hud-btn-reset-base" style="height:24px; padding:0 7px; font-size:11px; font-weight:700; background:#1e293b; border:1px solid #334155; border-radius:4px; color:#cbd5e1; cursor:pointer;" title="현재 상태를 전/후 비교 기준점으로 재설정">↺ 기준</button>
-                <button type="button" id="tsd-hud-btn-reset-all" style="height:24px; padding:0 7px; font-size:11px; font-weight:700; background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.48); border-radius:4px; color:#fca5a5; cursor:pointer;" title="전체 교차로 오프셋 초기화 (0초)">↺ 초기화</button>
-                <select id="tsd-hud-height-mode" style="height:24px; padding:0 5px; font-size:11px; font-weight:700; background:#0b1120; border:1px solid #334155; border-radius:4px; color:#e2e8f0; cursor:pointer;" title="시공도 세로 축척 모드">
-                    <option value="fit">화면 맞춤</option>
-                    <option value="standard">표준 축척</option>
-                    <option value="wide">여유 있게</option>
-                    <option value="compact">조밀하게</option>
+            <div style="display:flex; align-items:center; gap:3px; flex-wrap:nowrap;">
+                <button type="button" id="tsd-hud-btn-anchor" style="padding:0 5px; background:#1e293b; border:1px solid #334155; border-radius:3px; color:#e2e8f0; cursor:pointer;" title="선택 교차로를 0초 기준으로 전체 오프셋 정규화">⚓0</button>
+                <button type="button" id="tsd-hud-btn-lock" style="padding:0 5px; background:#1e293b; border:1px solid #334155; border-radius:3px; color:#e2e8f0; cursor:pointer;" title="기준 교차로 수정 잠금">🔒</button>
+                <button type="button" id="tsd-hud-btn-snap" style="padding:0 5px; background:#1e293b; border:1px solid #334155; border-radius:3px; color:#e2e8f0; cursor:pointer;" title="인접 교차로 주행시간 기준 자동 흡착 (±4초)">🧲</button>
+                <button type="button" id="tsd-hud-btn-ghost" style="padding:0 5px; background:#0284c7; border:1px solid #38bdf8; border-radius:3px; color:#fff; cursor:pointer;" title="변경 전/후 비교 고스트 표시">비교</button>
+                <button type="button" id="tsd-hud-btn-reset-base" style="padding:0 5px; background:#1e293b; border:1px solid #334155; border-radius:3px; color:#cbd5e1; cursor:pointer;" title="현재 상태를 전/후 비교 기준점으로 재설정">기준</button>
+                <button type="button" id="tsd-hud-btn-reset-all" style="padding:0 5px; background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.48); border-radius:3px; color:#fca5a5; cursor:pointer;" title="전체 교차로 오프셋 초기화 (0초)">초기화</button>
+                <select id="tsd-hud-height-mode" style="padding:0 4px; background:#0b1120; border:1px solid #334155; border-radius:3px; color:#e2e8f0; cursor:pointer;" title="시공도 세로 축척 모드">
+                    <option value="fit">맞춤</option>
+                    <option value="standard">표준</option>
+                    <option value="wide">여유</option>
+                    <option value="compact">조밀</option>
                 </select>
             </div>
         `;
@@ -441,7 +440,7 @@ Object.assign(TSDEngine.prototype, {
         const targetJid = this.state.selectedJid;
         const j = targetJid && typeof STATE !== 'undefined' ? STATE.junctions[targetJid] : null;
         if (!j) {
-            nameEl.textContent = '교차로를 선택하세요 (↑/↓ · ←/→)';
+            nameEl.textContent = '교차로 선택';
             inp.value = '';
             inp.disabled = true;
             if (deltaEl) deltaEl.style.display = 'none';

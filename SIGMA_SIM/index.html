@@ -19,14 +19,14 @@
     <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
     <script>mermaid.initialize({startOnLoad: false, theme: "dark"});</script>
     <script src="https://cdn.jsdelivr.net/npm/d3-quadtree@3"></script>
-    <link rel="stylesheet" href="css/style.css?v=1798583669189">
+    <link rel="stylesheet" href="css/style.css?v=1798583868266">
     <link rel="stylesheet" href="css/tables.css">
-    <link rel="stylesheet" href="css/panels.css?v=1798583669189">
-    <link rel="stylesheet" href="css/theme.css?v=1798583669189">
-    <link rel="stylesheet" href="css/layout.css?v=1798583669189">
+    <link rel="stylesheet" href="css/panels.css?v=1798583868266">
+    <link rel="stylesheet" href="css/theme.css?v=1798583868266">
+    <link rel="stylesheet" href="css/layout.css?v=1798583868266">
     <!-- External Styles (Consolidated) -->
-    <script src="js/dashboard_map.js?v=1798583669189"></script>
-    <link rel="stylesheet" href="css/modals.css?v=1798583669189">
+    <script src="js/dashboard_map.js?v=1798583868266"></script>
+    <link rel="stylesheet" href="css/modals.css?v=1798583868266">
 
     <style>
         .phase-action-btn {
@@ -398,7 +398,7 @@
             transform: translateY(0) scale(0.97);
         }
     </style>
-    <link rel="stylesheet" href="css/design_system.css?v=1798583669189">
+    <link rel="stylesheet" href="css/design_system.css?v=1798583868266">
 </head>
 
 <body class="left-sidebar-open">
@@ -1912,39 +1912,30 @@
                         </div>
                     </div>
 
-                    <!-- Row 2: 설정 파라미터 툴바 (톤다운 슬레이트 드롭다운 통일) -->
-                    <div class="flex-row align-center w-100" style="gap: 5px; flex-wrap: wrap;">
-                        <!-- 진행축 (톤다운 드롭다운, 기존 radio 상태 호환 유지) -->
+                    <!-- Row 2: 설정 파라미터 5열 균등 그리드 (좌우 끝 정렬) -->
+                    <div class="tsd-param-grid">
                         <div style="display:none;">
                             <input type="radio" name="tsd-axis" value="ew" checked onchange="renderTimeSpaceDiagram()">
                             <input type="radio" name="tsd-axis" value="ns" onchange="renderTimeSpaceDiagram()">
+                            <input type="radio" name="tsd-scale-mode" value="proportional" checked onchange="setTsdScaleMode('proportional')">
+                            <input type="radio" name="tsd-scale-mode" value="schematic" onchange="setTsdScaleMode('schematic')">
                         </div>
-                        <select id="tsd-axis-select" class="tsd-modern-select" style="min-width: 78px; width: auto; padding: 0 18px 0 8px; color: #cbd5e1;" title="연동 진행 방향 기준축 선택"
+                        <select id="tsd-axis-select" class="tsd-modern-select tsd-grid-ctrl" title="연동 진행 방향 기준축 선택"
                             onchange="const r=document.querySelector('input[name=tsd-axis][value='+this.value+']'); if(r){ r.checked=true; } renderTimeSpaceDiagram();">
                             <option value="ew">동서 (E-W)</option>
                             <option value="ns">남북 (S-N)</option>
                         </select>
-
-                        <!-- 스케일 모드 (톤다운 드롭다운, 기존 radio 상태 호환 유지) -->
-                        <div style="display:none;">
-                            <input type="radio" name="tsd-scale-mode" value="proportional" checked onchange="setTsdScaleMode('proportional')">
-                            <input type="radio" name="tsd-scale-mode" value="schematic" onchange="setTsdScaleMode('schematic')">
-                        </div>
-                        <select id="tsd-scale-select" class="tsd-modern-select" style="min-width: 74px; width: auto; padding: 0 18px 0 8px; color: #cbd5e1;" title="시공도 거리 스케일"
+                        <select id="tsd-scale-select" class="tsd-modern-select tsd-grid-ctrl" title="시공도 거리 스케일"
                             onchange="const r=document.querySelector('input[name=tsd-scale-mode][value='+this.value+']'); if(r){ r.checked=true; } setTsdScaleMode(this.value);">
                             <option value="proportional">거리비례</option>
                             <option value="schematic">모식도</option>
                         </select>
-
-                        <!-- 설계속도 -->
-                        <div class="tsd-speed-badge" title="설계 주행속도 (km/h)">
+                        <div class="tsd-speed-badge tsd-grid-ctrl" title="설계 주행속도 (km/h)">
                             <span>속도</span>
                             <input type="number" id="tsd-speed" value="50" step="5" onchange="renderTimeSpaceDiagram()">
-                            <span style="font-size: 8px; color: #64748b;">km/h</span>
+                            <span style="color:#64748b;">km/h</span>
                         </div>
-
-                        <!-- 일계획 -->
-                        <select id="tsd-day-plan" onchange="updateTsdTimeSlots(); renderTimeSpaceDiagram();" class="tsd-modern-select" style="min-width: 68px; width: 68px; padding: 0 16px 0 6px;" title="일계획 선택">
+                        <select id="tsd-day-plan" onchange="updateTsdTimeSlots(); renderTimeSpaceDiagram();" class="tsd-modern-select tsd-grid-ctrl" title="일계획 선택">
                             <option value="0">일계획 1</option>
                             <option value="1">일계획 2</option>
                             <option value="2">일계획 3</option>
@@ -1956,20 +1947,17 @@
                             <option value="8">일계획 9</option>
                             <option value="9">일계획 10</option>
                         </select>
-
-                        <!-- 시간대 -->
-                        <select id="tsd-time-slot" onchange="renderTimeSpaceDiagram()" class="tsd-modern-select" style="min-width: 80px; width: 80px; padding: 0 16px 0 6px;" title="TOD Plan 선택"></select>
+                        <select id="tsd-time-slot" onchange="renderTimeSpaceDiagram()" class="tsd-modern-select tsd-grid-ctrl" title="TOD Plan 선택"></select>
                     </div>
 
-                    <!-- Row 3: 핵심 액션 툴바 (차량군 주행 + 교통량 결합 · MaxBand 최적화 · 도면출력) -->
-                    <div class="flex-row align-center w-100" style="gap: 6px; flex-wrap: wrap;">
+                    <!-- Row 3: 핵심 액션 3열 정렬 (차량군+교통량 · MaxBand · 도면출력) -->
+                    <div class="tsd-action-grid">
                         <div class="tsd-platoon-group">
-                            <button type="button" id="btn-tsd-platoon" onclick="toggleTsdPlatoonAnimation()" class="tsd-act-btn tsd-act-btn-cyan" title="차량군 주행 시뮬레이션">
+                            <button type="button" id="btn-tsd-platoon" onclick="toggleTsdPlatoonAnimation()" class="tsd-act-btn tsd-flat-btn tsd-flat-cyan" title="차량군 주행 시뮬레이션">
                                 <span id="tsd-platoon-icon">▶</span>
-                                <span id="tsd-platoon-text">차량군 주행</span>
+                                <span id="tsd-platoon-text">차량군</span>
                             </button>
                             <div class="tsd-traffic-inline" title="시뮬레이션 교통량 및 대기행렬 규모 조절">
-                                <span class="tsd-inline-lbl">교통량</span>
                                 <select id="tsd-traffic-volume" onchange="setTsdTrafficVolume(this.value)" class="tsd-modern-select tsd-inline-sel">
                                     <option value="low" style="background: #0f172a; color: #38bdf8;">원활</option>
                                     <option value="medium" selected style="background: #0f172a; color: #10b981;">보통</option>
@@ -1979,47 +1967,47 @@
                             </div>
                         </div>
 
-                        <button type="button" onclick="autoOptimizeTsdOffsets()" class="tsd-act-btn tsd-act-btn-purple" title="MaxBand 자동 최적화">
+                        <button type="button" onclick="autoOptimizeTsdOffsets()" class="tsd-act-btn tsd-flat-btn tsd-flat-purple" title="MaxBand 자동 최적화">
                             <span>⚡ MaxBand 최적화</span>
                         </button>
 
-                        <button type="button" onclick="exportTsdEngineeringDiagram()" class="tsd-act-btn tsd-act-btn-green" title="공학 도면(PNG) 내보내기">
+                        <button type="button" onclick="exportTsdEngineeringDiagram()" class="tsd-act-btn tsd-flat-btn tsd-flat-green" title="공학 도면(PNG) 내보내기">
                             <span>📷 도면출력</span>
                         </button>
                     </div>
                 </div>
 
                 <!-- Canvas Viewport -->
-                <div class="foldable-content p-8" style="background: rgba(11, 15, 25, 0.98);">
-                    <!-- [초슬림 단일행] 연동 효율 메트릭 스트립 바 -->
-                    <div id="tsd-metrics-strip" class="tsd-metrics-strip">
-                        <div class="tsd-metric-tot-card">
-                            <span class="lbl">연동 효율</span>
+                <div class="foldable-content" style="padding: 6px; background: #0b1120;">
+                    <!-- [초슬림 단일행] 연동 효율 메트릭 바 (이중 테두리 제거) -->
+                    <div id="tsd-metrics-strip" class="tsd-metrics-flat">
+                        <div class="tsd-mf-item tsd-mf-primary">
+                            <span class="lbl">효율</span>
                             <span class="val" id="tsd-metric-tot">0.0%</span>
                         </div>
-                        <div class="tsd-metrics-group">
-                            <div class="tsd-metric-pill">
-                                <span style="color: #38bdf8; font-weight: 700;">▲ 상행</span>
-                                <b id="tsd-metric-up" style="color: #f8fafc;">0.0s</b>
-                                <span id="tsd-metric-up-pct" style="color: #64748b; font-size: 9px;">(0%)</span>
-                            </div>
-                            <div class="tsd-metric-pill">
-                                <span style="color: #34d399; font-weight: 700;">▼ 하행</span>
-                                <b id="tsd-metric-down" style="color: #f8fafc;">0.0s</b>
-                                <span id="tsd-metric-down-pct" style="color: #64748b; font-size: 9px;">(0%)</span>
-                            </div>
-                            <div class="tsd-metric-pill">
-                                <span style="color: #94a3b8;">주기</span>
-                                <b id="tsd-metric-cycle" style="color: #cbd5e1;">C: 100s</b>
-                            </div>
-                            <div class="tsd-metric-pill">
-                                <span style="color: #94a3b8;">연동수</span>
-                                <b id="tsd-metric-nodes" style="color: #38bdf8;">0/0개</b>
-                            </div>
-                            <div class="tsd-metric-mode-badge" id="tsd-metric-mode">
-                                거리비례
-                            </div>
+                        <span class="tsd-mf-sep"></span>
+                        <div class="tsd-mf-item">
+                            <span style="color:#38bdf8;">▲</span>
+                            <b id="tsd-metric-up">0.0s</b>
+                            <span id="tsd-metric-up-pct" class="tsd-mf-pct">(0%)</span>
                         </div>
+                        <span class="tsd-mf-sep"></span>
+                        <div class="tsd-mf-item">
+                            <span style="color:#34d399;">▼</span>
+                            <b id="tsd-metric-down">0.0s</b>
+                            <span id="tsd-metric-down-pct" class="tsd-mf-pct">(0%)</span>
+                        </div>
+                        <span class="tsd-mf-sep"></span>
+                        <div class="tsd-mf-item">
+                            <span class="lbl">주기</span>
+                            <b id="tsd-metric-cycle">C: 100s</b>
+                        </div>
+                        <span class="tsd-mf-sep"></span>
+                        <div class="tsd-mf-item">
+                            <span class="lbl">연동</span>
+                            <b id="tsd-metric-nodes" style="color:#38bdf8;">0/0개</b>
+                        </div>
+                        <span id="tsd-metric-mode" style="display:none;">거리비례</span>
                     </div>
 
                     <!-- [신규] 시공도 내 교차로 포함/제외 인라인 칩 바 (상단 스크롤 왕복 없이 즉시 토글) -->
@@ -2464,58 +2452,58 @@
          모듈화된 JS 파일 (의존성 순서대로 로드)
          ═══════════════════════════════════════════════════ -->
     <!-- Dashboard & Visualization -->
-    <script src="js/security.js?v=1798583669189"></script>
-    <script src="js/sigma_ux.js?v=1798583669189"></script>
+    <script src="js/security.js?v=1798583868266"></script>
+    <script src="js/sigma_ux.js?v=1798583868266"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/fuse.js/dist/fuse.min.js"></script>
-    <script src="js/dashboard.js?v=1798583669189"></script>
-    <script src="js/auth.js?v=1798583669189"></script>
-    <script src="js/ui_components.js?v=1798583669189"></script>
-    <script src="js/config.js?v=1798583669189"></script>
-    <script src="js/utils.js?v=1798583669189"></script>
-    <script src="js/ui.js?v=1798583669189"></script>
-    <script src="js/sim_controller.js?v=1798583669189"></script>
-    <script src="js/safetyzone.js?v=1798583669189"></script>
-    <script src="js/table_popup.js?v=1798583669189"></script>
-    <script src="js/map.js?v=1798583669189"></script>
-    <script src="js/junction_map.js?v=1798583669189"></script>
-    <script src="js/junction.js?v=1798583669189"></script>
-    <script src="js/data_parser.js?v=1798583669189"></script>
-    <script src="js/data.js?v=1798583669189"></script>
-    <script src="js/phase.js?v=1798583669189"></script>
-    <script src="js/sigmap_tab.js?v=1798583669189"></script>
-    <script src="js/group_parser.js?v=1798583669189"></script>
-    <script src="js/group_map.js?v=1798583669189"></script>
-    <script src="js/group.js?v=1798583669189"></script>
-    <script src="js/tsd_analyzer.js?v=1798583669189"></script>
-    <script src="js/tsd.js?v=1798583669189"></script>
-<script src="js/tsd_events.js?v=1798583669189"></script>
-<script src="js/tsd_renderer.js?v=1798583669189"></script>
-    <script src="js/map_platoon.js?v=1798583669189"></script>
-    <script src="js/simulation.js?v=1798583669189"></script> <!-- 이 부분이 핵심입니다 -->
-    <script src="js/stats.js?v=1798583669189"></script>
-    <script src="js/insight_modal.js?v=1798583669189"></script>
-    <script src="js/ai_report.js?v=1798583669189"></script>
-<script src="js/ai_report_builders.js?v=1798583669189"></script>
-    <script src="js/api_layers.js?v=1798583669189"></script>
-    <script src="js/intersection_search.js?v=1798583669189"></script>
-    <script src="js/lane_draw_grid.js?v=1798583669189"></script>
-    <script src="js/junction_optimizer.js?v=1798583669189"></script>
-<script src="js/opt_renderer.js?v=1798583669189"></script>
-<script src="js/opt_sync.js?v=1798583669189"></script>
-    <script src="js/civil.js?v=1798583669189"></script>
-    <script src="js/home.js?v=1798583669189"></script>
-    <script src="js/rng_road_network.js?v=1798583669189"></script>
-<script src="js/rng_geometry.js?v=1798583669189"></script>
-<script src="js/rng_editor.js?v=1798583669189"></script>
-    <script src="js/network_print.js?v=1798583669189"></script>
-<script src="js/network_print_render.js?v=1798583669189"></script>
-    <script src="js/table_logic.js?v=1798583669189"></script>
-    <script src="js/phase_diagram_interactive.js?v=1798583669189"></script>
-    <script src="js/init.js?v=1798583669189"></script>
-    <script src="js/idb_manager.js?v=1798583669189"></script>
-    <script src="js/auto_load.js?v=1798583669189"></script>
-    <script src="js/chatbot_advanced.js?v=1798583669189"></script>
+    <script src="js/dashboard.js?v=1798583868266"></script>
+    <script src="js/auth.js?v=1798583868266"></script>
+    <script src="js/ui_components.js?v=1798583868266"></script>
+    <script src="js/config.js?v=1798583868266"></script>
+    <script src="js/utils.js?v=1798583868266"></script>
+    <script src="js/ui.js?v=1798583868266"></script>
+    <script src="js/sim_controller.js?v=1798583868266"></script>
+    <script src="js/safetyzone.js?v=1798583868266"></script>
+    <script src="js/table_popup.js?v=1798583868266"></script>
+    <script src="js/map.js?v=1798583868266"></script>
+    <script src="js/junction_map.js?v=1798583868266"></script>
+    <script src="js/junction.js?v=1798583868266"></script>
+    <script src="js/data_parser.js?v=1798583868266"></script>
+    <script src="js/data.js?v=1798583868266"></script>
+    <script src="js/phase.js?v=1798583868266"></script>
+    <script src="js/sigmap_tab.js?v=1798583868266"></script>
+    <script src="js/group_parser.js?v=1798583868266"></script>
+    <script src="js/group_map.js?v=1798583868266"></script>
+    <script src="js/group.js?v=1798583868266"></script>
+    <script src="js/tsd_analyzer.js?v=1798583868266"></script>
+    <script src="js/tsd.js?v=1798583868266"></script>
+<script src="js/tsd_events.js?v=1798583868266"></script>
+<script src="js/tsd_renderer.js?v=1798583868266"></script>
+    <script src="js/map_platoon.js?v=1798583868266"></script>
+    <script src="js/simulation.js?v=1798583868266"></script> <!-- 이 부분이 핵심입니다 -->
+    <script src="js/stats.js?v=1798583868266"></script>
+    <script src="js/insight_modal.js?v=1798583868266"></script>
+    <script src="js/ai_report.js?v=1798583868266"></script>
+<script src="js/ai_report_builders.js?v=1798583868266"></script>
+    <script src="js/api_layers.js?v=1798583868266"></script>
+    <script src="js/intersection_search.js?v=1798583868266"></script>
+    <script src="js/lane_draw_grid.js?v=1798583868266"></script>
+    <script src="js/junction_optimizer.js?v=1798583868266"></script>
+<script src="js/opt_renderer.js?v=1798583868266"></script>
+<script src="js/opt_sync.js?v=1798583868266"></script>
+    <script src="js/civil.js?v=1798583868266"></script>
+    <script src="js/home.js?v=1798583868266"></script>
+    <script src="js/rng_road_network.js?v=1798583868266"></script>
+<script src="js/rng_geometry.js?v=1798583868266"></script>
+<script src="js/rng_editor.js?v=1798583868266"></script>
+    <script src="js/network_print.js?v=1798583868266"></script>
+<script src="js/network_print_render.js?v=1798583868266"></script>
+    <script src="js/table_logic.js?v=1798583868266"></script>
+    <script src="js/phase_diagram_interactive.js?v=1798583868266"></script>
+    <script src="js/init.js?v=1798583868266"></script>
+    <script src="js/idb_manager.js?v=1798583868266"></script>
+    <script src="js/auto_load.js?v=1798583868266"></script>
+    <script src="js/chatbot_advanced.js?v=1798583868266"></script>
 
 
     <!-- DB 업데이트 모달 (팝업) -->
@@ -2717,16 +2705,16 @@
         </div>
     </div>
 
-    <script src="js/overlay_ui.js?v=1798583669189"></script>
-    <script src="js/db_report.js?v=1798583669189"></script>
-    <script src="js/junction_notes.js?v=1798583669189"></script>
-    <script src="js/khcm_presets.js?v=1798583669189"></script>
-    <script src="js/khcm_v9_core.js?v=1798583669189"></script>
-    <script src="js/khcm_engine.js?v=1798583669189"></script>
-    <script src="js/khcm_process_view.js?v=1798583669189"></script>
-    <script src="js/khcm_analysis.js?v=1798583669189"></script>
-    <script src="js/khcm_ui_tables.js?v=1798583669189"></script>
-    <script src="js/khcm_ui_mount.js?v=1798583669189"></script>
+    <script src="js/overlay_ui.js?v=1798583868266"></script>
+    <script src="js/db_report.js?v=1798583868266"></script>
+    <script src="js/junction_notes.js?v=1798583868266"></script>
+    <script src="js/khcm_presets.js?v=1798583868266"></script>
+    <script src="js/khcm_v9_core.js?v=1798583868266"></script>
+    <script src="js/khcm_engine.js?v=1798583868266"></script>
+    <script src="js/khcm_process_view.js?v=1798583868266"></script>
+    <script src="js/khcm_analysis.js?v=1798583868266"></script>
+    <script src="js/khcm_ui_tables.js?v=1798583868266"></script>
+    <script src="js/khcm_ui_mount.js?v=1798583868266"></script>
 
     <!-- Global File Inputs placed at body root for reliable triggering -->
     <div style="position: absolute; width: 0; height: 0; overflow: hidden; opacity: 0; pointer-events: none;">
