@@ -19,14 +19,14 @@
     <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
     <script>mermaid.initialize({startOnLoad: false, theme: "dark"});</script>
     <script src="https://cdn.jsdelivr.net/npm/d3-quadtree@3"></script>
-    <link rel="stylesheet" href="css/style.css?v=1798582818342">
+    <link rel="stylesheet" href="css/style.css?v=1798583669189">
     <link rel="stylesheet" href="css/tables.css">
-    <link rel="stylesheet" href="css/panels.css?v=1798582818342">
-    <link rel="stylesheet" href="css/theme.css?v=1798582818342">
-    <link rel="stylesheet" href="css/layout.css?v=1798582818342">
+    <link rel="stylesheet" href="css/panels.css?v=1798583669189">
+    <link rel="stylesheet" href="css/theme.css?v=1798583669189">
+    <link rel="stylesheet" href="css/layout.css?v=1798583669189">
     <!-- External Styles (Consolidated) -->
-    <script src="js/dashboard_map.js?v=1798582818342"></script>
-    <link rel="stylesheet" href="css/modals.css?v=1798582818342">
+    <script src="js/dashboard_map.js?v=1798583669189"></script>
+    <link rel="stylesheet" href="css/modals.css?v=1798583669189">
 
     <style>
         .phase-action-btn {
@@ -398,7 +398,7 @@
             transform: translateY(0) scale(0.97);
         }
     </style>
-    <link rel="stylesheet" href="css/design_system.css?v=1798582818342">
+    <link rel="stylesheet" href="css/design_system.css?v=1798583669189">
 </head>
 
 <body class="left-sidebar-open">
@@ -1961,33 +1961,31 @@
                         <select id="tsd-time-slot" onchange="renderTimeSpaceDiagram()" class="tsd-modern-select" style="min-width: 80px; width: 80px; padding: 0 16px 0 6px;" title="TOD Plan 선택"></select>
                     </div>
 
-                    <!-- Row 3: 핵심 액션 툴바 (차량군 주행 · MaxBand 최적화 · 도면출력 인접 배치) -->
-                    <div class="flex-row-between align-center w-100" style="gap: 6px; flex-wrap: wrap;">
-                        <div class="flex-row gap-5 align-center">
+                    <!-- Row 3: 핵심 액션 툴바 (차량군 주행 + 교통량 결합 · MaxBand 최적화 · 도면출력) -->
+                    <div class="flex-row align-center w-100" style="gap: 6px; flex-wrap: wrap;">
+                        <div class="tsd-platoon-group">
                             <button type="button" id="btn-tsd-platoon" onclick="toggleTsdPlatoonAnimation()" class="tsd-act-btn tsd-act-btn-cyan" title="차량군 주행 시뮬레이션">
                                 <span id="tsd-platoon-icon">▶</span>
                                 <span id="tsd-platoon-text">차량군 주행</span>
                             </button>
-
-                            <button type="button" onclick="autoOptimizeTsdOffsets()" class="tsd-act-btn tsd-act-btn-purple" title="MaxBand 자동 최적화">
-                                <span>⚡ MaxBand 최적화</span>
-                            </button>
-
-                            <button type="button" onclick="exportTsdEngineeringDiagram()" class="tsd-act-btn tsd-act-btn-green" title="공학 도면(PNG) 내보내기">
-                                <span>📷 도면출력</span>
-                            </button>
+                            <div class="tsd-traffic-inline" title="시뮬레이션 교통량 및 대기행렬 규모 조절">
+                                <span class="tsd-inline-lbl">교통량</span>
+                                <select id="tsd-traffic-volume" onchange="setTsdTrafficVolume(this.value)" class="tsd-modern-select tsd-inline-sel">
+                                    <option value="low" style="background: #0f172a; color: #38bdf8;">원활</option>
+                                    <option value="medium" selected style="background: #0f172a; color: #10b981;">보통</option>
+                                    <option value="heavy" style="background: #0f172a; color: #f59e0b;">혼잡</option>
+                                    <option value="congested" style="background: #0f172a; color: #ef4444;">정체</option>
+                                </select>
+                            </div>
                         </div>
 
-                        <!-- 교통량(대기행렬) 조절 셀렉트 -->
-                        <div class="tsd-speed-badge" title="시뮬레이션 교통량 및 대기행렬 규모 조절" style="padding: 0 6px; height: 26px; border-color: rgba(148, 163, 184, 0.25);">
-                            <span style="font-size: 9px; color: #94a3b8; margin-right: 2px;">교통량</span>
-                            <select id="tsd-traffic-volume" onchange="setTsdTrafficVolume(this.value)" class="tsd-modern-select" style="min-width: 56px; width: 56px; height: 20px; font-size: 9.5px; padding: 0 14px 0 4px; border: none; background: transparent; color: #cbd5e1; font-weight: 700; cursor: pointer;">
-                                <option value="low" style="background: #0f172a; color: #38bdf8;">원활</option>
-                                <option value="medium" selected style="background: #0f172a; color: #10b981;">보통</option>
-                                <option value="heavy" style="background: #0f172a; color: #f59e0b;">혼잡</option>
-                                <option value="congested" style="background: #0f172a; color: #ef4444;">정체</option>
-                            </select>
-                        </div>
+                        <button type="button" onclick="autoOptimizeTsdOffsets()" class="tsd-act-btn tsd-act-btn-purple" title="MaxBand 자동 최적화">
+                            <span>⚡ MaxBand 최적화</span>
+                        </button>
+
+                        <button type="button" onclick="exportTsdEngineeringDiagram()" class="tsd-act-btn tsd-act-btn-green" title="공학 도면(PNG) 내보내기">
+                            <span>📷 도면출력</span>
+                        </button>
                     </div>
                 </div>
 
@@ -2466,58 +2464,58 @@
          모듈화된 JS 파일 (의존성 순서대로 로드)
          ═══════════════════════════════════════════════════ -->
     <!-- Dashboard & Visualization -->
-    <script src="js/security.js?v=1798582818342"></script>
-    <script src="js/sigma_ux.js?v=1798582818342"></script>
+    <script src="js/security.js?v=1798583669189"></script>
+    <script src="js/sigma_ux.js?v=1798583669189"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/fuse.js/dist/fuse.min.js"></script>
-    <script src="js/dashboard.js?v=1798582818342"></script>
-    <script src="js/auth.js?v=1798582818342"></script>
-    <script src="js/ui_components.js?v=1798582818342"></script>
-    <script src="js/config.js?v=1798582818342"></script>
-    <script src="js/utils.js?v=1798582818342"></script>
-    <script src="js/ui.js?v=1798582818342"></script>
-    <script src="js/sim_controller.js?v=1798582818342"></script>
-    <script src="js/safetyzone.js?v=1798582818342"></script>
-    <script src="js/table_popup.js?v=1798582818342"></script>
-    <script src="js/map.js?v=1798582818342"></script>
-    <script src="js/junction_map.js?v=1798582818342"></script>
-    <script src="js/junction.js?v=1798582818342"></script>
-    <script src="js/data_parser.js?v=1798582818342"></script>
-    <script src="js/data.js?v=1798582818342"></script>
-    <script src="js/phase.js?v=1798582818342"></script>
-    <script src="js/sigmap_tab.js?v=1798582818342"></script>
-    <script src="js/group_parser.js?v=1798582818342"></script>
-    <script src="js/group_map.js?v=1798582818342"></script>
-    <script src="js/group.js?v=1798582818342"></script>
-    <script src="js/tsd_analyzer.js?v=1798582818342"></script>
-    <script src="js/tsd.js?v=1798582818342"></script>
-<script src="js/tsd_events.js?v=1798582818342"></script>
-<script src="js/tsd_renderer.js?v=1798582818342"></script>
-    <script src="js/map_platoon.js?v=1798582818342"></script>
-    <script src="js/simulation.js?v=1798582818342"></script> <!-- 이 부분이 핵심입니다 -->
-    <script src="js/stats.js?v=1798582818342"></script>
-    <script src="js/insight_modal.js?v=1798582818342"></script>
-    <script src="js/ai_report.js?v=1798582818342"></script>
-<script src="js/ai_report_builders.js?v=1798582818342"></script>
-    <script src="js/api_layers.js?v=1798582818342"></script>
-    <script src="js/intersection_search.js?v=1798582818342"></script>
-    <script src="js/lane_draw_grid.js?v=1798582818342"></script>
-    <script src="js/junction_optimizer.js?v=1798582818342"></script>
-<script src="js/opt_renderer.js?v=1798582818342"></script>
-<script src="js/opt_sync.js?v=1798582818342"></script>
-    <script src="js/civil.js?v=1798582818342"></script>
-    <script src="js/home.js?v=1798582818342"></script>
-    <script src="js/rng_road_network.js?v=1798582818342"></script>
-<script src="js/rng_geometry.js?v=1798582818342"></script>
-<script src="js/rng_editor.js?v=1798582818342"></script>
-    <script src="js/network_print.js?v=1798582818342"></script>
-<script src="js/network_print_render.js?v=1798582818342"></script>
-    <script src="js/table_logic.js?v=1798582818342"></script>
-    <script src="js/phase_diagram_interactive.js?v=1798582818342"></script>
-    <script src="js/init.js?v=1798582818342"></script>
-    <script src="js/idb_manager.js?v=1798582818342"></script>
-    <script src="js/auto_load.js?v=1798582818342"></script>
-    <script src="js/chatbot_advanced.js?v=1798582818342"></script>
+    <script src="js/dashboard.js?v=1798583669189"></script>
+    <script src="js/auth.js?v=1798583669189"></script>
+    <script src="js/ui_components.js?v=1798583669189"></script>
+    <script src="js/config.js?v=1798583669189"></script>
+    <script src="js/utils.js?v=1798583669189"></script>
+    <script src="js/ui.js?v=1798583669189"></script>
+    <script src="js/sim_controller.js?v=1798583669189"></script>
+    <script src="js/safetyzone.js?v=1798583669189"></script>
+    <script src="js/table_popup.js?v=1798583669189"></script>
+    <script src="js/map.js?v=1798583669189"></script>
+    <script src="js/junction_map.js?v=1798583669189"></script>
+    <script src="js/junction.js?v=1798583669189"></script>
+    <script src="js/data_parser.js?v=1798583669189"></script>
+    <script src="js/data.js?v=1798583669189"></script>
+    <script src="js/phase.js?v=1798583669189"></script>
+    <script src="js/sigmap_tab.js?v=1798583669189"></script>
+    <script src="js/group_parser.js?v=1798583669189"></script>
+    <script src="js/group_map.js?v=1798583669189"></script>
+    <script src="js/group.js?v=1798583669189"></script>
+    <script src="js/tsd_analyzer.js?v=1798583669189"></script>
+    <script src="js/tsd.js?v=1798583669189"></script>
+<script src="js/tsd_events.js?v=1798583669189"></script>
+<script src="js/tsd_renderer.js?v=1798583669189"></script>
+    <script src="js/map_platoon.js?v=1798583669189"></script>
+    <script src="js/simulation.js?v=1798583669189"></script> <!-- 이 부분이 핵심입니다 -->
+    <script src="js/stats.js?v=1798583669189"></script>
+    <script src="js/insight_modal.js?v=1798583669189"></script>
+    <script src="js/ai_report.js?v=1798583669189"></script>
+<script src="js/ai_report_builders.js?v=1798583669189"></script>
+    <script src="js/api_layers.js?v=1798583669189"></script>
+    <script src="js/intersection_search.js?v=1798583669189"></script>
+    <script src="js/lane_draw_grid.js?v=1798583669189"></script>
+    <script src="js/junction_optimizer.js?v=1798583669189"></script>
+<script src="js/opt_renderer.js?v=1798583669189"></script>
+<script src="js/opt_sync.js?v=1798583669189"></script>
+    <script src="js/civil.js?v=1798583669189"></script>
+    <script src="js/home.js?v=1798583669189"></script>
+    <script src="js/rng_road_network.js?v=1798583669189"></script>
+<script src="js/rng_geometry.js?v=1798583669189"></script>
+<script src="js/rng_editor.js?v=1798583669189"></script>
+    <script src="js/network_print.js?v=1798583669189"></script>
+<script src="js/network_print_render.js?v=1798583669189"></script>
+    <script src="js/table_logic.js?v=1798583669189"></script>
+    <script src="js/phase_diagram_interactive.js?v=1798583669189"></script>
+    <script src="js/init.js?v=1798583669189"></script>
+    <script src="js/idb_manager.js?v=1798583669189"></script>
+    <script src="js/auto_load.js?v=1798583669189"></script>
+    <script src="js/chatbot_advanced.js?v=1798583669189"></script>
 
 
     <!-- DB 업데이트 모달 (팝업) -->
@@ -2719,16 +2717,16 @@
         </div>
     </div>
 
-    <script src="js/overlay_ui.js?v=1798582818342"></script>
-    <script src="js/db_report.js?v=1798582818342"></script>
-    <script src="js/junction_notes.js?v=1798582818342"></script>
-    <script src="js/khcm_presets.js?v=1798582818342"></script>
-    <script src="js/khcm_v9_core.js?v=1798582818342"></script>
-    <script src="js/khcm_engine.js?v=1798582818342"></script>
-    <script src="js/khcm_process_view.js?v=1798582818342"></script>
-    <script src="js/khcm_analysis.js?v=1798582818342"></script>
-    <script src="js/khcm_ui_tables.js?v=1798582818342"></script>
-    <script src="js/khcm_ui_mount.js?v=1798582818342"></script>
+    <script src="js/overlay_ui.js?v=1798583669189"></script>
+    <script src="js/db_report.js?v=1798583669189"></script>
+    <script src="js/junction_notes.js?v=1798583669189"></script>
+    <script src="js/khcm_presets.js?v=1798583669189"></script>
+    <script src="js/khcm_v9_core.js?v=1798583669189"></script>
+    <script src="js/khcm_engine.js?v=1798583669189"></script>
+    <script src="js/khcm_process_view.js?v=1798583669189"></script>
+    <script src="js/khcm_analysis.js?v=1798583669189"></script>
+    <script src="js/khcm_ui_tables.js?v=1798583669189"></script>
+    <script src="js/khcm_ui_mount.js?v=1798583669189"></script>
 
     <!-- Global File Inputs placed at body root for reliable triggering -->
     <div style="position: absolute; width: 0; height: 0; overflow: hidden; opacity: 0; pointer-events: none;">

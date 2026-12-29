@@ -910,3 +910,80 @@
     cursor: pointer;
     margin-left: auto;
 }
+
+/* ── 15. 시공도 콘솔 폰트 위계 통일 & 차량군-교통량 결합 그룹 ── */
+.tsd-platoon-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0;
+    background: #0b1120;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 5px;
+    overflow: hidden;
+}
+
+.tsd-platoon-group #btn-tsd-platoon {
+    border: none !important;
+    border-radius: 0 !important;
+    height: 26px !important;
+}
+
+.tsd-traffic-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 26px;
+    padding: 0 4px 0 7px;
+    border-left: 1px solid #243044;
+    background: #0f172a;
+}
+
+.tsd-inline-lbl {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ds-text-muted);
+    white-space: nowrap;
+}
+
+.tsd-inline-sel {
+    min-width: 54px !important;
+    width: 54px !important;
+    height: 22px !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    padding: 0 12px 0 3px !important;
+    border: none !important;
+    background: transparent !important;
+    color: var(--ds-text-primary) !important;
+}
+
+/* 시공도 패널 타이포그래피 위계 (제목 13.5px / 버튼·선택 11.5px / 보조 11px / 수치 12px) */
+#tab-group .tsd-console-panel h3 {
+    font-size: 13.5px !important;
+    font-weight: 800 !important;
+}
+
+#tab-group .tsd-console-panel .tsd-act-btn,
+#tab-group .tsd-console-panel .tsd-modern-select,
+#tab-group .tsd-console-panel .tsd-speed-badge input {
+    font-family: var(--ds-font) !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+}
+
+#tab-group .tsd-console-panel .tsd-speed-badge span,
+#tab-group .tsd-metrics-strip .lbl,
+#tab-group .tsd-metrics-strip .tsd-metric-pill span,
+#tab-group .tsd-metric-mode-badge {
+    font-family: var(--ds-font) !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+}
+
+#tab-group .tsd-metrics-strip .val,
+#tab-group .tsd-metrics-strip .tsd-metric-pill b {
+    font-family: var(--ds-font) !important;
+    font-size: 12px !important;
+    font-weight: 800 !important;
+    font-variant-numeric: tabular-nums !important;
+}
