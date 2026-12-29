@@ -50,7 +50,7 @@ function openDetailOverlay(jid) {
     if (!overlayMap) {
         overlayMap = L.map('overlay-leaflet-map', {
             zoomControl: false,
-            attributionControl: false,
+            attributionControl: true,
             dragging: false,
             touchZoom: false,
             doubleClickZoom: false,
@@ -59,7 +59,8 @@ function openDetailOverlay(jid) {
             keyboard: false
         });
         L.tileLayer('https://mt0.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
-            maxZoom: 22
+            maxZoom: 22,
+            attribution: '&copy; Google Maps'
         }).addTo(overlayMap);
     }
 
@@ -292,7 +293,7 @@ function openStatsOverlay(jid) {
     if (!overlayMap) {
         overlayMap = L.map('overlay-leaflet-map', {
             zoomControl: false,
-            attributionControl: false,
+            attributionControl: true,
             dragging: false,
             touchZoom: false,
             doubleClickZoom: false,
@@ -301,7 +302,8 @@ function openStatsOverlay(jid) {
             keyboard: false
         });
         L.tileLayer('https://mt0.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
-            maxZoom: 22
+            maxZoom: 22,
+            attribution: '&copy; Google Maps'
         }).addTo(overlayMap);
     }
 

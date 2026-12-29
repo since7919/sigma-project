@@ -16,7 +16,7 @@ function initDashboardMap() {
         center: [37.5665, 126.9780], // 기본 중심 (서울)
         zoom: 13,
         zoomControl: false,
-        attributionControl: false,
+        attributionControl: true,
         dragging: true,
         scrollWheelZoom: true,
         doubleClickZoom: false
@@ -24,7 +24,9 @@ function initDashboardMap() {
 
     // CartoDB 정책 변경으로 인한 API Key 요구로 인해 Esri Dark Gray 타일로 교체
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
-        maxZoom: 22, maxNativeZoom: 16
+        maxZoom: 22,
+        maxNativeZoom: 16,
+        attribution: '&copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors'
     }).addTo(dashMap);
 
     // Seoul_polygon.geojson 로드 시도

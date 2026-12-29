@@ -257,12 +257,16 @@ function openDbReportOverlay(jid, mapIdx = 0) {
             center: [lat, lng],
             zoom: 17,
             zoomControl: false,
-            attributionControl: false,
+            attributionControl: true,
             dragging: false,
             scrollWheelZoom: false,
             doubleClickZoom: false
         });
-        L.tileLayer('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', { maxZoom: 22, maxNativeZoom: 20 }).addTo(miniMap);
+        L.tileLayer('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+            maxZoom: 22,
+            maxNativeZoom: 20,
+            attribution: '&copy; Google Maps'
+        }).addTo(miniMap);
         L.circleMarker([lat, lng], { color: '#ff4444', radius: 5, fillOpacity: 1, stroke: true, weight: 2, color: '#fff' }).addTo(miniMap);
         setTimeout(() => miniMap.invalidateSize(), 10);
         if (typeof ResizeObserver !== 'undefined') {

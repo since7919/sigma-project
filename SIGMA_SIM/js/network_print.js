@@ -85,7 +85,7 @@ function getNetworkPrintTileConfig(theme) {
             options: {
                 maxZoom: 19,
                 maxNativeZoom: 19,
-                attribution: false,
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors',
                 className: 'leaflet-tile-dark'
             }
         };
@@ -97,7 +97,7 @@ function getNetworkPrintTileConfig(theme) {
                 maxZoom: 19,
                 maxNativeZoom: 19,
                 minZoom: 6,
-                attribution: false
+                attribution: '&copy; 국토교통부 VWorld'
             }
         };
     } else if (theme === 'osm') {
@@ -106,7 +106,7 @@ function getNetworkPrintTileConfig(theme) {
             options: {
                 maxZoom: 19,
                 maxNativeZoom: 19,
-                attribution: false,
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors',
                 className: 'leaflet-tile-grayscale'
             }
         };
@@ -118,7 +118,7 @@ function getNetworkPrintTileConfig(theme) {
                 maxZoom: 19,
                 maxNativeZoom: 19,
                 minZoom: 6,
-                attribution: false,
+                attribution: '&copy; 국토교통부 VWorld',
                 className: 'leaflet-tile-grayscale'
             }
         };
