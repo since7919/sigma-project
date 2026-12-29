@@ -148,14 +148,44 @@ Object.assign(TSDEngine.prototype, {
             }
         });
 
-        // [신규] GROUP/TSD 활성 상태 Ctrl+Z 오프셋 실행 취소
+        // [신규] GROUP/TSD 활성 상태 키보드 제어 (←/→ ±1초, Shift+←/→ ±5초, ↑/↓ 교차로 이동, Ctrl+Z 실행 취소)
         window.addEventListener('keydown', (e) => {
-            if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'z') return;
             const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
             if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
             const groupTab = document.getElementById('tab-group');
-            if (!groupTab || !groupTab.classList.contains('active')) return;
-            if (this.undoOffset()) {
+            const isPopup = !groupTab && !!this.canvas && document.body.contains(this.canvas);
+            if (!isPopup && (!groupTab || !groupTab.classList.contains('active'))) return;
+
+            if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+                if (this.undoOffset()) e.preventDefault();
+                return;
+            }
+
+            if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                if (!this.state.selectedJid) return;
+                const step = e.shiftKey ? 5 : 1;
+                const delta = e.key === 'ArrowRight' ? step : -step;
+                const now = Date.now();
+                if (!this._lastKeySnapAt || now - this._lastKeySnapAt > 800) {
+                    this.pushOffsetSnapshot();
+                }
+                this._lastKeySnapAt = now;
+                this.stepOffset(delta);
+                if (window.SigmaUX && window.SigmaUX.dirty) window.SigmaUX.dirty.mark('tsd', '시공도 오프셋');
+                e.preventDefault();
+            } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                const ordered = (Array.isArray(this.state.yCoords) && this.state.yCoords.length > 0)
+                    ? [...this.state.yCoords].sort((a, b) => a.y - b.y).map(it => it.id)
+                    : (Array.isArray(this.state.members) ? this.state.members.map(m => m.id) : []);
+                if (ordered.length === 0) return;
+                const curIdx = ordered.indexOf(this.state.selectedJid);
+                const nextIdx = curIdx === -1
+                    ? 0
+                    : (e.key === 'ArrowDown' ? (curIdx + 1) % ordered.length : (curIdx - 1 + ordered.length) % ordered.length);
+                this.state.selectedJid = ordered[nextIdx];
+                this.render();
                 e.preventDefault();
             }
         });
@@ -171,14 +201,17 @@ Object.assign(TSDEngine.prototype, {
         if (!j) return;
 
         const daySelector = document.getElementById('tsd-day-plan');
-        const dayIdx = daySelector ? parseInt(daySelector.value) : (STATE.currentGroupDayTypeIdx || 0);
+        const dayIdx = daySelector ? (parseInt(daySelector.value, 10) || 0) : (STATE.currentGroupDayTypeIdx || 0);
         const pIdx = this.state.todIdx || 0;
         const cycle = this.state.cycle || 100;
+        const plan = typeof getEffectiveDayPlan === 'function'
+            ? getEffectiveDayPlan(j, dayIdx, pIdx)
+            : (j.dayPlans && j.dayPlans[dayIdx] ? j.dayPlans[dayIdx][pIdx] : null);
 
-        if (j.dayPlans && j.dayPlans[dayIdx] && j.dayPlans[dayIdx][pIdx]) {
-            const cur = j.dayPlans[dayIdx][pIdx].offset || 0;
+        if (plan) {
+            const cur = Number(plan.offset) || 0;
             const next = ((cur + delta) % cycle + cycle) % cycle;
-            j.dayPlans[dayIdx][pIdx].offset = next;
+            plan.offset = Math.round(next * 10) / 10;
             this.invalidateBandCache();
             if (typeof renderGroupTODTable === 'function') renderGroupTODTable();
             this.render();
