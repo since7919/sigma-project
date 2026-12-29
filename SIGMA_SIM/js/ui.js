@@ -829,7 +829,7 @@ function refreshJunctionTooltip(jid) {
 
     // [성능최적화] 이전 내용과 동일하고 툴팁이 이미 존재하면 업데이트 건너뜀
     const z = window.map ? window.map.getZoom() : 18;
-    const currentPermanent = (z >= 14) && (STATE.showAllTooltips || STATE.showCycleColors || STATE.showName || STATE.showId || STATE.showSeq || STATE.showPolice || STATE.showOffice || STATE.showCycle || STATE.showOffset || STATE.showLatLng || STATE.showGroup || STATE.showController);
+    const currentPermanent = (z >= 16) && (STATE.showAllTooltips || STATE.showCycleColors || STATE.showName || STATE.showId || STATE.showSeq || STATE.showPolice || STATE.showOffice || STATE.showCycle || STATE.showOffset || STATE.showLatLng || STATE.showGroup || STATE.showController);
     const hasTooltip = !!j.marker.getTooltip();
     
     if (hasTooltip && j.lastTooltipContent === content && j.lastPermanentState === currentPermanent) {
@@ -851,7 +851,7 @@ function refreshJunctionTooltip(jid) {
 
 function bindNewTooltip(j, jid, content) {
     const z = window.map ? window.map.getZoom() : 18;
-    const isPermanent = (z >= 14) && (STATE.showAllTooltips || STATE.showCycleColors || STATE.showName || STATE.showId || STATE.showSeq || STATE.showPolice || STATE.showOffice || STATE.showCycle || STATE.showOffset || STATE.showLatLng || STATE.showGroup || STATE.showController);
+    const isPermanent = (z >= 16) && (STATE.showAllTooltips || STATE.showCycleColors || STATE.showName || STATE.showId || STATE.showSeq || STATE.showPolice || STATE.showOffice || STATE.showCycle || STATE.showOffset || STATE.showLatLng || STATE.showGroup || STATE.showController);
     j.lastPermanentState = isPermanent;
     j.marker.bindTooltip(content, {
         permanent: isPermanent,

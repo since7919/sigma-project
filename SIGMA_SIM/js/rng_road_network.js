@@ -621,7 +621,7 @@ class RoadNetworkManager {
         }
 
         const zoom = map.getZoom();
-        if (zoom < 14) return; // 라벨은 줌 14 이상에서만 가독성 확보
+        if (zoom < 16) return; // 라벨은 줌 16 이상에서만 가독성 확보
 
         // 2. 현재 화면 영역(Bounds) 확보
         const bounds = map.getBounds().pad(0.05);
