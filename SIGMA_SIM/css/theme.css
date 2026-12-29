@@ -200,10 +200,10 @@ body {
 /* Top Toolbar Icon-Only Buttons (저사양/인터넷망 PC 최적화: blur/animation 없음) */
 .btn-icon-top {
     position: relative;
-    width: 34px;
-    height: 34px;
+    width: 44px;
+    height: 44px;
     padding: 0;
-    border-radius: 6px;
+    border-radius: 7px;
     background: rgba(15, 23, 42, 0.78);
     border: 1px solid rgba(56, 189, 248, 0.25);
     color: #e2e8f0;
@@ -214,12 +214,12 @@ body {
     flex-shrink: 0;
 }
 .btn-icon-top svg {
-    width: 19px;
-    height: 19px;
+    width: 25px;
+    height: 25px;
     display: block;
 }
 .btn-icon-top .btn-icon-text {
-    font-size: 12px;
+    font-size: 15px;
     font-weight: 900;
     letter-spacing: -0.5px;
     line-height: 1;
@@ -336,12 +336,15 @@ body.hide-red-signals .map-signal-arrow.red {
         gap: 4px !important;
     }
     .btn-icon-top {
-        width: 31px;
-        height: 31px;
+        width: 40px;
+        height: 40px;
     }
     .btn-icon-top svg {
-        width: 17px;
-        height: 17px;
+        width: 22px;
+        height: 22px;
+    }
+    .btn-icon-top .btn-icon-text {
+        font-size: 14px;
     }
     .controls {
         padding: 8px 14px !important;
