@@ -384,9 +384,30 @@ Object.assign(TSDEngine.prototype, {
                 <button type="button" id="tsd-hud-btn-snap" style="height:24px; padding:0 7px; font-size:11px; font-weight:700; background:#1e293b; border:1px solid #334155; border-radius:4px; color:#e2e8f0; cursor:pointer;" title="인접 교차로 주행시간 기준 자동 흡착 (±4초)">🧲 스냅</button>
                 <button type="button" id="tsd-hud-btn-ghost" style="height:24px; padding:0 7px; font-size:11px; font-weight:700; background:#0284c7; border:1px solid #38bdf8; border-radius:4px; color:#fff; cursor:pointer;" title="변경 전/후 비교 고스트 표시">👻 비교</button>
                 <button type="button" id="tsd-hud-btn-reset-base" style="height:24px; padding:0 7px; font-size:11px; font-weight:700; background:#1e293b; border:1px solid #334155; border-radius:4px; color:#cbd5e1; cursor:pointer;" title="현재 상태를 전/후 비교 기준점으로 재설정">↺ 기준</button>
+                <select id="tsd-hud-height-mode" style="height:24px; padding:0 5px; font-size:11px; font-weight:700; background:#0b1120; border:1px solid #334155; border-radius:4px; color:#e2e8f0; cursor:pointer;" title="시공도 세로 축척 모드">
+                    <option value="fit">화면 맞춤</option>
+                    <option value="standard">표준 축척</option>
+                    <option value="wide">여유 있게</option>
+                    <option value="compact">조밀하게</option>
+                </select>
             </div>
         `;
         this.canvas.parentElement.insertBefore(hud, this.canvas);
+
+        try {
+            const savedMode = localStorage.getItem('sigma_tsd_height_mode');
+            if (savedMode) this.state.heightMode = savedMode;
+        } catch (_) {}
+
+        const modeSel = document.getElementById('tsd-hud-height-mode');
+        if (modeSel) {
+            modeSel.value = this.state.heightMode || 'fit';
+            modeSel.addEventListener('change', (e) => {
+                this.state.heightMode = e.target.value || 'fit';
+                try { localStorage.setItem('sigma_tsd_height_mode', this.state.heightMode); } catch (_) {}
+                this.render();
+            });
+        }
 
         const inp = document.getElementById('tsd-hud-offset-input');
         if (inp) {
@@ -449,6 +470,10 @@ Object.assign(TSDEngine.prototype, {
         setActive('tsd-hud-btn-lock', !!(this.state.anchorLocked && this.state.anchorJid === targetJid));
         setActive('tsd-hud-btn-snap', !!this.state.snapToBand);
         setActive('tsd-hud-btn-ghost', this.state.showGhostOverlay !== false);
+        const modeSel = document.getElementById('tsd-hud-height-mode');
+        if (modeSel && modeSel.value !== (this.state.heightMode || 'fit')) {
+            modeSel.value = this.state.heightMode || 'fit';
+        }
     },
 
 

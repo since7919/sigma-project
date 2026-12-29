@@ -8,18 +8,45 @@ Object.assign(TSDEngine.prototype, {
         const container = this.canvas.parentElement;
         if (!container) return;
         const dpr = window.devicePixelRatio || 1;
-        const targetW = Math.round(container.clientWidth * dpr);
-        const targetH = Math.round(container.clientHeight * dpr);
+        const fitMode = this.state.heightMode || 'fit';
+        const hudEl = container.querySelector('#tsd-offset-hud');
+        const hudH = hudEl ? hudEl.offsetHeight : 0;
+        const availW = container.clientWidth;
+        const availH = Math.max(260, container.clientHeight - hudH);
+
+        let logicalH = availH;
+        const memberCnt = (this.state.members && this.state.members.length) || 0;
+        if (fitMode === 'standard') {
+            container.style.overflowY = 'auto';
+            const distH = this.state.totalDist > 0 ? Math.round(this.state.totalDist * 0.28) : 0;
+            const nodeH = memberCnt > 1 ? memberCnt * 54 : 0;
+            logicalH = Math.max(320, Math.min(2800, Math.max(distH, nodeH)));
+        } else if (fitMode === 'wide') {
+            container.style.overflowY = 'auto';
+            const baseH = memberCnt > 1 ? memberCnt * 78 : availH;
+            logicalH = Math.max(Math.round(availH * 1.45), Math.min(3400, baseH));
+        } else if (fitMode === 'compact') {
+            container.style.overflowY = 'hidden';
+            logicalH = Math.max(260, Math.round(availH * 0.78));
+        } else {
+            container.style.overflowY = '';
+            logicalH = availH;
+        }
+
+        const targetW = Math.round(availW * dpr);
+        const targetH = Math.round(logicalH * dpr);
 
         // [최적화] 크기가 실제 변경된 경우에만 버퍼 재할당하여 60fps 렌더 병목 제거
         if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
             this.canvas.width = targetW;
             this.canvas.height = targetH;
         }
+        this.canvas.style.width = `${availW}px`;
+        this.canvas.style.height = `${logicalH}px`;
         this.ctx.setTransform(1, 0, 0, 1, 0, 0);
         this.ctx.scale(dpr, dpr);
 
-        const w = container.clientWidth, h = container.clientHeight;
+        const w = availW, h = logicalH;
         this.state.hitRegions = [];
         const cfg = this.config, ctx = this.ctx;
         ctx.fillStyle = cfg.colors.bg;
