@@ -243,9 +243,41 @@ Object.assign(TSDEngine.prototype, {
             ctx.stroke();
 
             ctx.textAlign = 'center';
-            ctx.fillStyle = curOffset !== 0 ? '#fbbf24' : '#94a3b8';
+            const isAnchor = (this.state.anchorJid === j.id);
+            const isLocked = (this.state.anchorLocked && isAnchor);
+            ctx.fillStyle = isAnchor ? '#38bdf8' : (curOffset !== 0 ? '#fbbf24' : '#94a3b8');
             ctx.font = 'bold 9px "JetBrains Mono", monospace';
-            ctx.fillText(`⊕ ${Math.round(curOffset)}s`, offX + offW / 2, offY + 9.5);
+            const badgeText = `${isLocked ? '🔒' : (isAnchor ? '⚓' : '⊕')}${Math.round(curOffset)}s`;
+            ctx.fillText(badgeText, offX + offW / 2, offY + 9.5);
+
+            // 변경 전/후 비교 고스트 & 델타 배지
+            if (this.state.showGhostOverlay !== false && this._offsetBaseline && this._offsetBaseline[j.id] !== undefined) {
+                const baseOff = Number(this._offsetBaseline[j.id]) || 0;
+                const diff = Math.round((curOffset - baseOff) * 10) / 10;
+                if (diff !== 0) {
+                    const diffTxt = `${diff > 0 ? '+' : ''}${diff}s`;
+                    ctx.textAlign = 'left';
+                    ctx.font = 'bold 8.5px "JetBrains Mono", monospace';
+                    ctx.fillStyle = diff > 0 ? '#6ee7b7' : '#fca5a5';
+                    ctx.fillText(diffTxt, cardX + 6, cardY + 24);
+
+                    // 타임라인 상 기준(변경 전) 오프셋 수직 점선 마커
+                    ctx.save();
+                    ctx.setLineDash([3, 3]);
+                    ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+                    ctx.lineWidth = 1.2;
+                    for (let rep = 0; rep <= Math.ceil(timeHorizon / cycle); rep++) {
+                        const gx = tToX(baseOff + rep * cycle);
+                        if (gx >= cfg.padding.left && gx <= w - cfg.padding.right) {
+                            ctx.beginPath();
+                            ctx.moveTo(gx, realY - 11);
+                            ctx.lineTo(gx, realY + 11);
+                            ctx.stroke();
+                        }
+                    }
+                    ctx.restore();
+                }
+            }
 
             ctx.restore();
         });
