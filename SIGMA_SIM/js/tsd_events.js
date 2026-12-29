@@ -384,6 +384,7 @@ Object.assign(TSDEngine.prototype, {
                 <button type="button" id="tsd-hud-btn-snap" style="height:24px; padding:0 7px; font-size:11px; font-weight:700; background:#1e293b; border:1px solid #334155; border-radius:4px; color:#e2e8f0; cursor:pointer;" title="인접 교차로 주행시간 기준 자동 흡착 (±4초)">🧲 스냅</button>
                 <button type="button" id="tsd-hud-btn-ghost" style="height:24px; padding:0 7px; font-size:11px; font-weight:700; background:#0284c7; border:1px solid #38bdf8; border-radius:4px; color:#fff; cursor:pointer;" title="변경 전/후 비교 고스트 표시">👻 비교</button>
                 <button type="button" id="tsd-hud-btn-reset-base" style="height:24px; padding:0 7px; font-size:11px; font-weight:700; background:#1e293b; border:1px solid #334155; border-radius:4px; color:#cbd5e1; cursor:pointer;" title="현재 상태를 전/후 비교 기준점으로 재설정">↺ 기준</button>
+                <button type="button" id="tsd-hud-btn-reset-all" style="height:24px; padding:0 7px; font-size:11px; font-weight:700; background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.48); border-radius:4px; color:#fca5a5; cursor:pointer;" title="전체 교차로 오프셋 초기화 (0초)">↺ 초기화</button>
                 <select id="tsd-hud-height-mode" style="height:24px; padding:0 5px; font-size:11px; font-weight:700; background:#0b1120; border:1px solid #334155; border-radius:4px; color:#e2e8f0; cursor:pointer;" title="시공도 세로 축척 모드">
                     <option value="fit">화면 맞춤</option>
                     <option value="standard">표준 축척</option>
@@ -421,6 +422,12 @@ Object.assign(TSDEngine.prototype, {
         document.getElementById('tsd-hud-btn-snap')?.addEventListener('click', () => this.toggleSnapToBand());
         document.getElementById('tsd-hud-btn-ghost')?.addEventListener('click', () => this.toggleGhostOverlay());
         document.getElementById('tsd-hud-btn-reset-base')?.addEventListener('click', () => this.resetBaseline());
+        document.getElementById('tsd-hud-btn-reset-all')?.addEventListener('click', () => {
+            if (typeof resetTsdOffsets === 'function') {
+                resetTsdOffsets();
+                this.updateOffsetHud();
+            }
+        });
         this.updateOffsetHud();
     },
 
