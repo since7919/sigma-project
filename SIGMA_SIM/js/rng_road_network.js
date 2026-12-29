@@ -473,7 +473,7 @@ class RoadNetworkManager {
 
 
     _renderEdges() {
-        if (!map) return;
+        if (!map || this.isVisible === false) return;
         if (!this.layerGroup) {
             this.layerGroup = L.layerGroup().addTo(map);
         } else {
@@ -922,6 +922,9 @@ function toggleRoadNetworkVisibility() {
 
     // 2. RoadManager (자동 분석 연동망) 처리
     const rm = window.RoadManager;
+    if (rm) {
+        rm.isVisible = nextShow;
+    }
     if (rm && rm.isActive) {
         if (nextShow) {
             // 레이어 그룹이 없거나 분리된 경우에도 확실히 지도에 재부착 후 렌더링
@@ -932,9 +935,14 @@ function toggleRoadNetworkVisibility() {
                 rm.render();
             }
         } else {
-            if (rm.layerGroup && m.hasLayer(rm.layerGroup)) {
-                m.removeLayer(rm.layerGroup);
+            if (rm._updateTimer) {
+                clearTimeout(rm._updateTimer);
+                rm._updateTimer = null;
             }
+            if (rm.layerGroup && m.hasLayer(rm.layerGroup)) m.removeLayer(rm.layerGroup);
+            if (rm.nodeLayer && m.hasLayer(rm.nodeLayer)) m.removeLayer(rm.nodeLayer);
+            if (rm.vertexLayer && m.hasLayer(rm.vertexLayer)) m.removeLayer(rm.vertexLayer);
+            if (rm.labelLayer && m.hasLayer(rm.labelLayer)) m.removeLayer(rm.labelLayer);
         }
     }
 
