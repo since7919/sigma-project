@@ -1423,24 +1423,23 @@ body.left-sidebar-open #sim-controls {
     transition: right 0.3s cubic-bezier(0.4, 0, 0.2, 1), transform 0.5s, opacity 0.5s, left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* 줌 레벨 인디케이터 (상단 좌측 배치: 시뮬레이터 및 하단 패널 간섭 방지) */
+/* 줌 레벨 인디케이터 (지도 우측 상단 배치: 상단 버튼모음 및 좌측 패널 간섭 방지) */
 #zoom-indicator,
 .zoom-level-badge {
     position: absolute;
-    top: 50px;
-    left: 20px;
+    top: 14px;
+    right: calc(var(--sidebar-width) + 14px);
+    left: auto;
     z-index: 1000;
-    background: rgba(18, 18, 18, 0.85);
-    color: #00ffff;
+    background: rgba(15, 23, 42, 0.85);
+    color: #38bdf8;
     padding: 4px 10px;
     border-radius: 6px;
     font-weight: 700;
     font-size: 11.5px;
     pointer-events: none;
-    border: 1px solid rgba(0, 255, 255, 0.35);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
-    backdrop-filter: blur(8px);
-    transition: left 0.3s cubic-bezier(0.4, 0, 0.2, 1), top 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    transition: right 0.25s ease;
     display: flex;
     align-items: center;
     gap: 5px;
@@ -1448,8 +1447,19 @@ body.left-sidebar-open #sim-controls {
 
 body.left-sidebar-open #zoom-indicator,
 body.left-sidebar-open .zoom-level-badge {
-    left: 340px;
-    top: 50px;
+    left: auto;
+    top: 14px;
+    right: calc(var(--sidebar-width) + 14px);
+}
+
+body.sidebar-expanded #zoom-indicator,
+body.sidebar-expanded .zoom-level-badge {
+    right: calc(var(--sidebar-expanded-width) + 14px);
+}
+
+body.sidebar-collapsed #zoom-indicator,
+body.sidebar-collapsed .zoom-level-badge {
+    right: 14px;
 }
 
 
