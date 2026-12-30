@@ -16,7 +16,7 @@ const darkLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/servi
     maxNativeZoom: 16,
     attribution: '&copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors'
 });
-const lightLayer = L.tileLayer('https://xdworld.vworld.kr/2d/Base/service/{z}/{y}/{x}.png', {
+const lightLayer = L.tileLayer('https://xdworld.vworld.kr/2d/Base/service/{z}/{x}/{y}.png', {
     maxZoom: 22,
     maxNativeZoom: 19,
     minZoom: 6,

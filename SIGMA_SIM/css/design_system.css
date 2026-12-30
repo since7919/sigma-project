@@ -1355,7 +1355,23 @@
 :root[data-theme="light"] #tab-civil .chart-box-bg,
 :root[data-theme="light"] #tab-civil #civil-summary-stats > div {
     background: #e5ebf2 !important;
-    border-color: #adb9c9 !important;
+    border-color: #94a3b8 !important;
+}
+
+:root[data-theme="light"] #tab-civil #civil-summary-stats > div:first-child,
+:root[data-theme="light"] #tab-civil #civil-summary-stats [style*="border-bottom"],
+:root[data-theme="light"] #tab-civil #civil-summary-stats [style*="border-right"],
+:root[data-theme="light"] #tab-civil #civil-summary-stats [style*="border-top"] {
+    border-color: #94a3b8 !important;
+}
+
+:root[data-theme="light"] #tab-civil table th,
+:root[data-theme="light"] #tab-civil table td {
+    border: 1px solid #94a3b8 !important;
+}
+
+:root[data-theme="light"] #tab-civil #civil-list > div {
+    border-bottom: 1px solid #94a3b8 !important;
 }
 
 /* 데이터 센터, 현시/시간 템플릿, 통계 탭 & 공통 select/option 완전 보정 */
@@ -1511,9 +1527,10 @@
 /* 좌측 교차로 목록 아이템 */
 :root[data-theme="light"] .left-sidebar .accordion-item,
 :root[data-theme="light"] .left-sidebar .j-list-item,
-:root[data-theme="light"] .left-sidebar .accordion-header {
+:root[data-theme="light"] .left-sidebar .accordion-header,
+:root[data-theme="light"] .left-sidebar .accordion-header * {
     color: #0f172a !important;
-    border-color: #adb9c9 !important;
+    border-color: #94a3b8 !important;
 }
 
 /* 하단 시뮬레이터 컨트롤 바 & 타임슬라이더 완전 가시화 */
