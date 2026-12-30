@@ -16,6 +16,11 @@ const darkLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/servi
     maxNativeZoom: 16,
     attribution: '&copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors'
 });
+const lightLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 22,
+    maxNativeZoom: 16,
+    attribution: '&copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors'
+});
 const googleSatLayer = L.tileLayer('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
     maxZoom: 22,
     maxNativeZoom: 20,
@@ -23,6 +28,7 @@ const googleSatLayer = L.tileLayer('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}
 });
 
 darkLayer.addTo(map);
+window._sigmaMapLayers = { darkLayer, lightLayer, googleSatLayer };
 
 // 민원 전용 레이어(Pane) 생성 - zIndex를 매우 높게 설정하여 노드/화살표보다 항상 위에 오도록 함
 if (!map.getPane('civil-pane')) {
@@ -35,23 +41,40 @@ if (!map.getPane('civil-pane')) {
  *  테마 전환
  * ══════════════════════════════════════════ */
 function toggleMapTheme() {
-    if (STATE.currentTheme === 'dark') {
-        map.removeLayer(darkLayer);
+    const appTheme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    if (STATE.currentTheme !== 'satellite') {
+        if (map.hasLayer(darkLayer)) map.removeLayer(darkLayer);
+        if (map.hasLayer(lightLayer)) map.removeLayer(lightLayer);
         googleSatLayer.addTo(map);
         STATE.currentTheme = 'satellite';
-        if (UI.btnMapTheme) {
-            UI.btnMapTheme.classList.add('active');
-        }
+        if (UI.btnMapTheme) UI.btnMapTheme.classList.add('active');
     } else {
-        map.removeLayer(googleSatLayer);
-        darkLayer.addTo(map);
-        STATE.currentTheme = 'dark';
-        if (UI.btnMapTheme) {
-            UI.btnMapTheme.classList.remove('active');
+        if (map.hasLayer(googleSatLayer)) map.removeLayer(googleSatLayer);
+        if (appTheme === 'light') {
+            lightLayer.addTo(map);
+            STATE.currentTheme = 'light';
+        } else {
+            darkLayer.addTo(map);
+            STATE.currentTheme = 'dark';
         }
+        if (UI.btnMapTheme) UI.btnMapTheme.classList.remove('active');
     }
     updateGeoJsonStyle();
 }
+
+window.syncMapThemeToAppMode = function(appMode) {
+    if (STATE.currentTheme === 'satellite') return;
+    if (appMode === 'light') {
+        if (map.hasLayer(darkLayer)) map.removeLayer(darkLayer);
+        if (!map.hasLayer(lightLayer)) lightLayer.addTo(map);
+        STATE.currentTheme = 'light';
+    } else {
+        if (map.hasLayer(lightLayer)) map.removeLayer(lightLayer);
+        if (!map.hasLayer(darkLayer)) darkLayer.addTo(map);
+        STATE.currentTheme = 'dark';
+    }
+    updateGeoJsonStyle();
+};
 
 /* ══════════════════════════════════════════
  *  GeoJSON 스타일

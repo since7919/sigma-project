@@ -1120,3 +1120,307 @@
     font-size: 11px !important;
     font-weight: 600 !important;
 }
+
+/* ── 16. 소프트 라이트 테마 (저눈부심 쿨그레이 · 인쇄 친화 일괄 오버라이드) ── */
+:root[data-theme="light"] {
+    --bg-dark: #e6ecf3;
+    --panel-bg: #f4f7fa;
+    --accent: #0369a1;
+    --neon-cyan: #0369a1;
+    --ds-bg-base: #e8edf3;
+    --ds-bg-card: #f5f7fa;
+    --ds-bg-elev: #e2e8f0;
+    --ds-bg-input: #ffffff;
+    --ds-border: #cbd5e1;
+    --ds-border-strong: #94a3b8;
+    --ds-text-primary: #0f172a;
+    --ds-text-secondary: #1e293b;
+    --ds-text-muted: #475569;
+    --ds-accent: #0284c7;
+    --ds-accent-hover: #0369a1;
+    --ds-accent-soft: rgba(2, 132, 199, 0.12);
+}
+
+:root[data-theme="light"] body {
+    background: #e6ecf3 !important;
+    color: #1e293b !important;
+}
+
+:root[data-theme="light"] #map {
+    background: #e6ecf3 !important;
+}
+
+/* 상단 툴바 & 아이콘 버튼 */
+:root[data-theme="light"] .top-menu {
+    background: rgba(244, 247, 250, 0.94) !important;
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08) !important;
+}
+
+:root[data-theme="light"] .btn-icon-top {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #1e293b !important;
+}
+
+:root[data-theme="light"] .btn-icon-top:hover {
+    background: #e0f2fe !important;
+    border-color: #0284c7 !important;
+    color: #0369a1 !important;
+}
+
+:root[data-theme="light"] .btn-icon-top.active {
+    background: #0284c7 !important;
+    border-color: #0369a1 !important;
+    color: #ffffff !important;
+}
+
+:root[data-theme="light"] .btn-icon-top[data-tip]:hover::after {
+    background: #0f172a !important;
+    color: #f8fafc !important;
+}
+
+/* 팝오버 (신호등 · 정보 표시) */
+:root[data-theme="light"] .toolbar-popover {
+    background: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+    color: #1e293b !important;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.14) !important;
+}
+
+:root[data-theme="light"] .pop-title { color: #0f172a !important; }
+:root[data-theme="light"] .pop-divider,
+:root[data-theme="light"] .pop-header-row { border-color: #cbd5e1 !important; background: transparent !important; }
+:root[data-theme="light"] .pop-chip,
+:root[data-theme="light"] .info-chip,
+:root[data-theme="light"] .info-preset-btn {
+    background: #e2e8f0 !important;
+    border-color: #cbd5e1 !important;
+    color: #1e293b !important;
+}
+:root[data-theme="light"] .pop-chip.is-active,
+:root[data-theme="light"] .pop-chip.is-on,
+:root[data-theme="light"] .info-chip.is-on {
+    background: #0284c7 !important;
+    border-color: #0369a1 !important;
+    color: #ffffff !important;
+}
+:root[data-theme="light"] .pop-preview {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+}
+
+/* 좌·우 사이드바 및 탭 */
+:root[data-theme="light"] .left-sidebar,
+:root[data-theme="light"] .sidebar,
+:root[data-theme="light"] .sidebar .tab-content {
+    background: var(--ds-bg-base) !important;
+    color: var(--ds-text-secondary) !important;
+    border-color: var(--ds-border) !important;
+}
+
+:root[data-theme="light"] .left-sidebar .sidebar-header h1,
+:root[data-theme="light"] .sidebar .card-title,
+:root[data-theme="light"] .sidebar .card-title > span,
+:root[data-theme="light"] .sidebar .card-title > h3 {
+    color: #0f172a !important;
+}
+
+:root[data-theme="light"] .sidebar .tabs {
+    background: #dfe6ef !important;
+    border-bottom-color: #cbd5e1 !important;
+}
+
+:root[data-theme="light"] .sidebar .tab {
+    color: #475569 !important;
+}
+
+:root[data-theme="light"] .sidebar .tab:hover {
+    color: #0f172a !important;
+    background: rgba(15, 23, 42, 0.04) !important;
+}
+
+:root[data-theme="light"] .sidebar .tab.active {
+    color: #0369a1 !important;
+    background: #f5f7fa !important;
+    border-bottom-color: #0284c7 !important;
+}
+
+:root[data-theme="light"] .sidebar .sigma-panel,
+:root[data-theme="light"] .sidebar .stat-card,
+:root[data-theme="light"] .sidebar .stats-card,
+:root[data-theme="light"] #tab-db .db-center-shell {
+    background: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+    color: #1e293b !important;
+}
+
+:root[data-theme="light"] .sidebar .panel-header,
+:root[data-theme="light"] #tab-db .db-center-header,
+:root[data-theme="light"] #tab-group .tsd-console-panel > .panel-header,
+:root[data-theme="light"] #tab-group #group-list-panel > div:first-child,
+:root[data-theme="light"] #tab-group .group-member-header,
+:root[data-theme="light"] #tab-group .group-control-bar,
+:root[data-theme="light"] #tab-civil .civil-summary-box,
+:root[data-theme="light"] .phase-sticky-toolbar {
+    background: #e9eff6 !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+}
+
+:root[data-theme="light"] #tab-db .db-center-title,
+:root[data-theme="light"] #phase-editor-title,
+:root[data-theme="light"] #tab-group .tsd-console-panel h3,
+:root[data-theme="light"] #tab-group .op-row-between h5 {
+    color: #0f172a !important;
+}
+
+:root[data-theme="light"] #tab-db .db-explorer-bg,
+:root[data-theme="light"] #tab-group #group-list-container,
+:root[data-theme="light"] #tab-group .foldable-content[style*="#0b1120"],
+:root[data-theme="light"] #tab-phase .template-panel,
+:root[data-theme="light"] .viz-seg-group {
+    background: #edf2f7 !important;
+    border-color: #cbd5e1 !important;
+}
+
+:root[data-theme="light"] #tab-db .db-row-slim {
+    border-bottom-color: #cbd5e1 !important;
+    color: #1e293b !important;
+}
+
+/* 라이트 모드 의미 색상 버튼 (인쇄 시 고대비) */
+:root[data-theme="light"] .sidebar .phase-btn-cyan,
+:root[data-theme="light"] .tsd-flat-cyan {
+    background: #e0f2fe !important;
+    border-color: #0284c7 !important;
+    color: #0369a1 !important;
+}
+:root[data-theme="light"] .sidebar .phase-btn-green,
+:root[data-theme="light"] .tsd-flat-green {
+    background: #d1fae5 !important;
+    border-color: #059669 !important;
+    color: #047857 !important;
+}
+:root[data-theme="light"] .sidebar .phase-btn-blue {
+    background: #dbeafe !important;
+    border-color: #2563eb !important;
+    color: #1d4ed8 !important;
+}
+:root[data-theme="light"] .sidebar .phase-btn-purple,
+:root[data-theme="light"] .tsd-flat-purple {
+    background: #ede9fe !important;
+    border-color: #7c3aed !important;
+    color: #6d28d9 !important;
+}
+:root[data-theme="light"] .sidebar .phase-btn-red {
+    background: #fee2e2 !important;
+    border-color: #dc2626 !important;
+    color: #b91c1c !important;
+}
+:root[data-theme="light"] .sidebar .phase-btn-gray {
+    background: #e2e8f0 !important;
+    border-color: #94a3b8 !important;
+    color: #1e293b !important;
+}
+
+/* TSD 콘솔 & 오프셋 HUD */
+:root[data-theme="light"] .tsd-grid-ctrl,
+:root[data-theme="light"] .tsd-platoon-group,
+:root[data-theme="light"] .tsd-traffic-inline,
+:root[data-theme="light"] .tsd-metrics-flat,
+:root[data-theme="light"] #tsd-offset-hud {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #1e293b !important;
+}
+
+:root[data-theme="light"] .tsd-mf-item b,
+:root[data-theme="light"] .tsd-mf-item .val,
+:root[data-theme="light"] .tsd-inline-sel {
+    color: #0f172a !important;
+}
+
+:root[data-theme="light"] #tsd-offset-hud button:not(#tsd-hud-btn-ghost):not(#tsd-hud-btn-reset-all),
+:root[data-theme="light"] #tsd-offset-hud select,
+:root[data-theme="light"] #tsd-offset-hud input {
+    background: #f1f5f9 !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+}
+
+:root[data-theme="light"] .viz-seg-btn {
+    color: #475569;
+}
+:root[data-theme="light"] .viz-seg-btn.is-active {
+    background: #0284c7;
+    color: #ffffff;
+}
+
+/* 폼 컨트롤 */
+:root[data-theme="light"] .sidebar textarea,
+:root[data-theme="light"] .sidebar .panel-header select,
+:root[data-theme="light"] .sidebar .panel-header input[type="text"],
+:root[data-theme="light"] .sidebar .panel-header input[type="number"],
+:root[data-theme="light"] .left-sidebar .search-box input {
+    background: #ffffff !important;
+    border-color: #94a3b8 !important;
+    color: #0f172a !important;
+}
+
+/* 좌측 교차로 목록 아이템 */
+:root[data-theme="light"] .left-sidebar .accordion-item,
+:root[data-theme="light"] .left-sidebar .j-list-item,
+:root[data-theme="light"] .left-sidebar .accordion-header {
+    color: #1e293b !important;
+    border-color: #cbd5e1 !important;
+}
+
+/* 하단 시뮬레이터 컨트롤 바 */
+:root[data-theme="light"] .controls {
+    background: rgba(248, 250, 252, 0.96) !important;
+    border-color: #cbd5e1 !important;
+    color: #1e293b !important;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.12) !important;
+}
+
+/* 지도 교차로 라벨 툴팁 (밝은 배경 위 선명한 잉크 텍스트) */
+:root[data-theme="light"] .leaflet-tooltip-own {
+    background: rgba(255, 255, 255, 0.92) !important;
+    color: #0f172a !important;
+    border: 1px solid #94a3b8 !important;
+    text-shadow: none !important;
+}
+
+/* 표 최소 색상 가독성 보정 (※ 표 레이아웃/폭/구조 일체 미변경) */
+:root[data-theme="light"] .sidebar table {
+    color: #0f172a !important;
+    background: #ffffff !important;
+}
+:root[data-theme="light"] .sidebar th {
+    background: #e2e8f0 !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+}
+:root[data-theme="light"] .sidebar td {
+    color: #1e293b !important;
+    border-color: #cbd5e1 !important;
+}
+:root[data-theme="light"] .sidebar td input,
+:root[data-theme="light"] .sidebar td select {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #94a3b8 !important;
+}
+
+/* 스크롤바 */
+:root[data-theme="light"] .sidebar ::-webkit-scrollbar-track,
+:root[data-theme="light"] .sidebar::-webkit-scrollbar-track {
+    background: #e8edf3;
+}
+:root[data-theme="light"] .sidebar ::-webkit-scrollbar-thumb,
+:root[data-theme="light"] .sidebar::-webkit-scrollbar-thumb {
+    background: #94a3b8;
+    border-color: #e8edf3;
+}
