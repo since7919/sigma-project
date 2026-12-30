@@ -1413,6 +1413,11 @@
 }
 
 /* 운영 통계 (#tab-stats) 텍스트·배너·서브라벨 고대비 복구 */
+:root[data-theme="light"] .text-dim,
+:root[data-theme="light"] .text-dim-dark {
+    color: #334155 !important;
+    text-shadow: none !important;
+}
 :root[data-theme="light"] #tab-stats .stats-section-title,
 :root[data-theme="light"] #tab-stats .stat-title,
 :root[data-theme="light"] #tab-stats .stat-label,
@@ -1421,8 +1426,31 @@
 :root[data-theme="light"] #tab-stats .stat-unit,
 :root[data-theme="light"] #tab-stats label,
 :root[data-theme="light"] #tab-stats small,
-:root[data-theme="light"] #tab-stats .stat-card div {
-    color: #1e293b !important;
+:root[data-theme="light"] #tab-stats .stat-card div,
+:root[data-theme="light"] #tab-stats [style*="color: #aaa"],
+:root[data-theme="light"] #tab-stats [style*="color:#aaa"],
+:root[data-theme="light"] #tab-stats [style*="color: #bbb"],
+:root[data-theme="light"] #tab-stats [style*="color:#bbb"],
+:root[data-theme="light"] #tab-stats [style*="color: #ccc"],
+:root[data-theme="light"] #tab-stats [style*="color:#ccc"],
+:root[data-theme="light"] #tab-stats [style*="color: #ddd"],
+:root[data-theme="light"] #tab-stats [style*="color:#ddd"],
+:root[data-theme="light"] #tab-stats [style*="color: #999"],
+:root[data-theme="light"] #tab-stats [style*="color:#999"],
+:root[data-theme="light"] #tab-stats [style*="color: #888"],
+:root[data-theme="light"] #tab-stats [style*="color:#888"],
+:root[data-theme="light"] #tab-stats [style*="color: #94a3b8"],
+:root[data-theme="light"] #tab-stats [style*="color:#94a3b8"],
+:root[data-theme="light"] #tab-stats [style*="color: #cbd5e1"],
+:root[data-theme="light"] #tab-stats [style*="color:#cbd5e1"],
+:root[data-theme="light"] #tab-stats [style*="color: #e2e8f0"],
+:root[data-theme="light"] #tab-stats [style*="color:#e2e8f0"],
+:root[data-theme="light"] #tab-stats [style*="color: rgba(255"],
+:root[data-theme="light"] #tab-stats [style*="color:rgba(255"],
+:root[data-theme="light"] #tab-stats [style*="color: white"],
+:root[data-theme="light"] #tab-stats [style*="color:#fff"],
+:root[data-theme="light"] #tab-stats [style*="color: #fff"] {
+    color: #334155 !important;
     text-shadow: none !important;
 }
 :root[data-theme="light"] #tab-stats .ai-report-card {
