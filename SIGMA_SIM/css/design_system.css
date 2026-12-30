@@ -1147,9 +1147,9 @@
     color: #1e293b !important;
 }
 
-/* 라이트 지도 타일 채도/밝기 차분하게 보정 (눈부심 제거) */
+/* 라이트 지도 타일 채도/밝기 차분하게 보정 (눈부심 제거 — VWorld z6~19 전국 선명 표출) */
 :root[data-theme="light"] .sigma-light-tile {
-    filter: saturate(0.45) brightness(0.92) contrast(0.98);
+    filter: saturate(0.5) brightness(0.93) contrast(0.98);
 }
 
 /* 상단 메인 툴바 (.main-menu) & 아이콘 버튼 */
@@ -1358,6 +1358,69 @@
     border-color: #adb9c9 !important;
 }
 
+/* 데이터 센터, 현시/시간 템플릿, 통계 탭 & 공통 select/option 완전 보정 */
+:root[data-theme="light"] .sidebar select,
+:root[data-theme="light"] .sidebar select option,
+:root[data-theme="light"] #tab-civil select,
+:root[data-theme="light"] #tab-civil select option,
+:root[data-theme="light"] #tab-stats select,
+:root[data-theme="light"] #tab-stats select option {
+    background: #eef2f6 !important;
+    color: #0f172a !important;
+    border: 1px solid #8796ab !important;
+}
+
+/* 현시/시간 (#tab-phase) 현시 템플릿 SVG & 미리보기 가시성 완전 복구 */
+:root[data-theme="light"] #tab-phase .btn-template {
+    background: #cbd5e1 !important;
+    border: 1px solid #8796ab !important;
+    color: #0f172a !important;
+}
+:root[data-theme="light"] #tab-phase .btn-template:hover {
+    background: #93c5fd !important;
+    border-color: #0284c7 !important;
+}
+:root[data-theme="light"] #tab-phase .btn-template svg,
+:root[data-theme="light"] #tab-phase .btn-template svg line,
+:root[data-theme="light"] #tab-phase .btn-template svg path {
+    stroke: #0f172a !important;
+    color: #0f172a !important;
+}
+:root[data-theme="light"] #tab-phase #signal-map-selector button:not(.active) {
+    background: #cbd5e1 !important;
+    color: #0f172a !important;
+    border-color: #94a3b8 !important;
+}
+:root[data-theme="light"] #tab-phase #interactive-phase-container {
+    background: #dde4ed !important;
+    color: #0f172a !important;
+}
+
+/* 운영 통계 (#tab-stats) 텍스트·배너·서브라벨 고대비 복구 */
+:root[data-theme="light"] #tab-stats .stats-section-title,
+:root[data-theme="light"] #tab-stats .stat-title,
+:root[data-theme="light"] #tab-stats .stat-label,
+:root[data-theme="light"] #tab-stats .stat-sub,
+:root[data-theme="light"] #tab-stats .stat-desc,
+:root[data-theme="light"] #tab-stats .stat-unit,
+:root[data-theme="light"] #tab-stats label,
+:root[data-theme="light"] #tab-stats small,
+:root[data-theme="light"] #tab-stats .stat-card div {
+    color: #1e293b !important;
+    text-shadow: none !important;
+}
+:root[data-theme="light"] #tab-stats .ai-report-card {
+    background: #d8e2ee !important;
+    border-color: #8796ab !important;
+    color: #0f172a !important;
+}
+:root[data-theme="light"] #tab-stats .ai-report-card p,
+:root[data-theme="light"] #tab-stats .ai-report-card span:not(.badge),
+:root[data-theme="light"] #tab-stats .ai-report-card h3,
+:root[data-theme="light"] #tab-stats .ai-report-card h4 {
+    color: #0f172a !important;
+}
+
 /* 데이터 센터 및 기타 영역 */
 :root[data-theme="light"] #tab-db .db-explorer-bg,
 :root[data-theme="light"] #tab-phase .template-panel,
@@ -1461,16 +1524,28 @@
     box-shadow: 0 6px 22px rgba(15, 23, 42, 0.16) !important;
 }
 
-:root[data-theme="light"] .controls #clock {
+:root[data-theme="light"] #clock,
+:root[data-theme="light"] .controls #clock,
+:root[data-theme="light"] .controls .text-accent#clock {
     color: #0f172a !important;
     text-shadow: none !important;
 }
 
+:root[data-theme="light"] #real-time-display,
 :root[data-theme="light"] .controls #real-time-display,
-:root[data-theme="light"] .controls .real-time-badge {
+:root[data-theme="light"] .controls .real-time-badge,
+:root[data-theme="light"] .controls .real-time-badge * {
     background: #e5ebf2 !important;
-    border: 1px solid #94a3b8 !important;
+    border-color: #94a3b8 !important;
     color: #0f172a !important;
+    text-shadow: none !important;
+}
+
+:root[data-theme="light"] .controls .time-ticks *,
+:root[data-theme="light"] .controls .time-labels,
+:root[data-theme="light"] .controls .time-labels * {
+    color: #0f172a !important;
+    text-shadow: none !important;
 }
 
 :root[data-theme="light"] .controls #sim-speed-display {

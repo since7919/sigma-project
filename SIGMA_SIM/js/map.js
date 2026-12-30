@@ -16,11 +16,12 @@ const darkLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/servi
     maxNativeZoom: 16,
     attribution: '&copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors'
 });
-const lightLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+const lightLayer = L.tileLayer('https://xdworld.vworld.kr/2d/Base/service/{z}/{y}/{x}.png', {
     maxZoom: 22,
-    maxNativeZoom: 17,
+    maxNativeZoom: 19,
+    minZoom: 6,
     className: 'sigma-light-tile',
-    attribution: '&copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors'
+    attribution: '&copy; 국토교통부 VWorld'
 });
 const googleSatLayer = L.tileLayer('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
     maxZoom: 22,
